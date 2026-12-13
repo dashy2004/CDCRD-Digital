@@ -1,7 +1,7 @@
 # Auditoría de citas de las verificaciones — 2026-09-27 [codex]
 
-Alcance: `herramientas/verificacion_irregularidad_torsional.py` y
-`herramientas/verificacion_zapata.py`, cotejadas contra el texto humano de
+Alcance: `calculo/verificaciones/verificacion_irregularidad_torsional.py` y
+`calculo/verificaciones/verificacion_zapata.py`, cotejadas contra el texto humano de
 `md/vol-1/T02.md` y `md/vol-1/T04.md`. Los números de línea son de esos
 archivos, no de un PDF. Las expresiones con OCR señalado como corrupto no
 se consideran confirmadas por la transcripción.

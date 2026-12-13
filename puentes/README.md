@@ -1,0 +1,11 @@
+# Puentes entre programas
+
+Herramientas que llevan datos de un programa a otro, con validación antes de convertir.
+
+| Carpeta | Qué hace | Guía |
+|---|---|---|
+| [beamng/](beamng/README.md) | Civil 3D → BeamNG.drive: terreno y carretera, con recibos verificables | [README](beamng/README.md) |
+| [puntos/](puntos/README.md) | Preparación y verificación de puntos COGO y Survey para Civil 3D | [README](puntos/README.md) |
+| [terreno/](terreno/README.md) | Terreno, taludes y secciones (plugin de Civil 3D y geometría en Python) | [README](terreno/README.md) |
+| [losas/](losas/README.md) | Losas: Revit → modelo FEM → ETABS (`puente-losas`) | [README](losas/README.md) |
+| [autocad-etabs/](autocad-etabs/) | Inventario para extraer geometría de DWG por convención de capas | [convención](../docs/CONVENCION-CAPAS-CAD.md) |

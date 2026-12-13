@@ -18,7 +18,7 @@ pero sí confirmar unidades, geometría, aplicación y archivo de trabajo.
 
 ## Prompt reproducible
 
-> Lee `civil3d-points-survey/README.md`. Prepara el ejemplo de 12 puntos ficticios
+> Lee `puentes/puntos/README.md`. Prepara el ejemplo de 12 puntos ficticios
 > en una copia vacía de Civil 3D, en metros. Enséñame los conteos y el archivo destino.
 > Importa, exporta y compara los puntos; crea el grupo TN; verifica una base Survey
 > separada sin inventar observaciones. Guarda y reabre la copia. Documenta qué pasó

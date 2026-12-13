@@ -9,9 +9,9 @@ expedientes BIM que se están desarrollando se mantienen en sus proyectos privad
 | Ejemplo | Contenido |
 |---|---|
 | [Revisión BIM sintética](ejemplos/revision-bim.md) | Flujo didáctico de cobertura por disciplina y auditoría MEP |
-| [Demostración ETABS](../revision/RESUMEN-CAPTURAS-2026-08-08.md) | Protocolo existente R01–R10 de herramientas y resultados |
-| [Revit residencial de cuatro niveles](../revit-mcp-tools/ejemplos/residencial-4n/) | Receta de modelado con nombres inventados |
-| [Herramientas locales](../herramientas-locales/README.md) | Planta CAD sintética, IFC/IDS y consultas normativas |
+| [Demostración ETABS](revision-etabs/RESUMEN-CAPTURAS-2026-08-08.md) | Protocolo existente R01–R10 de herramientas y resultados |
+| [Revit residencial de cuatro niveles](../mcp/revit/ejemplos/residencial-4n/) | Receta de modelado con nombres inventados |
+| [Herramientas locales](../mcp/local/README.md) | Planta CAD sintética, IFC/IDS y consultas normativas |
 
 ## Evidencia visual
 
@@ -39,9 +39,9 @@ están aplicados. No se anuncia una página web, paquete publicado o release que
 
 ## Distribución y reconocimiento
 
-`herramientas-locales/pyproject.toml` define el paquete Python `cdcrd-local`, sus dependencias
+`mcp/local/pyproject.toml` define el paquete Python `cdcrd-local`, sus dependencias
 y entradas `cdcrd-local` / `cdcrd-local-mcp`. La vía documentada es la instalación desde el
-repositorio con `uv.lock`; véase [instalación](../herramientas-locales/README.md#instalación).
+repositorio con `uv.lock`; véase [instalación](../mcp/local/README.md#instalación).
 La existencia de metadatos de paquete no acredita publicación en PyPI o GitHub Packages.
 
 **Asistencia de código y documentación: OpenAI Codex.** El historial permite atribuir cambios

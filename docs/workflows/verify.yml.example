@@ -33,10 +33,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m unittest discover -s civil3d-points-survey/tests -v
+      - run: python -m unittest discover -s puentes/puntos/tests -v
         env:
-          PYTHONPATH: civil3d-points-survey
-      - run: python -m unittest discover -s civil3d-terrain-tools/tests -v
+          PYTHONPATH: puentes/puntos
+      - run: python -m unittest discover -s puentes/terreno/tests -v
         env:
-          PYTHONPATH: civil3d-terrain-tools
+          PYTHONPATH: puentes/terreno
       - run: python -m unittest discover -s tools/tests -v

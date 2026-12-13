@@ -9,6 +9,31 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
 
 ## Sin publicar
 
+### Estructura del repositorio
+
+- Las carpetas se agrupan por función: `mcp/` (servidores: `etabs`, `safe`, `civil3d`,
+  `revit`, `revit-write`, `tekla`, `local`), `puentes/` (`beamng`, `puntos`, `terreno`,
+  `losas`, `autocad-etabs`) y `calculo/` (`verificaciones`, `memoria-diseno`); la
+  demostración ETABS y la validación pasan a `docs/revision-etabs/` y `docs/validacion/`.
+  La raíz baja de 25 carpetas a 13.
+- La normativa (`datos/`, `md/`, `corpus-reglamentos/`, `verificacion-vols/`) y su
+  verificador (`tools/`) **no se mueven**: sus rutas están fijadas por `normativa-lock.json`
+  y la CI las compara contra la rama base.
+- Equivalencias: `servidor-mcp` → `mcp/etabs`, `servidor-mcp-safe` → `mcp/safe`,
+  `servidor-mcp-civil3d` → `mcp/civil3d`, `servidor-mcp-tekla` → `mcp/tekla`,
+  `revit-mcp-tools` → `mcp/revit`, `revit-mcp-write` → `mcp/revit-write`,
+  `herramientas-locales` → `mcp/local`, `civil3d-beamng` → `puentes/beamng`,
+  `civil3d-points-survey` → `puentes/puntos`, `civil3d-terrain-tools` → `puentes/terreno`,
+  `puente-losas` → `puentes/losas`, `puente-autocad-etabs` → `puentes/autocad-etabs`,
+  `herramientas` → `calculo/verificaciones`, `memoria-diseno` → `calculo/memoria-diseno`,
+  `revision` → `docs/revision-etabs`, `validacion` → `docs/validacion`.
+- **Para quien ya lo tenía instalado:** después de actualizar, vuelva a correr
+  `instalar-cdcrd.ps1` (opción 6). Reescribe las rutas en la configuración del asistente,
+  cambia en pyRevit la ruta de RevitWrite, reinstala la skill y avisa de las carpetas viejas
+  que quedaron solo con archivos generados.
+- Los nombres de paquete y los marcadores de datos no cambian (`puente-losas`,
+  `cdcrd-civil3d-beamng`, `"origen_datos": "revit-mcp-tools/exportar_proyecto"`).
+
 ### Instalación
 
 - `instalar-cdcrd.ps1` deja el equipo listo con la opción 6 (o `-Accion todo`): instala con
@@ -48,7 +73,7 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
 
 ### Revit
 
-- `revit-mcp-tools` envía el token del emparejamiento (**MCP > Bridge > Connect**) que
+- `mcp/revit` envía el token del emparejamiento (**MCP > Bridge > Connect**) que
   exigen las versiones actuales de `mcp-server-for-revit-python`; sin él, Revit responde
   HTTP 401 y ninguna herramienta llega a ejecutarse. El token se descifra en memoria con
   DPAPI del usuario de Windows y nunca se escribe en claro. Sin emparejar, el servidor

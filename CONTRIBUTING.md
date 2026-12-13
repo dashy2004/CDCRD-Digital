@@ -22,20 +22,20 @@ Las capturas deben revisarse antes de publicarlas.
 Desde la raíz del repositorio, con `uv` instalado:
 
 ```powershell
-.\herramientas-locales\instalar.ps1 -Pruebas
-.\herramientas-locales\cdcrd.ps1 doctor
+.\mcp\local\instalar.ps1 -Pruebas
+.\mcp\local\cdcrd.ps1 doctor
 ```
 
 El instalador usa Python 3.13 y `uv.lock`. Los metadatos de
-[cdcrd-local](herramientas-locales/pyproject.toml) admiten Python `>=3.11,<3.14`; la
-[verificación documentada](herramientas-locales/VERIFICACION.md) define el entorno probado.
+[cdcrd-local](mcp/local/pyproject.toml) admiten Python `>=3.11,<3.14`; la
+[verificación documentada](mcp/local/VERIFICACION.md) define el entorno probado.
 La instalación se realiza desde el código del repositorio, sin presuponer un paquete público
 en un registro.
 
 Las pruebas offline de las herramientas Revit se ejecutan desde la raíz con:
 
 ```console
-python -m unittest discover -s revit-mcp-tools/tests -v
+python -m unittest discover -s mcp/revit/tests -v
 ```
 
 Las pruebas con dobles del API comprueban lógica local. Cualquier afirmación de compatibilidad

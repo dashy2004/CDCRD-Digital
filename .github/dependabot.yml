@@ -10,12 +10,12 @@ updates:
 
   - package-ecosystem: pip
     directories:
-      - /herramientas-locales
-      - /servidor-mcp
-      - /servidor-mcp-safe
-      - /servidor-mcp-civil3d
-      - /civil3d-beamng
-      - /civil3d-terrain-tools
+      - /mcp/local
+      - /mcp/etabs
+      - /mcp/safe
+      - /mcp/civil3d
+      - /puentes/beamng
+      - /puentes/terreno
       - /puente-losas
       - /corpus-reglamentos
     schedule:
@@ -30,10 +30,10 @@ updates:
 
   - package-ecosystem: nuget
     directories:
-      - /servidor-mcp-civil3d/puente
-      - /servidor-mcp-civil3d/puente-autocad
-      - /civil3d-beamng/civil3d
-      - /civil3d-terrain-tools/plugin
+      - /mcp/civil3d/puente
+      - /mcp/civil3d/puente-autocad
+      - /puentes/beamng/civil3d
+      - /puentes/terreno/plugin
     schedule:
       interval: monthly
     open-pull-requests-limit: 3

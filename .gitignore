@@ -28,14 +28,14 @@ tmp-probe-efiletype/
 # ============================================================
 # Salidas de corrida: contienen ids, Marks y geometria del modelo
 # abierto al momento de la prueba.
-revit-mcp-write/_log/
-revit-mcp-write/_referencia/
+mcp/revit-write/_log/
+mcp/revit-write/_referencia/
 */_log/
 
 # Panel especifico de un proyecto real: sus constantes son nombres de vistas
 # del modelo del cliente y depende de _referencia/, que tampoco se publica.
 # Herramienta de encargo, no herramienta generica -> fuera del repo publico.
-revit-mcp-write/RevitWrite.extension/RevitWrite.tab/6-Vigas.panel/
+mcp/revit-write/RevitWrite.extension/RevitWrite.tab/6-Vigas.panel/
 
 # Modelos y entregables de proyectos reales, en cualquier ubicacion
 *.rvt
@@ -60,8 +60,8 @@ revit-mcp-write/RevitWrite.extension/RevitWrite.tab/6-Vigas.panel/
 .env
 .env.*
 !.env.example
-herramientas-locales/salidas/
+mcp/local/salidas/
 
 # Ayuda oficial de CSI (derechos de autor): solo copia local
-servidor-mcp-safe/docs/CSI-API-SAFE-v1-chm-html.zip
-servidor-mcp-safe/docs/CSI-API-SAFE-v1-paginas-clave.md
+mcp/safe/docs/CSI-API-SAFE-v1-chm-html.zip
+mcp/safe/docs/CSI-API-SAFE-v1-paginas-clave.md

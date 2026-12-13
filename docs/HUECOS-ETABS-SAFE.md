@@ -2,7 +2,7 @@
 
 # Integración del procedimiento aportado — 2026-10-20
 
-El [perfil `modeling_20261015`](../servidor-mcp/docs/PROCEDIMIENTO-ETABS.md)
+El [perfil `modeling_20261015`](../mcp/etabs/docs/PROCEDIMIENTO-ETABS.md)
 incorpora configuración residencial, cargas, comprobaciones de snapshots y revisión
 de acero mediante ocho herramientas sin escritura CAD. Representa las 22 etapas,
 pero no acredita que todas tengan un ejecutor OAPI. En este perfil Panel Zone
@@ -12,7 +12,7 @@ y el helper espectral de una dirección no satisface EX/EY con dos filas.
 Las observaciones históricas que siguen conservan su contexto.
 
 > Actualización ETABS 2026-10-17: esta especificación histórica no sustituye la
-> [validación nativa actual](../servidor-mcp/docs/VALIDACION-ETABS.md). Los lectores
+> [validación nativa actual](../mcp/etabs/docs/VALIDACION-ETABS.md). Los lectores
 > de vigas/columnas/nudos ya devolvieron resultados reales; la fuente de masa
 > usa tablas porque `SourceMass` no está expuesto por ETABSv1. Se retiraron de
 > los lectores las tolerancias adicionales del 5% y las exenciones por nombre
