@@ -47,14 +47,60 @@ _port_cache: Optional[int] = None
 # Canal HTTP hacia pyRevit
 # ----------------------------------------------------------------------
 
+def _token_emparejamiento() -> Optional[str]:
+    """Token del boton MCP > Bridge > Connect de mcp-server-for-revit-python.
+
+    Las versiones actuales de la extension rechazan /execute_code/ sin
+    "Authorization: Bearer <token>". El token esta cifrado con DPAPI del
+    usuario de Windows en %LOCALAPPDATA%\\RevitMCPPython\\pairing.dpapi; se
+    descifra en memoria y nunca se escribe en claro. Sin emparejar -> None.
+    """
+    if os.name != "nt" or not os.environ.get("LOCALAPPDATA"):
+        return None
+    ruta = os.path.join(os.environ["LOCALAPPDATA"], "RevitMCPPython", "pairing.dpapi")
+    try:
+        with open(ruta, "rb") as f:
+            cifrado = f.read()
+    except OSError:
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    class Blob(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("data", ctypes.POINTER(ctypes.c_ubyte))]
+
+    buf = ctypes.create_string_buffer(cifrado, len(cifrado))
+    origen = Blob(len(cifrado), ctypes.cast(buf, ctypes.POINTER(ctypes.c_ubyte)))
+    destino = Blob()
+    crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    crypt32.CryptUnprotectData.argtypes = [
+        ctypes.POINTER(Blob), ctypes.c_void_p, ctypes.POINTER(Blob), ctypes.c_void_p,
+        ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(Blob)]
+    crypt32.CryptUnprotectData.restype = wintypes.BOOL
+    # 1 = CRYPTPROTECT_UI_FORBIDDEN: nunca abrir dialogos.
+    if not crypt32.CryptUnprotectData(ctypes.byref(origen), None, None, None, None, 1,
+                                      ctypes.byref(destino)):
+        return None
+    try:
+        token = ctypes.string_at(destino.data, destino.size).decode("ascii", "replace")
+    finally:
+        kernel32.LocalFree(ctypes.cast(destino.data, ctypes.c_void_p))
+    return token if re.fullmatch(r"[0-9a-f]{64}", token) else None
+
+
 def _post(port: int, code: str, description: str) -> dict:
     url = "http://localhost:%d/%s/execute_code/" % (port, API)
     payload = json.dumps({"code": code, "description": description,
                           "use_transaction": False}).encode("utf-8")
     # text/plain: pyRevit 6.5 sobre IronPython hace json.loads(bytes) con
     # application/json y falla antes de llegar al handler (ver revit-mcp-write).
-    req = urllib.request.Request(url, data=payload, method="POST",
-                                 headers={"Content-Type": "text/plain; charset=utf-8"})
+    headers = {"Content-Type": "text/plain; charset=utf-8"}
+    token = _token_emparejamiento()
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    req = urllib.request.Request(url, data=payload, method="POST", headers=headers)
     with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
         raw = resp.read().decode("utf-8")
     try:
@@ -89,7 +135,8 @@ def _port() -> int:
     raise RuntimeError(
         "No responde /%s/execute_code/ en %d-%d. Verificar: Revit abierto con "
         "un documento, extension mcp-server-for-revit-python cargada, routes "
-        "habilitadas. Sondeo: %s" % (API, BASE_PORT, BASE_PORT + PORT_SCAN - 1, "; ".join(errors)))
+        "habilitadas; si hay HTTP 401, pulsar MCP > Bridge > Connect en Revit "
+        "para emparejar. Sondeo: %s" % (API, BASE_PORT, BASE_PORT + PORT_SCAN - 1, "; ".join(errors)))
 
 
 # ----------------------------------------------------------------------
