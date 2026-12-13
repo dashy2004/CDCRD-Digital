@@ -32,6 +32,12 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
 
 ### Revit
 
+- `revit-mcp-tools` envía el token del emparejamiento (**MCP > Bridge > Connect**) que
+  exigen las versiones actuales de `mcp-server-for-revit-python`; sin él, Revit responde
+  HTTP 401 y ninguna herramienta llega a ejecutarse. El token se descifra en memoria con
+  DPAPI del usuario de Windows y nunca se escribe en claro. Sin emparejar, el servidor
+  se comporta como antes.
+
 - MEP: el ensayo de `revit_mep_conectar` y `revit_mep_circuitos` hace `Commit` real dentro
   de un `TransactionGroup` que se revierte, para ver los fallos que Revit solo evalúa al
   confirmar (`commit_de_ensayo`, `ensayo_valido`); los fallos de Revit van a `errores` con

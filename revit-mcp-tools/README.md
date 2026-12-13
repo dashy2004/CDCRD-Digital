@@ -19,6 +19,19 @@ cliente MCP --stdio--> src/server.py --HTTP--> pyRevit Routes (Revit.exe)
 - Python 3.10+ con `mcp<2` para el servidor.
 - El puerto se descubre por sondeo en 48884..48891 y se cachea.
 
+## Emparejamiento con la extensión
+
+Las versiones actuales de `mcp-server-for-revit-python` rechazan `/execute_code/`
+con HTTP 401 si la petición no trae `Authorization: Bearer <token>`. Para crear el
+token, en Revit: **MCP > Bridge > Connect** (una vez por usuario de Windows;
+**Disconnect** lo revoca).
+
+El servidor lee ese token de `%LOCALAPPDATA%\RevitMCPPython\pairing.dpapi`, lo
+descifra en memoria con DPAPI del mismo usuario y lo envía en cada petición. No hay
+que copiarlo a la configuración del cliente MCP ni se escribe en claro en ningún
+sitio. Sin emparejar, no se envía cabecera (compatible con versiones anteriores de
+la extensión).
+
 ## Instalación (Claude Desktop)
 
 ```json
