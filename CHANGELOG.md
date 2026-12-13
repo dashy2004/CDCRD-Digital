@@ -9,6 +9,22 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
 
 ## Sin publicar
 
+### Instalación
+
+- `instalar-cdcrd.ps1` deja el equipo listo con la opción 6 (o `-Accion todo`): instala con
+  `winget`, preguntando antes, lo que falte (Python, `uv`, SDK de .NET 10 si hay Civil 3D,
+  pyRevit si hay Revit); compila e instala el puente de Civil 3D 2027 con todos sus módulos;
+  en Revit instala y activa `mcp-server-for-revit-python` (viene desactivada de fábrica),
+  registra RevitWrite y enciende Routes; instala la skill de memoria de cálculo y deja su
+  `.zip` para Claude Desktop; y termina con la lista de lo que solo el usuario puede hacer.
+  Acciones nuevas sin menú: `requisitos`, `civil3d`, `revit`, `skill`; `-InstalarRequisitos`
+  autoriza las descargas. La salida de compiladores e instaladores va a `.local\logs`.
+- El diagnóstico informa del SDK de .NET 10, el puente y los módulos de Civil 3D, pyRevit,
+  la extensión de Revit, Routes, el emparejamiento y la skill.
+- Civil 3D y Revit se detectan por `C3D\AeccDbMgd.dll` y `Revit.exe`: antes se tomaban
+  carpetas vecinas como `AutoCAD Activity Insights` o `Revit Assistant 2027`.
+- La salida de compilación de cualquier módulo de Civil 3D queda fuera de git.
+
 ### Civil 3D y AutoCAD
 
 - Geotecnia 0.2.0: `gm_iniciar` arranca el Geotechnical Modeler en una sesión nueva sin abrir su panel; las demás herramientas `gm_*` ya no exigen haberlo abierto a mano.
