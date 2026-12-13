@@ -40,3 +40,10 @@ modulo-cuencas/bin/
 modulo-cuencas/obj/
 modulo-geotecnia/bin/
 modulo-geotecnia/obj/
+modulo-drenaje/bin/
+modulo-drenaje/obj/
+# cualquier modulo o prueba nueva: la salida de compilacion nunca va al repo
+modulo-*/bin/
+modulo-*/obj/
+pruebas/*/bin/
+pruebas/*/obj/

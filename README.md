@@ -385,22 +385,35 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-cdcrd.ps1
 
   1  Ver que hay en este equipo (diagnostico)
   2  Instalar las herramientas locales
-  3  Conectar ETABS, SAFE, Revit y Civil 3D
+  3  Conectar ETABS, SAFE, Revit, Civil 3D y Tekla
   4  Comprobar el corpus normativo
   5  Configurar mi asistente de IA
-  6  Instalarlo todo de una vez
+  6  Instalarlo todo de una vez (recomendado)
   7  Preguntas frecuentes
+  8  Memoria de calculo para Claude (skill)
   0  Salir
 ```
 
-El menú detecta qué hay en el equipo (Python, `uv`, git, ETABS, SAFE, Revit,
-Civil 3D y qué asistente de IA tiene instalado), instala solo lo que falta y
-escribe la configuración de su asistente **sin borrar lo que ya tuviera**. No
-pide privilegios de administrador y respalda cada archivo antes de tocarlo.
+Elija la **6**. El menú detecta qué hay en el equipo (Python, `uv`, ETABS, SAFE,
+Revit, Civil 3D, Tekla y qué asistente de IA tiene instalado) y deja todo listo:
+
+- Instala con `winget` lo que falte, **preguntando antes** programa por programa:
+  Python, `uv`, el SDK de .NET 10 (solo si hay Civil 3D) y pyRevit (solo si hay Revit).
+  Windows puede pedir permiso de administrador para esos instaladores.
+- Compila e instala el puente de Civil 3D 2027 y sus módulos.
+- En Revit: instala y **activa** la extensión `mcp-server-for-revit-python` (viene
+  desactivada de fábrica), registra los botones RevitWrite y enciende pyRevit Routes.
+- Instala la skill de memoria de cálculo y deja un `.zip` para subirla al chat de Claude.
+- Escribe la configuración de su asistente **sin borrar lo que ya tuviera**, con
+  respaldo previo de cada archivo.
+
+Al final muestra la lista corta de lo que solo usted puede hacer: reiniciar Claude
+desde la bandeja, emparejar Revit (**MCP → Bridge → Connect**) y abrir los programas.
+Lo que imprimen compiladores e instaladores queda en `.local\logs\`.
 
 ¿Prefiere que lo haga su asistente? Páguele el enlace de este repositorio y
 pídale que siga [INSTALAR-CON-IA.md](INSTALAR-CON-IA.md): ahí están los mismos
-pasos sin menú (`-Accion diagnostico|locales|bim|clientes|todo`, con `-Json`),
+pasos sin menú (`-Accion diagnostico|requisitos|locales|bim|civil3d|revit|skill|clientes|todo`, con `-Json`),
 los archivos de configuración de Claude Desktop, Claude Code, Codex, Cursor y
 VS Code, y los fallos conocidos con su causa real.
 

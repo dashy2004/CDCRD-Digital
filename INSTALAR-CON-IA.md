@@ -18,12 +18,15 @@ le pasa el enlace.
    powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-cdcrd.ps1
    ```
 
-4. Aparece un menú. Empiece por la opción **1** para ver qué tiene instalado y
-   siga con la **6** si quiere dejarlo todo listo de una vez.
+4. Aparece un menú. Elija la **6**: lo deja todo listo de una vez. Si falta un
+   programa (Python, `uv`, el SDK de .NET 10 para Civil 3D o pyRevit para Revit),
+   le pregunta antes de instalarlo con `winget`.
+5. Al terminar, haga los pasos que el instalador le lista al final: reiniciar
+   Claude desde la bandeja, emparejar Revit (**MCP → Bridge → Connect**) y abrir
+   sus programas.
 
-No hace falta ser administrador. El instalador no descarga programas por su
-cuenta: usa lo que ya está en el repositorio y lo que encuentre en el equipo, y
-le dice qué falta.
+No hace falta ser administrador para el instalador; Windows puede pedir permiso
+para los programas que instale `winget`.
 
 Si prefiere no escribir nada, péguele a su asistente de IA el enlace del
 repositorio y este mensaje: *"instálame esto siguiendo INSTALAR-CON-IA.md"*.
@@ -38,7 +41,13 @@ conectado, sin romper configuraciones que ya existan.
 ### Reglas
 
 - Todo corre en Windows, en PowerShell, sin privilegios de administrador.
-- No modifique nada fuera del repositorio y de la configuración del cliente MCP.
+- No modifique nada fuera de lo que hace el instalador: el repositorio, la
+  configuración del cliente MCP, `%APPDATA%\Autodesk\ApplicationPlugins`
+  (Civil 3D), la configuración de pyRevit y `%USERPROFILE%\.claude\skills`.
+- `-InstalarRequisitos` instala programas con `winget`. Pásela solo si la persona
+  aceptó que se instalen; sin ella el instalador informa qué falta y sigue.
+- El emparejamiento de Revit (**MCP → Bridge → Connect**) es un consentimiento de
+  la persona: no lo haga usted.
 - El instalador ya respalda cada archivo antes de escribirlo y vuelve a leerlo
   para confirmarlo; no reimplemente esa lógica.
 - No invente rutas de Revit, ETABS, SAFE o Civil 3D: el diagnóstico las reporta.
@@ -54,15 +63,26 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-cdcrd.ps1 -Accion
 # 2. Entorno de las herramientas locales (CLI + servidor MCP de 10 herramientas)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-cdcrd.ps1 -Accion locales
 
+# 2b. Programas que falten (Python, uv, SDK .NET 10 si hay Civil 3D, pyRevit si hay Revit)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-cdcrd.ps1 -Accion requisitos -InstalarRequisitos -Json
+
 # 3. Dependencias de los servidores BIM cuyo programa esté instalado
 powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-cdcrd.ps1 -Accion bim -Json
+
+# 3b. Complementos dentro de los programas
+powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-cdcrd.ps1 -Accion civil3d -Json
+powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-cdcrd.ps1 -Accion revit -Json
+powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-cdcrd.ps1 -Accion skill -Json
 
 # 4. Escribir la configuración MCP en los clientes detectados
 powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-cdcrd.ps1 -Accion clientes -Json
 
 # Todo lo anterior de una sola vez
-powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-cdcrd.ps1 -Accion todo -Cliente claude-desktop,codex -Json
+powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-cdcrd.ps1 -Accion todo -Cliente claude-desktop -InstalarRequisitos -Json
 ```
+
+`-Accion todo` devuelve `pasos_usuario`: la lista de lo que solo la persona puede
+hacer. Léasela tal cual al final.
 
 `-Accion menu` (el valor por defecto) es interactivo: no lo use usted, úselo la
 persona.
@@ -70,7 +90,8 @@ persona.
 ### Qué devuelve el diagnóstico
 
 `-Accion diagnostico -Json` entrega un objeto con `Python` (ruta e indicador de
-64 bits), `Uv`, `Git`, `Locales.Instalado`, `Programas` (ETABS, SAFE, Revit, Tekla,
+64 bits), `Uv`, `Git`, `DotNetSdk10`, `Complementos` (puente y módulos de Civil 3D,
+pyRevit, extensión de Revit activa, Routes, `RevitEmparejado`, skill), `Locales.Instalado`, `Programas` (ETABS, SAFE, Revit, Tekla,
 Civil3D con su ruta o `null`), `Clientes` (ruta de configuración de cada cliente
 y si existe) y `Corpus`. Decida a partir de ahí; no deduzca de otra forma qué hay
 instalado.
@@ -123,6 +144,9 @@ Para comprobarlo, una consulta que no necesita ningún programa instalado:
 | `GetActiveObject` falla con ETABS abierto | ETABS y el cliente corren con distinto nivel de privilegio; COM los aísla. Los dos como administrador, o ninguno. |
 | JSON de configuración corrupto tras editarlo a mano | PowerShell 5.1 escribe BOM con `Set-Content`. El instalador escribe UTF-8 sin BOM. |
 | El servidor BIM no aparece en una sesión en la nube | Estos servidores hablan por COM local: solo funcionan en un cliente que corra en la misma máquina que el programa. |
+| Revit: no aparece la pestaña **MCP** tras instalar | La extensión `revit-mcp-python` viene desactivada de fábrica. `-Accion revit` la activa; después, **pyRevit → Reload** o reiniciar Revit. |
+| Revit responde HTTP 401, o 500 con `pairing.dpapi` en el mensaje | Falta el emparejamiento: en Revit, **MCP → Bridge → Connect** y responder Sí. La extensión devuelve 500 en vez de 401 cuando nunca se emparejó. |
+| Civil 3D: el puente no compila | Falta el SDK de .NET 10 (el runtime no basta). `-Accion requisitos -InstalarRequisitos` lo instala. El detalle de cada compilación queda en `.local\logs\civil3d-*.log`. |
 
 Asistencia de código y documentación de esta guía: Claude. Procedimiento
 reproducible con Claude o Codex.

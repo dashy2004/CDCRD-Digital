@@ -97,6 +97,30 @@ try {
     $d.Programas.Tekla = $null
     Assert-Igual 'sin Tekla no se ofrece' (@((Get-ServidoresMcp $d).Keys).Count) 0
 
+    # ---- 4b. Deteccion de Civil 3D y Revit sin carpetas vecinas de Autodesk ---
+    $pf = Join-Path $tmp 'ProgramFiles'
+    $ad = Join-Path $pf 'Autodesk'
+    foreach ($c in 'AutoCAD 2027\C3D', 'AutoCAD Activity Insights', 'Revit 2027', 'Revit Assistant 2027') {
+        New-Item -ItemType Directory -Path (Join-Path $ad $c) -Force | Out-Null
+    }
+    $pfReal = $env:ProgramFiles
+    $env:ProgramFiles = $pf
+    try {
+        Assert-Igual 'sin AeccDbMgd.dll no hay Civil 3D' (Find-Civil3D) ''
+        Assert-Igual 'sin Revit.exe no hay Revit' (Find-Revit) ''
+        New-Item -ItemType File -Path (Join-Path $ad 'AutoCAD 2027\C3D\AeccDbMgd.dll') | Out-Null
+        New-Item -ItemType File -Path (Join-Path $ad 'Revit 2027\Revit.exe') | Out-Null
+        Assert-Igual 'Civil 3D no confunde AutoCAD Activity Insights' (Find-Civil3D) (Join-Path $ad 'AutoCAD 2027')
+        Assert-Igual 'Revit no confunde Revit Assistant' (Find-Revit) (Join-Path $ad 'Revit 2027')
+    } finally { $env:ProgramFiles = $pfReal }
+
+    # ---- 4c. Sin permiso y sin menu no se descarga nada ------------------------
+    $script:PermitirDescargas = $false; $script:Interactivo = $false
+    Assert-Igual 'sin -InstalarRequisitos no se pide ni se instala' (Confirm-Descarga 'algo') $false
+    $script:PermitirDescargas = $true
+    Assert-Igual 'con -InstalarRequisitos se permite' (Confirm-Descarga 'algo') $true
+    $script:PermitirDescargas = $false
+
     # ---- 4. Ningun script de registro lleva rutas de un equipo concreto ------
     foreach ($s in 'servidor-mcp-safe\instalar-safe.ps1', 'servidor-mcp\desplegar-v1.1.ps1', 'servidor-mcp-civil3d\registrar-mcp.ps1') {
         $texto = Get-Content -LiteralPath (Join-Path $raiz $s) -Raw
