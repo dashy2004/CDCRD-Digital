@@ -33,30 +33,30 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - run: python -m unittest discover -s civil3d-points-survey/tests -v
+      - run: python -m unittest discover -s puentes/puntos/tests -v
         env:
-          PYTHONPATH: civil3d-points-survey
-      - run: python -m unittest discover -s civil3d-terrain-tools/tests -v
+          PYTHONPATH: puentes/puntos
+      - run: python -m unittest discover -s puentes/terreno/tests -v
         env:
-          PYTHONPATH: civil3d-terrain-tools
+          PYTHONPATH: puentes/terreno
       - run: python -m unittest discover -s tools/tests -v
       - name: Capability catalog and offline diagnostics
-        run: python -m unittest discover -s herramientas-locales/tests -p test_ecosystem.py -v
+        run: python -m unittest discover -s mcp/local/tests -p test_ecosystem.py -v
         env:
-          PYTHONPATH: herramientas-locales/src
+          PYTHONPATH: mcp/local/src
       - name: Interchange adapter contracts
-        run: python -m unittest discover -s herramientas-locales/tests -p test_interchange.py -v
+        run: python -m unittest discover -s mcp/local/tests -p test_interchange.py -v
         env:
-          PYTHONPATH: herramientas-locales/src
+          PYTHONPATH: mcp/local/src
       - name: Install BeamNG converter test dependencies
-        run: python -m pip install './civil3d-beamng[test]'
+        run: python -m pip install './puentes/beamng[test]'
       - name: Civil3D to BeamNG preflight and converter regression
-        run: python -m pytest civil3d-beamng/tests civil3d-beamng/tools/test_prepare_drive.py -q
+        run: python -m pytest puentes/beamng/tests puentes/beamng/tools/test_prepare_drive.py -q
       - name: Install ETABS offline test dependencies
         run: python -m pip install pytest "mcp>=1.10,<2"
       - name: ETABS capture, audit and OAPI contract regression (no COM)
-        run: python -m pytest servidor-mcp/tests -q
+        run: python -m pytest mcp/etabs/tests -q
       - name: Civil 3D transport and API contracts (no CAD)
-        run: python -m pytest servidor-mcp-civil3d/tests -q
+        run: python -m pytest mcp/civil3d/tests -q
         env:
-          PYTHONPATH: servidor-mcp-civil3d/src
+          PYTHONPATH: mcp/civil3d/src

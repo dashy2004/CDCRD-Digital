@@ -18,7 +18,7 @@ Supóngase un conjunto de documentos llamado `DEMO_COORDINACION`:
 
 Estos archivos no se incluyen ni se afirma que existan. Para una prueba ejecutable, utilice
 un modelo de referencia sintético preparado y guardado para ese fin. El ejemplo CAD local
-sí incluye [una entrada JSON reproducible](../../herramientas-locales/ejemplos/planta-ejemplo.json).
+sí incluye [una entrada JSON reproducible](../../mcp/local/ejemplos/planta-ejemplo.json).
 
 ## Recorrido propuesto
 
@@ -38,7 +38,7 @@ revit_mep_inventario(disciplines=["mechanical", "plumbing_fire", "electrical"], 
 revit_mep_conectividad(disciplines=["mechanical", "plumbing_fire", "electrical"], max_details=100)
 ```
 
-Las firmas, límites y estado de pruebas se mantienen en la [documentación MEP](../../revit-mcp-tools/MEP.md).
+Las firmas, límites y estado de pruebas se mantienen en la [documentación MEP](../../mcp/revit/MEP.md).
 Las llamadas leen el documento activo y no consolidan automáticamente los vínculos.
 
 ## Cómo interpretar observaciones hipotéticas
@@ -68,4 +68,4 @@ ventilación, cargas eléctricas, interferencias o cumplimiento normativo integr
 revisiones requieren criterios y datos adicionales. Un informe debe distinguir una operación
 completada, una observación pendiente y una comprobación de ingeniería sustentada.
 
-[Volver al README](../../README.md) · [Herramientas locales](../../herramientas-locales/README.md)
+[Volver al README](../../README.md) · [Herramientas locales](../../mcp/local/README.md)

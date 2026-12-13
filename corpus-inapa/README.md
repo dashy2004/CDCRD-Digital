@@ -53,7 +53,7 @@ buscar.validar_referencias([norma, hip])
 ```
 
 La búsqueda usa FTS5 de SQLite (todos los términos, orden `bm25`, sin diacríticos),
-igual que `herramientas-locales/src/cdcrd_local/normativa.py` para el Código de
+igual que `mcp/local/src/cdcrd_local/normativa.py` para el Código de
 Construcción; los dos corpus se mantienen separados.
 
 ## Archivos

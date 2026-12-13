@@ -131,7 +131,7 @@ reinicia el proceso y las herramientas no aparecen.
 Para comprobarlo, una consulta que no necesita ningún programa instalado:
 
 ```powershell
-.\herramientas-locales\cdcrd.ps1 buscar "carga viva" --limite 3
+.\mcp\local\cdcrd.ps1 buscar "carga viva" --limite 3
 ```
 
 ### Fallos conocidos y su causa real

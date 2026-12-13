@@ -324,7 +324,7 @@ function Get-Diagnostico {
     $py = Get-PythonReal
     $uv = Get-Command uv -ErrorAction SilentlyContinue
     $git = Get-Command git -ErrorAction SilentlyContinue
-    $venv = Join-Path $script:Raiz 'herramientas-locales\.venv\Scripts\python.exe'
+    $venv = Join-Path $script:Raiz 'mcp\local\.venv\Scripts\python.exe'
     $rutas = Get-RutasClienteIA
 
     $clientes = @{}
@@ -410,7 +410,7 @@ function Show-Diagnostico {
 # ---------------------------------------------------------------- instalacion
 
 function Install-Locales {
-    $script = Join-Path $script:Raiz 'herramientas-locales\instalar.ps1'
+    $script = Join-Path $script:Raiz 'mcp\local\instalar.ps1'
     if (-not (Test-Path -LiteralPath $script)) { throw "No existe $script" }
     if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
         Install-ConWinget 'astral-sh.uv' 'uv (gestor del entorno local)' | Out-Null
@@ -441,11 +441,11 @@ function Get-ServidoresMcp {
     }
     if ($D.Python) {
         $mapa = @(
-            @{ nombre = 'fea';     ruta = 'servidor-mcp\src\server.py';          requiere = 'ETABS' },
-            @{ nombre = 'safe';    ruta = 'servidor-mcp-safe\src\server.py';     requiere = 'SAFE' },
-            @{ nombre = 'civil3d'; ruta = 'servidor-mcp-civil3d\src\server.py';  requiere = 'Civil3D' },
-            @{ nombre = 'revit';   ruta = 'revit-mcp-tools\src\server.py';       requiere = 'Revit' },
-            @{ nombre = 'tekla';   ruta = 'servidor-mcp-tekla\src\server.py';    requiere = 'Tekla' }
+            @{ nombre = 'fea';     ruta = 'mcp\etabs\src\server.py';          requiere = 'ETABS' },
+            @{ nombre = 'safe';    ruta = 'mcp\safe\src\server.py';     requiere = 'SAFE' },
+            @{ nombre = 'civil3d'; ruta = 'mcp\civil3d\src\server.py';  requiere = 'Civil3D' },
+            @{ nombre = 'revit';   ruta = 'mcp\revit\src\server.py';       requiere = 'Revit' },
+            @{ nombre = 'tekla';   ruta = 'mcp\tekla\src\server.py';    requiere = 'Tekla' }
         )
         foreach ($m in $mapa) {
             $full = Join-Path $script:Raiz $m.ruta
@@ -466,10 +466,10 @@ function Install-DependenciasBim {
     param($D, $Servidores)
     if (-not $D.Python) { return }
     $reqs = @{
-        'fea'     = 'servidor-mcp\requirements.txt'
-        'safe'    = 'servidor-mcp-safe\requirements.txt'
-        'civil3d' = 'servidor-mcp-civil3d\requirements.txt'
-        'tekla'   = 'servidor-mcp-tekla\requirements.txt'
+        'fea'     = 'mcp\etabs\requirements.txt'
+        'safe'    = 'mcp\safe\requirements.txt'
+        'civil3d' = 'mcp\civil3d\requirements.txt'
+        'tekla'   = 'mcp\tekla\requirements.txt'
     }
     foreach ($n in $Servidores.Keys) {
         if (-not $reqs.ContainsKey($n)) { continue }
@@ -481,11 +481,11 @@ function Install-DependenciasBim {
     }
     if ($Servidores.Contains('tekla')) {
         # El servidor de Tekla habla con Open API por un puente .NET que se compila en cada equipo.
-        $compilar = Join-Path $script:Raiz 'servidor-mcp-tekla\puente\compilar.ps1'
+        $compilar = Join-Path $script:Raiz 'mcp\tekla\puente\compilar.ps1'
         Write-Linea 'Compilando el puente de Tekla ...' 'Cyan'
         $detalle = ''
         try { & $compilar | Out-Null } catch { $detalle = $_.Exception.Message }
-        $exe = Join-Path $script:Raiz 'servidor-mcp-tekla\puente\TeklaPuente.exe'
+        $exe = Join-Path $script:Raiz 'mcp\tekla\puente\TeklaPuente.exe'
         Write-Estado 'puente de Tekla' ((Test-Path -LiteralPath $exe) -and -not $detalle) $detalle
     }
     # El fallo numero uno de la instalacion original: SDK mcp 2.x sin fastmcp.
@@ -527,7 +527,7 @@ function Install-Civil3D {
         Write-Estado 'SDK de .NET 10' $false 'falta para compilar: opcion 6 o -Accion requisitos -InstalarRequisitos'
         return @()
     }
-    $dir = Join-Path $script:Raiz 'servidor-mcp-civil3d'
+    $dir = Join-Path $script:Raiz 'mcp\civil3d'
     # Primero el puente (los modulos se cargan dentro de el); AutoCAD solo carga en AutoCAD sin Civil.
     $scripts = @('instalar.ps1', 'instalar-autocad.ps1') +
                @(Get-ChildItem -LiteralPath $dir -Filter 'instalar-*.ps1' | Where-Object Name -ne 'instalar-autocad.ps1' |
@@ -565,8 +565,15 @@ function Install-Revit {
     }
     # Viene con default_enabled False: sin esto Revit no carga el boton Connect ni el endpoint.
     $pasos['extension activada'] = (Invoke-Registrado 'revit-activar' { & $pyrevit extensions enable revit-mcp-python }).ok
-    $write = Join-Path $script:Raiz 'revit-mcp-write'
+    $write = Join-Path $script:Raiz 'mcp\revit-write'
     $rutas = & $pyrevit extensions paths 2>$null
+    # Antes de reorganizar el repositorio RevitWrite estaba en <repo>\revit-mcp-write:
+    # esa ruta ya no existe y pyRevit la seguiria buscando.
+    foreach ($vieja in @($rutas | Where-Object { $_ -match '(?i)\\revit-mcp-write\s*$' } | ForEach-Object { $_.Trim() })) {
+        if (-not (Test-Path -LiteralPath $vieja)) {
+            $pasos['ruta vieja de RevitWrite retirada'] = (Invoke-Registrado 'revit-ruta-vieja' { & $pyrevit extensions paths forget $vieja }).ok
+        }
+    }
     if (-not ($rutas -match [regex]::Escape($write))) {
         $pasos['botones RevitWrite'] = (Invoke-Registrado 'revit-revitwrite' { & $pyrevit extensions paths add $write }).ok
     }
@@ -581,7 +588,7 @@ function Install-Revit {
 
 function Install-Skill {
     Write-Titulo 'Memoria de calculo (skill)'
-    $script = Join-Path $script:Raiz 'memoria-diseno\instalar-skill.ps1'
+    $script = Join-Path $script:Raiz 'calculo\memoria-diseno\instalar-skill.ps1'
     $r = Invoke-Registrado 'skill-memoria' { & powershell -NoProfile -ExecutionPolicy Bypass -File $script }
     Write-Estado 'motor y skill para Claude Code' $r.ok $(if (-not $r.ok) { "ver $($r.log)" })
     $skill = Join-Path $env:USERPROFILE '.claude\skills\memoria-de-calculo\SKILL.md'
@@ -598,11 +605,26 @@ function Install-Skill {
     return [pscustomobject]@{ ok = $r.ok; zip = $zip }
 }
 
+function Get-RestosEstructuraAnterior {
+    # Carpetas de antes de la reorganizacion que git no borra porque solo guardan
+    # archivos ignorados (.venv, bin, obj, salidas, _log). No se borran solas: pueden
+    # tener salidas del usuario.
+    $viejas = 'servidor-mcp', 'servidor-mcp-safe', 'servidor-mcp-civil3d', 'servidor-mcp-tekla',
+              'revit-mcp-tools', 'revit-mcp-write', 'herramientas-locales', 'civil3d-beamng',
+              'civil3d-points-survey', 'civil3d-terrain-tools', 'puente-losas', 'puente-autocad-etabs',
+              'herramientas', 'memoria-diseno', 'revision', 'validacion'
+    @($viejas | ForEach-Object { Join-Path $script:Raiz $_ } | Where-Object { Test-Path -LiteralPath $_ })
+}
+
 function Show-PasosFinales {
     # Lo que ningun script puede ni debe hacer por el usuario.
     param($D)
     $c = Get-EstadoComplementos
     $pasos = @('Cierre Claude Desktop desde el icono de la bandeja (clic derecho > Quit) y vuelva a abrirlo.')
+    $restos = Get-RestosEstructuraAnterior
+    if ($restos) {
+        $pasos += "Quedan carpetas de la estructura anterior del repositorio (solo archivos generados). Revise si guardan algo suyo (salidas, _log) y borrelas: $($restos -join '; ')"
+    }
     if ($D.Programas.Revit) {
         if (Get-Process -Name Revit -ErrorAction SilentlyContinue) {
             $pasos += 'Revit esta abierto: guarde y reinicielo (o pyRevit > Reload) para cargar lo instalado.'
@@ -712,7 +734,7 @@ function Test-Corpus {
     Write-Estado 'Tablas para calculo' ($null -ne $maquina) "$(@($maquina).Count) archivos .json"
     if ($D.Locales.Instalado) {
         Write-Linea 'Probando una consulta real al corpus...' 'Cyan'
-        & (Join-Path $script:Raiz 'herramientas-locales\cdcrd.ps1') buscar 'carga viva' --limite 3
+        & (Join-Path $script:Raiz 'mcp\local\cdcrd.ps1') buscar 'carga viva' --limite 3
         Write-Estado 'Consulta de prueba' ($LASTEXITCODE -eq 0)
     } else {
         Write-Linea 'Para consultar el corpus desde la consola, instale antes las herramientas locales (opcion 2).' 'Yellow'

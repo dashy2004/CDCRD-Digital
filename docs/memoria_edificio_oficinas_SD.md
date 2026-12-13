@@ -25,7 +25,7 @@ Unidades: kN, m, C
 **Causa del bloqueo:** el proceso MCP `fea` en ejecución expone únicamente 10 herramientas
 (`get_model_info`, `get_units`, `set_units`, `save_model`, `refresh_view`,
 `create_objects_by_coordinates`, `get_all_geometries`, `get_points`, `get_frames`, `get_areas`).
-`servidor-mcp/src/server.py` registra ~40, y `Etabs.py` define los 53 métodos correspondientes,
+`mcp/etabs/src/server.py` registra ~40, y `Etabs.py` define los 53 métodos correspondientes,
 incluidos `set_stories`, `assign_sections`, `set_rigid_diaphragm`, `assign_area_uniform_load`,
 `define_cdcrd_spectrum`, `add_response_spectrum_case`, `add_load_combo`, `run_analysis`,
 `get_story_drifts`, `get_joint_reactions` y `describe_oapi`.

@@ -23,7 +23,7 @@ datos/titulos/T01..T11.json   capa humana: clausulas integras con paginas de ori
 datos/machine/*.json          capa maquina: valores con clausula de origen
 pipeline/parse_cdcrd.py       parser reproducible (pypdf, sin dependencias raras)
 docs/ESQUEMA.md               contrato de datos de ambas capas
-servidor-mcp/                 servidor MCP para ETABS (COM/OAPI), corregido y verificado
+mcp/etabs/                 servidor MCP para ETABS (COM/OAPI), corregido y verificado
 instalacion/INSTALACION.md    guia de instalacion battle-tested (cada aviso = un fallo real)
 ```
 
@@ -33,7 +33,7 @@ combinaciones, ejecucion del analisis y lectura de resultados (derivas, reaccion
 mas introspeccion del typelib (`describe_oapi`) y acceso generico a tablas. La capa machine de
 este repo es su complemento: los parametros del CDCRD listos para alimentar el modelo.
 
-Probado de punta a punta contra ETABS 23.3.0 / OAPI 2.016 en `revision/` — 10 bloques con
+Probado de punta a punta contra ETABS 23.3.0 / OAPI 2.016 en `docs/revision-etabs/` — 10 bloques con
 criterio de aceptacion previo y capturas de pantalla. Limitaciones conocidas en el README.
 
 ## Capa machine disponible
