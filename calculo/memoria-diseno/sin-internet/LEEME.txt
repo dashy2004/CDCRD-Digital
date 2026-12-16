@@ -1,0 +1,16 @@
+﻿MemoriaPlus sin internet (Windows de 64 bits)
+
+1. Extraiga TODO el zip en una carpeta corta, por ejemplo C:\MemoriaPlus.
+2. Abra "Abrir MemoriaPlus.cmd". No hay que instalar Python ni .NET: vienen dentro.
+   No usa IA ni internet (solo el botón GitHub, que es opcional).
+
+Primera prueba: Generar > Archivos > Añadir archivo > Ejemplo\fuentes.json >
+"Extraer y guardar datos" y luego "Generar memoria de diseño".
+
+Con sus archivos: agregue el .edb de ETABS, el .fdb de SAFE, el libro de cargas de Excel
+y los .TXT/.DL de Losas.exe. ETABS y SAFE deben estar instalados y con licencia en ese
+equipo, en una versión igual o más nueva que la del modelo. Excel no hace falta. Word
+solo hace falta para abrir el documento y actualizar el índice.
+
+La portada, el responsable y las observaciones se editan en un memoria.json; la plantilla
+es Ejemplo\memoria.plantilla.json.
