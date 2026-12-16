@@ -98,6 +98,21 @@ python -m venv .venv
 Sin esa variable, LosasPlus busca una carpeta `memoria-diseno` junto a su ejecutable o en
 sus carpetas superiores; si no la encuentra, abre MemoriaPlus como antes.
 
+## Equipo sin internet
+
+`sin-internet\empaquetar.ps1` arma un zip que se usa sin instalar Python ni .NET: lleva la
+aplicación MemoriaPlus, este motor, un Python con sus dependencias y el ejemplo de 27 losas.
+
+```powershell
+.\sin-internet\empaquetar.ps1 -App <carpeta con MemoriaPlus.exe> -Salida <ruta>\MemoriaPlus.zip
+```
+
+La aplicación no está en este repositorio: se publica desde
+[EstructurasRD](https://github.com/dashy2004/EstructurasRD), rama `codex/memoriaplus-diseno`,
+como autocontenida para Windows x64. Armar el paquete necesita internet y un Python 3.12
+copiable (`uv python install 3.12`, o `-Python <carpeta>`). En el equipo de destino se extrae
+todo y se abre `Abrir MemoriaPlus.cmd`. ETABS y SAFE no van en el zip.
+
 ## Archivos
 
 | Archivo | Qué hace |
