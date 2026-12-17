@@ -1,5 +1,5 @@
 {
-  "server": {"name": "CSiBridge MCP", "version": "0.2.0"},
+  "server": {"name": "CSiBridge MCP", "version": "0.3.0"},
   "bridge": {
     "prog_id": "CSI.CSiBridge.API.SapObject",
     "helper_prog_id": "CSiBridge1.Helper",

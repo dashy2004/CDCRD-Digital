@@ -34,7 +34,7 @@ def test_seccion_codifica_y_lee_de_vuelta(bm):
 
 
 @pytest.mark.parametrize("cambio", [{"alma": 0.6}, {"alma": 1.2}, {"canto": 0.5}, {"cartela_superior": 0},
-                                    {"material": ""}, {"espesor_bulbo": float("inf")}])
+                                    {"material": ""}, {"material": "NO-EXISTE"}, {"espesor_bulbo": float("inf")}])
 def test_seccion_entradas_malas(bm, cambio):
     b, m = bm
     assert not b.crear_seccion_viga_i(**{**VIGA, **cambio})["ok"]
@@ -67,6 +67,7 @@ def test_tablero_ancho_y_l3(bm):
 
 @pytest.mark.parametrize("cambio,texto", [({"voladizo": 0.4}, "voladizo >="), ({"separacion": 0.9}, "separacion >="),
                                           ({"seccion_viga": "NO"}, "no existe la seccion"), ({"vigas": 1}, "entero"),
+                                          ({"material_losa": "NO"}, "no existe el material"),
                                           ({"vigas": True}, "entero"), ({"espesor_losa": 0}, "mayor que 0")])
 def test_tablero_entradas_malas(bm, cambio, texto):
     b, m = bm

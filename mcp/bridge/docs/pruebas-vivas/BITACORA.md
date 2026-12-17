@@ -48,7 +48,43 @@ de carga de carril que se le dan al vehículo se leen igual de vuelta. El servid
 
 El guion 04 aisló el camión para entender una diferencia y se corrió contra la primera versión del 03. El 05 encontró la causa.
 
+## Etapa 3: viga I prefabricada postensada
+
+Misma fecha y versión. Los resultados de esta tabla salen de `tests_vivos/test_humo_viga_i.py`, con datos inventados: una luz
+de 30 m, 5 vigas I de 1.50 m a 2.00 m y losa de 0.20 m. La exploración previa de la API se hizo con otra viga, de 40 m, cuyos
+guiones y registros están fuera de este repositorio.
+
+| Nivel | Estado | Valor leído |
+|---|---|---|
+| Sección de viga I | PASA | área e inercia iguales al cálculo por partes (1e-4) |
+| Tablero de vigas I (tipo 11) | PASA | ancho 10.0 m; revisión de CSiBridge sin avisos |
+| Peso propio | PASA | 3412.8 kN; a mano 3412.8 (0.000 %) |
+| Tendón parabólico | PASA | perfil igual a la parábola pedida (error menor de 1e-6 m) |
+| `AddNew` de tendón devuelve el nombre real | **FALLA** | devuelve el nombre que se le pasó; el real se lee con `Count` |
+| `SetVerticalLayout` en un tendón nuevo | **FALLA** | devuelve 0 y guarda dos puntos: perfil casi recto |
+| Copia a las demás vigas | PASA | 4 copias, un tendón por viga |
+| Modelar el tendón como carga | **FALLA** | `SetGeneralParameters` devolvió 1 en 40 de 50 tendones (viga de 40 m) |
+| Fricción | PASA | T₀·e^−(K·x + μ·α) dentro de 0.17 % a lo largo de la viga (viga de 40 m, torón de ensayo) |
+| Fuerza del tendón tras el tesado | PASA con aviso | 1691.2 kN; por fricción sola 1765.3 (−4.2 %, acortamiento elástico) |
+| Fuerzas por viga | PASA | la suma de las vigas da el total del tablero, exacto, en casos estáticos |
+| Tensión por viga con `StressAveraging = 1` | PASA | fondo de la viga a +7319 kPa con la viga sola; a mano 7319 |
+| Tensión por viga con `StressAveraging = 0` | **FALLA** | sale multiplicada por el número de vigas |
+| Grupos de etapa | PASA | `<puente>grupo`, con barras, enlaces, tendones o áreas |
+| Losa fresca como carga lineal | PASA | suma igual al peso de la losa |
+| Caso por etapas | PASA | 4 etapas guardadas; fondo de la viga: 7319, −1050, 4106 y 4106 kPa |
+| Losa activada después de cargar | PASA | tensión de la losa menor de 1 kPa en todas las etapas |
+
+En la viga de 40 m, la tensión en el fondo y en la cara superior de una viga interior coincidió con el cálculo a mano dentro de
+0.05 % al final de cada etapa, usando la fuerza de tendón leída. Las herramientas respondieron también por el protocolo MCP,
+llamadas por nombre (38 herramientas).
+
+`06-por-viga.py` es la primera sonda de fuerzas por viga, sobre el puente de vigas T de la etapa 2; su registro está al lado.
+
 ## NO PROBADO
+
+- Etapa 3: pérdidas diferidas y hundimiento de cuña distintos de cero; tesado desde los dos extremos; tendones no parabólicos;
+  cartela entre viga y losa; más de una luz con tendones; fluencia y retracción en el tiempo; carga viva tras las etapas;
+  carga muerta posterior sobre la sección compuesta; diafragmas en la viga I.
 
 - Ejes curvos, rasantes, peralte y esviaje.
 - Otros tableros: cajón, losa, preesforzado, acero.

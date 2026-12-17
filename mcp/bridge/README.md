@@ -1,4 +1,4 @@
-# CSiBridge MCP (etapa 2, v0.2.0)
+# CSiBridge MCP (etapa 3, v0.3.0)
 
 Servidor MCP para CSiBridge 27 por COM. Se conecta al CSiBridge que ya esté abierto: no arranca otro ni lo cierra.
 
@@ -21,10 +21,18 @@ Las comillas de `'--'` hacen falta: sin ellas PowerShell puede tragarse el separ
 | Definiciones | `crear_eje`, `crear_tablero_vigas_t`, `crear_apoyo`, `crear_estribo`, `crear_pila`, `crear_diafragma` |
 | Puente | `crear_puente`, `agregar_diafragma`, `actualizar_puente` |
 | Carga viva | `crear_carril`, `crear_vehiculo`, `crear_caso_movil` |
-| Resultados | `analizar`, `leer_reaccion_base`, `leer_fuerzas_tablero` |
+| Viga I prefabricada | `crear_seccion_viga_i`, `crear_tablero_vigas_i` |
+| Postensado | `crear_patron_pretensado`, `crear_tendon_parabolico`, `copiar_tendon_a_las_demas_vigas` |
+| Etapas | `crear_grupo_etapa`, `cargar_losa_fresca`, `crear_caso_por_etapas` |
+| Resultados | `analizar`, `leer_reaccion_base`, `leer_fuerzas_tablero`, `leer_fuerzas_por_viga`, `leer_tensiones_viga` |
 
 Orden habitual: definiciones → `crear_puente` → `agregar_diafragma` → `actualizar_puente` → carriles, vehículos y caso →
 `analizar` → resultados. Materiales y secciones de barra deben existir ya en el modelo.
+
+Viga I postensada por etapas: `crear_seccion_viga_i` → `crear_tablero_vigas_i` → eje, apoyos, estribo y `crear_puente` →
+`crear_patron_pretensado` → un `crear_tendon_parabolico` por cable y `copiar_tendon_a_las_demas_vigas` →
+`crear_grupo_etapa` (vigas con apoyos, tendones, losa) → `actualizar_puente` → `cargar_losa_fresca` →
+`crear_caso_por_etapas` → `analizar` → `leer_tensiones_viga`, que da un valor por etapa.
 
 ## Reglas
 
@@ -40,6 +48,14 @@ Orden habitual: definiciones → `crear_puente` → `agregar_diafragma` → `act
 - `crear_caso_movil` **no** arma el 90 % de dos camiones más el 90 % del carril (Unidad II, Art. 69). El momento negativo sobre
   pilas y la reacción de pilas interiores pueden quedar cortos; la respuesta lo avisa.
 
+- La fuerza de un tendón no es la del gato: descuente la fricción y lea el resto con `leer_fuerzas_por_viga`. Modelado como
+  elemento, el cable pierde además del 4 al 10 % por acortamiento del hormigón.
+- μ, K y el hundimiento de cuña del tendón son obligatorios: los valores por defecto de CSiBridge no son los de ninguna memoria.
+- `cargar_losa_fresca` escribe en el modelo enlazado: después de `actualizar_puente` hay que repetirla.
+- Sin etapas, CSiBridge aplica todo a la sección compuesta y reparte mal las tensiones entre viga y losa.
+- Límites de las herramientas de viga I: una luz para los tendones, eje horizontal y según X, tablero constante, sin cartela
+  entre viga y losa. Fuera de eso se niegan.
+
 ## Pruebas
 
 ```powershell
@@ -47,7 +63,7 @@ python -m pytest mcp/bridge/tests
 ```
 
 Usan COM simulado y no equivalen a una verificación viva. El recorrido vivo es opcional y cambia el modelo abierto durante
-medio minuto (lo reabre al terminar):
+medio minuto (lo reabre al terminar). Hay dos: el puente de vigas T con carga móvil y la viga I postensada por etapas.
 
 ```powershell
 python -m pytest mcp/bridge/tests_vivos -m vivo -s
@@ -59,6 +75,7 @@ python -m pytest mcp/bridge/tests_vivos -m vivo -s
 - [`docs/pruebas-vivas/BITACORA.md`](docs/pruebas-vivas/BITACORA.md): resultados PASA, FALLA y NO PROBADO.
 - [`docs/BACKLOG-HERRAMIENTAS.md`](docs/BACKLOG-HERRAMIENTAS.md): lo que falta, por prioridad.
 - `docs/oapi-catalog.json`: 4832 firmas de la API instalada.
+- `src/cargas_std.py`: cargas HS20-44 y HS25-44, todavía sin herramienta.
 
 Regenerar el catálogo (PowerShell 7):
 

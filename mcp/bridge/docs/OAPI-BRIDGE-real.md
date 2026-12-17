@@ -1,6 +1,6 @@
 # API del Bridge Modeler de CSiBridge 27: lo comprobado
 
-Comprobado el 2026-12-17 con CSiBridge 27.1.0 por COM, desde fuera del programa, sobre copias. Las firmas salen de
+Comprobado el 2026-12-17 con CSiBridge 27.1.0 por COM, desde fuera del programa, sobre copias, en dos tandas (etapas 2 y 3). Las firmas salen de
 `CSiAPIv1.dll` por reflexión ([`oapi-catalog.json`](oapi-catalog.json)); los resúmenes son propios, no copian el manual de CSI.
 
 Estado de cada método:
@@ -107,15 +107,93 @@ carga: 1 delantero, 2 trasero, 3 de longitud fija, 4 de longitud variable. El HL
 Las herramientas usan los perfiles de `src/cargas.py`. **Pendiente:** la vigencia del Reglamento de Puentes del MOPC (Unidad II,
 Art. 68) y su factor cercano a 1.6 sobre AASHTO están sin confirmar con la DGRS. Toda respuesta con `MOPC-U2` lo dice.
 
-## Tendones
+## Viga I prefabricada y su tablero
 
-Todo [T]. La secuencia que sugieren las firmas, sin ensayar:
+| Estado | Firma |
+|---|---|
+| [H] | `SetPrecastI_1(Name, MatProp, ref B, ref D, ref T, ref C, Color, Notes, GUID)` |
+| [H] | `GetSectProps(Name, ref Area, ref As2, ref As3, ref Torsion, ref I22, ref I33, ref S22, ref S33, ref Z22, ref Z33, ref R22, ref R33)` |
+| [H] | `AddNew(ref Name, BridgeSectionType)` con tipo 11 |
+| [H] | `SetGeneralData(Name, SlabMaterial, NumberInteriorGirders, TotalWidth, GirderLongitudinalLayout)` |
+| [H] | `SetGirderSectionProperties(Name, ConstantGirderSection, ref GirderSection)` |
+| [H] | `SetGirderSpacingData(Name, ConstantSpacing, ref Spacing)` |
+| [H] | `SetLeftOverhangDimensions(Name, OverhangLength, DistanceToFillet, OuterThickness)` |
 
-- `AddNew(Name, ref ProgramDefinedNewTendonName)`
-- `SetTendonParameters(Name, TendonName, JackFrom, MaterialName, TendonArea, MaxDiscretizationLength)`
-- `SetVerticalLayout(Name, TendonName, NumberPoints, ref SegmentType, ref SegmentLengthType, ref TendonDistance, ref VerticalOffset, ref Slope)`
-- `SetTendonLossParameters(Name, TendonName, CurvatureCoefficient, WobbleCoefficient, AnchorageSetSlip, ElasticShorteningStress, CreepStress, ShrinkageStress, SteelRelaxationStress)`
-- `SetTendonLoad(Name, TendonName, ref TendonLoadPattern, ref LoadType, ref LoadValue)`
+Codificación comprobada de `SetPrecastI_1` para una viga con una sola cartela arriba y otra abajo:
+`B = [ala, bulbo, vuelo del ala, 0]`, `D = [canto, ala, 0, cartela superior, cartela inferior, bulbo, 0]`, `T = [alma, alma]`.
+Con otro reparto, CSiBridge acepta los datos y da un área distinta. La herramienta compara área e inercia con un cálculo por partes.
+
+En el voladizo, `DistanceToFillet` no puede ser menor que medio ala de la viga. Si lo es, `CheckParametricDeckSection`
+lo dice, pero `Update` devuelve 0 y no genera nada.
+
+## Tendones de postensado
+
+| Estado | Firma |
+|---|---|
+| [X] | `AddNew(Name, ref ProgramDefinedNewTendonName)`: crea el tendón, pero devuelve el nombre que se le pasó, no el real |
+| [H] | `Count(Name, ref NumberTendons, ref TendonName)` |
+| [H] | `ChangeName(Name, TendonName, NewTendonName)` |
+| [H] | `SetGeneralParameters(Name, TendonName, ReferenceLine, ModelingOption)` con opción 2 (elementos) |
+| [X] | `SetGeneralParameters` con opción 1 (cargas): devolvió 1 en 40 de 50 tendones |
+| [H] | `SetTendonParameters(Name, TendonName, JackFrom, MaterialName, TendonArea, MaxDiscretizationLength)` |
+| [H] | `QuickStartVerticalLayout(Name, TendonName, ShapeOption, SpanDefinitionOption)` con forma 6 |
+| [X] | `SetVerticalLayout(Name, TendonName, NumberPoints, ref SegmentType, ref SegmentLengthType, ref TendonDistance, ref VerticalOffset, ref Slope)`: no cambia el número de puntos |
+| [H] | `GetTabulatedTendonProfile(Name, TendonName, ref NumberPoints, ref GlobalX, ref GlobalY, ref GlobalZ, ref TendonDistance)` |
+| [H] | `SetTendonLossParameters(Name, TendonName, CurvatureCoefficient, WobbleCoefficient, AnchorageSetSlip, ElasticShorteningStress, CreepStress, ShrinkageStress, SteelRelaxationStress)` |
+| [H] | `SetTendonLoad(Name, TendonName, ref TendonLoadPattern, ref LoadType, ref LoadValue)` |
+| [H] | `CopyToAllGirders(Name, TendonNameToCopy, DeleteCopiedTendon, ref ProgramDefinedNewTendonName)` |
+| [H] | `Add(Name, MyType, SelfWTMultiplier, AddAnalysisCase)` con tipo 34 (pretensado) |
+| [T] | Trazado horizontal, tendones rectos o con quiebros, hundimiento de cuña y pérdidas diferidas distintas de cero |
+
+- Un tendón nuevo trae μ = 0.15, K = 0.0002 por pie, 6.35 mm de hundimiento de cuña, pérdidas diferidas no nulas, 1 pulg² de
+  área y 0.75 fpu. Hay que escribirlo todo.
+- La cota vertical se mide desde un plano que no está documentado (en la prueba, el plano medio de la losa). La herramienta lo
+  mide: da forma, lee el perfil y calcula la diferencia.
+- Parábola simétrica: forma 6 de `QuickStartVerticalLayout` y después las cotas con los tipos 1, 5, 4, 2.
+- Fricción comprobada: la fuerza a lo largo del cable sigue T₀·e^−(K·x + μ·α), con error máximo de 0.17 %.
+- Modelado como elemento, el cable pierde fuerza cuando el hormigón se acorta: del 4 al 10 % en el centro en las pruebas.
+
+## Etapas constructivas
+
+| Estado | Firma |
+|---|---|
+| [H] | `AddNewMixed(Name, GroupName, NumberRanges, ref StartSpan, ref StartDistance, ref EndSpan, ref EndDistance, TopSlab, Girders, BottomSlab, Diaphragms, Hinges, AbutmentBearings, BentColumns, BentCapBeams, BentBearings, Tendons, FoundationFootingAndPileCap, FoundationPiles, ClosurePour, ClosurePourGuide)` |
+| [H] | `AddNewTopSlab(Name, GroupName, NumberRanges, ref Position, ref StartSpan, ref StartDistance, ref EndSpan, ref EndDistance)` |
+| [H] | `GetAssignments(Name, ref NumberItems, ref ObjectType, ref ObjectName)` (1 punto, 2 barra, 4 tendón, 5 área, 7 enlace) |
+| [H] | `SetLoadDistributed(Name, LoadPat, MyType, Dir, Dist1, Dist2, Val1, Val2, CSys, RelDist, Replace, ItemType)` |
+| [H] | `SetCase(Name)` |
+| [H] | `SetStageDefinitions_2(Name, NumberStages, ref Duration, ref Output, ref OutputName, ref Comment)` |
+| [H] | `SetStageData_2(Name, Stage, NumberOperations, ref Operation, ref ObjectType, ref ObjectName, ref Age, ref MyType, ref MyName, ref SF)` (1 agregar, 3 cargar lo nuevo, 4 cargar) |
+| [H] | `SetResultsSaved(Name, StagedSaveOption, StagedMinSteps, StagedMinStepsTD)` con 1 (al final de cada etapa) |
+| [H] | `SetOptionNLStatic(Value)` con 2 (paso a paso) |
+| [T] | `cBMLoadAssignSlabWetConcrete`, efectos diferidos (fluencia y retracción), quitar estructura, cambiar secciones |
+
+- `GetAssignsMixed` devuelve los componentes del grupo tal como se pidieron.
+- Los grupos generados se llaman `<puente>grupo`. Con el nombre corto, `SetStageData_2` devuelve 1.
+- Sin `SetResultsSaved`, el caso solo guarda el estado final.
+- En una operación de agregar, `GetStageData_2` devuelve factor 0 aunque se escriba 1: el factor solo cuenta al cargar.
+- La losa fresca se pone como carga lineal en las barras de viga. Es del modelo enlazado: `Update` la borra.
+- Comprobado: activada la losa después de cargarla, su tensión es cero y la viga conserva la de la sección simple.
+
+## Fuerzas y tensiones por viga
+
+| Estado | Firma |
+|---|---|
+| [H] | `BridgeSuperCutForcesGirder(Name, CutIndex, GirderIndex, ResultF1, ResultF2, ResultF3, ResultM1, ResultM2, ResultM3, ResponseType, ref NumberResults, ref LoadCase, ref StepType, ref StepNum, ref F1, ref F2, ref F3, ref M1, ref M2, ref M3)` |
+| [H] | `BridgeSuperCutForcesGirder(Name, CutIndex, GirderIndex, ResultF1, ResultF2, ResultF3, ResultM1, ResultM2, ResultM3, ResponseType, ref NumberResults, ref LoadCase, ref StepType, ref StepNum, ref F1, ref F2, ref F3, ref m1, ref M2, ref M3)` |
+| [H] | `BridgeSuperCutLongitStressGirder(Name, CutIndex, GirderIndex, GirderPart, StressAveraging, PointIndex, ref NumberResults, ref LoadCase, ref StepType, ref StepNum, ref Stress)` con `StressAveraging = 1` |
+| [X] | La misma con `StressAveraging = 0`: tensión multiplicada por el número de vigas |
+| [H] | `GetSuperCutStressPointGirder_1(Name, CutIndex, GirderIndex, GirderPart, PointIndex, ref X, ref Y, ref MatProp, ref Location, ref Note)` (parte 1 viga, parte 2 losa) |
+| [X] | `GetSuperCutStressPoint(Name, CutIndex, PointIndex, ref X, ref Y, ref MatProp, ref Note)`: devolvió 1 en el tablero de vigas T |
+| [T] | Tensiones principales, armadura y datos de tendón por corte |
+
+Estas funciones no están en el manual de CSI. Lo comprobado:
+
+- Se llega por `SapModel.Results.BASConcTBeamResult` y `BASPrecastCompResult`; la geometría, por `SapModel.BridgeAdvancedSuper`.
+- Cada «viga» incluye su franja de losa. En un caso estático la suma de las vigas da el total del tablero, exacto.
+- Las fuerzas son las del hormigón. Con tendones como elementos, el axil del corte es la fuerza de los cables con signo contrario.
+- El momento por viga se refiere al centro de gravedad de la sección compuesta.
+- En carga móvil cada viga tiene su envolvente; la suma no da el total.
 
 ## Análisis y resultados
 
@@ -129,7 +207,7 @@ Todo [T]. La secuencia que sugieren las firmas, sin ensayar:
 | [H] | `CountSuperCut(Name, ref Count)` |
 | [H] | `GetSuperCutLocation(Name, CutIndex, ref Location, ref Station, ref XRefPt, ref YRefPt, ref Skew, ref Grade, ref SuperElev)` |
 | [H] | `BridgeSuperCutForces(Name, CutIndex, ResultF1, ResultF2, ResultF3, ResultM1, ResultM2, ResultM3, ResponseType, ref NumberResults, ref LoadCase, ref StepType, ref StepNum, ref F1, ref F2, ref F3, ref M1, ref M2, ref M3)` |
-| [T] | `BridgeSuperCutLongitStress`, diseño y evaluación de carga (`cBridgeDesign`, `cBridgeDesignRequest`), etapas constructivas |
+| [T] | Diseño y evaluación de carga (`cBridgeDesign`, `cBridgeDesignRequest`) |
 
 Los cortes se numeran desde 0, con uno a cada lado de cada sección. `ResponseType=1` no está documentado; con él, los
 momentos coinciden con la estática.
@@ -146,14 +224,22 @@ momentos coinciden con la estática.
 5. **Vehículos importados.** `SetVerticalLoads` devuelve 1 sobre ellos. `AddCopy` de un HL-93K conserva sus factores 1/1.33.
 6. **Listas vacías.** Algunas lecturas devuelven contador 0 y `(None,)`: manda el contador.
 7. **Longitud fija.** En el tramo 3 la separación máxima se ignora y se lee 0.
-8. **Firmas engañosas.** `GetLaneFromLayoutLine` exige `Color` y `Notes` como entrada. `SetNotes` pide la nota por referencia.
-9. **PowerShell 5.1.** Hay que pasar todos los opcionales, los enumerados con `[Enum]::ToObject` y los arreglos con `[ref]`.
+8. **Nombre del tendón.** `AddNew` devuelve el nombre que se le pasó; el real se obtiene con `Count`.
+9. **Trazado del tendón.** `SetVerticalLayout` recorta los datos a los puntos que ya existen y devuelve 0: un tendón nuevo
+   queda casi recto. Antes hay que llamar a `QuickStartVerticalLayout`, y después comparar el perfil con la curva pedida.
+10. **Copia de tendones.** `CopyToAllGirders` copia a las demás vigas. Si se le pide borrar el original, esa viga queda sin cable.
+11. **Grupos de etapa.** El grupo de objetos lleva el nombre del puente delante: `<puente>grupo`.
+12. **Tensión por viga.** Con `StressAveraging = 0` sale multiplicada por el número de vigas.
+13. **Fuerza del tendón.** Con el cable como elemento, la fuerza real es menor que la del gato menos la fricción.
+14. **Firmas engañosas.** `GetLaneFromLayoutLine` exige `Color` y `Notes` como entrada. `SetNotes` pide la nota por referencia.
+15. **PowerShell 5.1.** Hay que pasar todos los opcionales, los enumerados con `[Enum]::ToObject` y los arreglos con `[ref]`.
 
 ## ¿Hace falta un plugin nativo?
 
 **No por ahora.** Todo lo probado funcionó desde fuera.
 
 - Un plugin recibe el mismo `SapModel`: no da acceso a más funciones.
+- La etapa 3 lo confirma: sección I, tendones, etapas y tensiones por viga salieron desde fuera.
 - Registrarlo exige permisos de administrador, y sus acciones no se pueden deshacer.
 - Aportaría un botón y ventanas dentro del programa. También podría ser más rápido, pero **no se midió**.
 

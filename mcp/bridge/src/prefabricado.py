@@ -50,7 +50,10 @@ class Prefabricado:
         if d["espesor_ala"] + cs + ci + d["espesor_bulbo"] >= d["canto"]:
             raise ValueError("ala, cartelas y bulbo no caben en el canto")
         material, nombre = nombre_valido("material", material), nombre_valido("seccion", nombre)
-        pf = self._editable().PropFrame
+        m = self._editable()
+        pf = m.PropFrame
+        if material not in self._nombres(m.PropMaterial):
+            raise ValueError("no existe el material '%s'" % material)
         if nombre in self._nombres(pf, TODAS):
             raise ErrorApi("la seccion '%s' ya existe; use otro nombre" % nombre)
         esperado = propiedades_viga_i(d["canto"], d["ancho_ala"], d["espesor_ala"], cs, d["alma"], d["ancho_bulbo"],
@@ -84,6 +87,8 @@ class Prefabricado:
         m, ds = self._editable(), self._bm().DeckSection
         if seccion_viga not in self._nombres(m.PropFrame, TODAS):
             raise ValueError("no existe la seccion de viga '%s'" % seccion_viga)
+        if material_losa not in self._nombres(m.PropMaterial):
+            raise ValueError("no existe el material '%s'" % material_losa)
         ala = llamar("GetPrecastI_1", m.PropFrame.GetPrecastI_1, seccion_viga)[2][0]
         if vol < ala / 2 or sep < ala:
             raise ValueError("con un ala de %g m hacen falta voladizo >= %g y separacion >= %g" % (ala, ala / 2, ala))
@@ -109,4 +114,4 @@ class Prefabricado:
         igual("voladizo izquierdo", llamar("GetLeftOverhangDimensions", t.GetLeftOverhangDimensions, nombre), borde)
         igual("voladizo derecho", llamar("GetRightOverhangDimensions", t.GetRightOverhangDimensions, nombre), borde)
         return ok(tablero=nombre, vigas=vigas, separacion=sep, ancho=ancho, espesor_losa=losa, seccion_viga=seccion_viga,
-                  area_losa_m2=ancho * losa)
+                  area_losa_m2=ancho * losa, aviso_de_csibridge=" ".join(str(aviso or "").split()))

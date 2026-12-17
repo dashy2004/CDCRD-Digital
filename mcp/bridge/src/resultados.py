@@ -7,6 +7,8 @@ from __future__ import annotations
 from comun import ErrorApi, err, herramienta, igual, llamar, ok
 
 CASO_MOVIL = 9              # eLoadCaseType.MovingLoad
+CASO_POR_ETAPAS = 16
+PASO_A_PASO = 2             # SetOptionNLStatic: un resultado por etapa guardada
 CASO_TERMINADO = 4
 RESPUESTA_TOTAL = 1         # ResponseType de BridgeSuperCutForces: sin documentar; comprobado por estatica
 LADOS = {1: "antes", 2: "despues"}
@@ -63,6 +65,8 @@ class Resultados:
             raise ErrorApi("el caso '%s' no existe o no esta analizado" % caso)
         llamar("DeselectAll", m.Results.Setup.DeselectAllCasesAndCombosForOutput)
         llamar("SetCaseSelectedForOutput", m.Results.Setup.SetCaseSelectedForOutput, caso, True)
+        if llamar("GetTypeOAPI_1", m.LoadCases.GetTypeOAPI_1, caso)[0] == CASO_POR_ETAPAS:
+            llamar("SetOptionNLStatic", m.Results.Setup.SetOptionNLStatic, PASO_A_PASO)   # un valor por etapa
         return m
 
     @herramienta
@@ -83,6 +87,8 @@ class Resultados:
         """Cortante V2 y momento M3 (maximo y minimo) de todo el tablero en cada corte del objeto de puente.
         M3 positivo tracciona el fondo de la viga."""
         m = self._seleccionar(caso)
+        if llamar("GetTypeOAPI_1", m.LoadCases.GetTypeOAPI_1, caso)[0] == CASO_POR_ETAPAS:
+            raise ValueError("en un caso por etapas use leer_fuerzas_por_viga, que da un valor por etapa")
         n = llamar("CountSuperCut", m.BridgeAdvancedSuper.CountSuperCut, puente)[0]
         if not n:
             raise ErrorApi("'%s' no tiene cortes; actualice el puente y analice" % puente)
@@ -121,34 +127,51 @@ class Resultados:
         vigas = int(llamar("GetSuperCutSectionValues", seccion.GetSuperCutSectionValues, puente, corte, 1)[0])
         return m, seccion, resultados, partes, corte, lado, vigas
 
+    @staticmethod
+    def _son_pasos(r) -> bool:
+        """Varios resultados que son etapas guardadas (y no maximo y minimo de una envolvente)."""
+        return r[0] > 1 and all(t == "Step" for t in r[2])
+
     @herramienta
     def leer_fuerzas_por_viga(self, puente: str, caso: str, estacion: float) -> dict:
         """Axil N, cortante V2 y momento M3 de cada viga en un corte, de izquierda a derecha, y el total del
         tablero. En un caso estatico la suma de las vigas da el total; en uno de carga movil no, porque cada
-        viga tiene su propia posicion pesima. M3 positivo tracciona el fondo."""
+        viga tiene su propia posicion pesima. M3 positivo tracciona el fondo. En un caso por etapas da ademas
+        N y M al final de cada etapa, referidos al centro de gravedad de la seccion compuesta."""
         m, _seccion, res, _partes, corte, lado, vigas = self._por_viga(puente, caso, estacion)
         total = llamar("BridgeSuperCutForces", m.Results.BridgeSuperCutForces, puente, corte, *SEIS, RESPUESTA_TOTAL)
-        filas = []
+        filas, crudas = [], []
         for g in range(vigas):
             f = llamar("BridgeSuperCutForcesGirder", res.BridgeSuperCutForcesGirder, puente, corte, g, *SEIS,
                        RESPUESTA_TOTAL)
             if not f[0]:
                 raise ErrorApi("sin resultados para la viga %d" % (g + 1))
-            filas.append({"viga": g + 1, "N_max": max(f[4]), "N_min": min(f[4]), "V_max": max(f[5]),
-                          "V_min": min(f[5]), "M_max": max(f[9]), "M_min": min(f[9])})
-        unico = total[0] == 1
-        suma = sum(f["M_max"] for f in filas)
-        if unico and abs(suma - total[9][0]) > 1e-3 * max(1.0, abs(total[9][0])):
-            raise ErrorApi("la suma de las vigas (%.1f) no da el total del tablero (%.1f)" % (suma, total[9][0]))
+            crudas.append(f)
+        pasos, estatico = self._son_pasos(total), total[0] == 1
+        if pasos or estatico:                               # valores simultaneos: la suma debe dar el total
+            for i in range(total[0]):
+                suma = sum(f[9][i] for f in crudas)
+                if abs(suma - total[9][i]) > 1e-3 * max(1.0, abs(total[9][i])):
+                    raise ErrorApi("la suma de las vigas (%.1f) no da el total del tablero (%.1f)" % (suma, total[9][i]))
+        for g, f in enumerate(crudas):
+            if pasos:                                       # por etapa: sin maximos, que no son una envolvente
+                filas.append({"viga": g + 1, "N_por_paso": list(f[4]), "V_por_paso": list(f[5]),
+                              "M_por_paso": list(f[9])})
+            else:
+                filas.append({"viga": g + 1, "N_max": max(f[4]), "N_min": min(f[4]), "V_max": max(f[5]),
+                              "V_min": min(f[5]), "M_max": max(f[9]), "M_min": min(f[9])})
+        resumen = ({"N_por_paso": list(total[4]), "M_por_paso": list(total[9])} if pasos else
+                   {"N_max": max(total[4]), "N_min": min(total[4]), "M_max": max(total[9]), "M_min": min(total[9])})
         return ok(puente=puente, caso=caso, estacion=estacion, lado=LADOS.get(lado, lado), vigas=filas,
-                  total={"N_max": max(total[4]), "N_min": min(total[4]), "M_max": max(total[9]), "M_min": min(total[9])},
-                  suma_igual_al_total=unico, aviso=AVISO_VIGA, unidades=m.GetPresentUnits())
+                  pasos=list(total[3]) if pasos else [], total=resumen, suma_igual_al_total=pasos or estatico,
+                  aviso=AVISO_VIGA, unidades=m.GetPresentUnits())
 
     @herramienta
     def leer_tensiones_viga(self, puente: str, caso: str, estacion: float, viga: int) -> dict:
         """Tension longitudinal en los puntos de control de una viga en un corte (kPa en kN, m). Positiva es
         traccion. x, y se miden desde la esquina inferior izquierda de la seccion del tablero. En vigas I
-        prefabricadas se dan por separado la viga y su losa."""
+        prefabricadas se dan por separado la viga y su losa. En un caso por etapas, tension_por_paso trae el
+        valor al final de cada etapa."""
         m, seccion, res, partes, corte, lado, vigas = self._por_viga(puente, caso, estacion)
         if isinstance(viga, bool) or not isinstance(viga, int) or not 1 <= viga <= vigas:
             raise ValueError("viga debe ser un entero de 1 a %d" % vigas)
@@ -164,8 +187,12 @@ class Resultados:
                            g, *extra, PROMEDIADA, i)
                 if not s[0]:
                     raise ErrorApi("sin tension en el punto %d" % i)
-                puntos.append({"parte": parte, "x": q[0], "y": q[1], "material": q[2], "borde": q[4],
-                               "tension_max": max(s[4]), "tension_min": min(s[4])})
+                punto = {"parte": parte, "x": q[0], "y": q[1], "material": q[2], "borde": q[4]}   # q[4]: TOP o BOTTOM
+                if self._son_pasos(s):
+                    punto["tension_por_paso"] = list(s[4])
+                else:
+                    punto.update(tension_max=max(s[4]), tension_min=min(s[4]))
+                puntos.append(punto)
         if not puntos:
             raise ErrorApi("la viga %d no tiene puntos de tension en ese corte" % viga)
         return ok(puente=puente, caso=caso, estacion=estacion, lado=LADOS.get(lado, lado), viga=viga, puntos=puntos,

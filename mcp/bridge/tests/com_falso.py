@@ -76,7 +76,7 @@ class Eje(Objeto):
     def GetGeneralData(self, nombre):
         x, y, z = self.datos[("GeneralData", nombre)][1:4]
         fin = self.datos[("HorizontalLayoutData", nombre)][2][-1]
-        return ["GLOBAL", x, y, z, 0.0, 0.0, 0.0, 0.0, "N900000E", 0.0, fin, 0]
+        return ["GLOBAL", x, y, z, x, y, z, 0.0, "N900000E", self.mundo.pendiente_eje, fin, 0]
 
 
 class Tableros(Objeto):
@@ -110,7 +110,8 @@ class Patrones(Objeto):
         self.mundo.llamadas.append(("LoadPatterns.Add", (nombre, tipo, peso_propio, con_caso)))
         if "LoadPatterns.Add" not in self.mundo.no_guarda:
             self.nombres.append(nombre)
-            self.mundo.casos_de_patron.append(nombre)
+            if con_caso:
+                self.mundo.casos_de_patron.append(nombre)
         return self.mundo.fallas.get("LoadPatterns.Add", 0)
 
 
@@ -209,6 +210,55 @@ class PorViga:
         return [1, ("C",), (None,), (0.0,), (valor,), 0]
 
 
+class GruposDeEtapa:
+    """StagedConstructionGroup: guarda los grupos y los vuelca en GroupDef con el prefijo '<puente>'."""
+
+    def __init__(self, mundo):
+        self.mundo, self.grupos = mundo, {}
+
+    def GetNameList(self, _puente):
+        return [len(self.grupos), tuple(self.grupos) or (None,), (10,) * len(self.grupos), (False,) * len(self.grupos), 0]
+
+    def _alta(self, metodo, puente, nombre, contenido):
+        self.mundo.llamadas.append((metodo, (puente, nombre, contenido)))
+        if metodo not in self.mundo.no_guarda:
+            self.grupos[nombre] = contenido
+            self.mundo.grupos_de_objetos["<%s>%s" % (puente, nombre)] = contenido
+        return self.mundo.fallas.get(metodo, 0)
+
+    def AddNewTopSlab(self, puente, nombre, *_):
+        return self._alta("AddNewTopSlab", puente, nombre, ("losa",))
+
+    def GetAssignsTopSlab(self, _puente, _nombre):
+        return [1, (0,), ("L",), (0.0,), ("L",), (40.0,), (False,), 0]
+
+    def GetAssignsMixed(self, _puente, nombre):
+        banderas = [i in self.grupos[nombre] for i in range(14)]
+        if "GetAssignsMixed" in self.mundo.no_guarda:
+            banderas[9] = not banderas[9]
+        return [1, ("L",), (0.0,), ("L",), (40.0,), (False,), *banderas, 0]
+
+    def AddNewMixed(self, puente, nombre, _n, _a, _b, _c, _d, *banderas):
+        return self._alta("AddNewMixed", puente, nombre, tuple(i for i, v in enumerate(banderas) if v))
+
+
+class CasoPorEtapas(Objeto):
+    def GetStageDefinitions_2(self, nombre):
+        n, dur, sal, nombres, com = self.datos[("StageDefinitions_2", nombre)]
+        return [n, tuple(dur), tuple(sal), tuple(nombres), tuple(com), 0]
+
+    def SetStageData_2(self, nombre, etapa, *resto):
+        self.mundo.llamadas.append(("SetStageData_2", (nombre, etapa, *resto)))
+        self.datos[("StageData_2", nombre, etapa)] = distinto(resto) if "SetStageData_2" in self.mundo.no_guarda else resto
+        return self.mundo.fallas.get("SetStageData_2", 0)
+
+    def GetStageData_2(self, nombre, etapa):
+        k, ops, tipos, objetos, edades, mis_tipos, mis_nombres, factores = self.datos[("StageData_2", nombre, etapa)]
+        return [etapa, k, tuple(ops), tuple(tipos), tuple(objetos), tuple(edades), tuple(x or None for x in mis_tipos),
+                tuple(x or None for x in mis_nombres),
+                tuple(0.0 if o == 1 else f for o, f in zip(ops, factores)), 0]       # al agregar lee 0, como en vivo
+
+
 class Puentes(Objeto):
     def AddNewGeneral(self, nombre, eje, *resto):
         self.mundo.llamadas.append(("AddNewGeneral", (nombre, eje, *resto)))
@@ -218,6 +268,10 @@ class Puentes(Objeto):
 
     def GetLayoutLine(self, nombre):
         return [self.ejes[nombre], 0]
+
+    def GetDeckSectionAssigns(self, nombre):
+        luces, tableros = self.datos[("DeckSectionAssigns", nombre)]
+        return [tuple(luces), tuple(tableros), (self.mundo.tablero_varia,) * len(luces), 0]
 
     def GetSpanLayout(self, nombre):
         inicio, luces, largos = self.datos[("SpanLayoutByLength", nombre)]
@@ -247,15 +301,30 @@ class Mundo:
             Abutment=Objeto(self), Bent=Objeto(self), Diaphragm=Objeto(self), Lane=Objeto(self),
             Vehicle=Objeto(self), VehicleClass=Objeto(self),
             BridgeObject=Puentes(self, AbutmentAssign=Objeto(self), BentAssign=Objeto(self, 3), DiaphragmAssign=diaf,
-                                 PrestressTendonAssign=TendonesFalsos(self)))
+                                 PrestressTendonAssign=TendonesFalsos(self),
+                                 StagedConstructionGroup=GruposDeEtapa(self)))
+        self.grupos_de_objetos, self.cargas_barra, self.peso_material, self.factor_carga_barra = {}, {}, 24.0, {}
+        self.GroupDef = SimpleNamespace(
+            GetNameList=lambda: [len(self.grupos_de_objetos), tuple(self.grupos_de_objetos) or (None,), 0],
+            GetAssignments=self._asignaciones)
+        self.PointObj = SimpleNamespace(GetCoordCartesian=lambda p: [
+            10.0 * int(p[1]) + (10.0 if p[0] == "j" else 0.0), float(p.split("@")[1]) + self.esviaje * (p[0] == "j"), 0.0, 0])
+        self.materiales, self.esviaje, self.pendiente_eje, self.tablero_varia = ["H35", "H25", "C35", "TORON"], 0.0, 0.0, False
+        self.PropMaterial = SimpleNamespace(
+            GetWeightAndMass=lambda *_: [self.peso_material, 0.0, 0],
+            GetNameList=lambda *_: [len(self.materiales), tuple(self.materiales), 0])
         self.LoadPatterns = Patrones(self)
+        self.LoadPatterns.nombres.append("DEAD")              # todo modelo nuevo lo trae
         self.casos_de_patron, self.luz_tendon, self.vigas_tendon, self.ref_tendon = [], 40.0, 5, -0.1
         self.fuerzas_viga = []
         self.AreaObj = self.LinkObj = SimpleNamespace(Count=lambda: self.n_areas)
         self.PropFrame = Secciones(self)
-        self.FrameObj = SimpleNamespace(Count=lambda _tipo: 2)
-        self.LoadCases = SimpleNamespace(Moving=Objeto(self), GetNameList=lambda *_: self._casos(),
-                                         GetTypeOAPI_1=lambda c: [9 if c in self.casos_moviles else 1, 0, 1, 0, 0, 0])
+        self.FrameObj = SimpleNamespace(Count=lambda _tipo: 2,
+                                        GetPoints=lambda n: ["i%s@%s" % (n[1], n.split("@")[1]), "j%s@%s" % (n[1], n.split("@")[1]), 0],
+                                        SetLoadDistributed=self._cargar_barra, GetLoadDistributed=self._leer_barra)
+        self.LoadCases = SimpleNamespace(
+            Moving=Objeto(self), StaticNonlinearStaged=CasoPorEtapas(self), GetNameList=lambda *_: self._casos(),
+            GetTypeOAPI_1=lambda c: [9 if c in self.casos_moviles else 16 if c in self._por_etapas() else 1, 0, 1, 0, 0, 0])
         self.DatabaseTables = SimpleNamespace(GetTableForDisplayArray=self._tabla)
         self.File = SimpleNamespace(Save=self._guardar, OpenFile=self._abrir)
         self.Analyze = SimpleNamespace(
@@ -263,6 +332,7 @@ class Mundo:
             GetCaseStatus=lambda: [len(self.estados), tuple(self.estados), tuple(self.estados.values()), 0])
         self.Results = SimpleNamespace(
             Setup=SimpleNamespace(DeselectAllCasesAndCombosForOutput=lambda: 0,
+                                  SetOptionNLStatic=lambda v: self._anotar("SetOptionNLStatic", (v,)),
                                   SetCaseSelectedForOutput=lambda *a: self._anotar("Seleccion", a)),
             BaseReact=lambda: [len(self.base), ("C",) * len(self.base), *zip(*self.base), 0.0, 0.0, 0.0, 0]
             if self.base else [0] + [()] * 9 + [0.0] * 3 + [0],
@@ -277,8 +347,30 @@ class Mundo:
         self.llamadas.append((metodo, args))
         return self.fallas.get(metodo, 0)
 
+    def _por_etapas(self):
+        return [k[1] for k in self.LoadCases.StaticNonlinearStaged.datos if k[0] == "Case"]
+
+    def _asignaciones(self, grupo):
+        """Cinco vigas a 2 m, cuatro barras cada una, si el grupo lleva vigas (bandera 1)."""
+        barras = ["b%d@%g" % (j, 2.0 * i) for i in range(self.vigas_tendon) for j in range(4)]
+        con_vigas = 1 in self.grupos_de_objetos[grupo]
+        objetos = barras if con_vigas else []
+        return [len(objetos) + 1, (1,) + (2,) * len(objetos), ("p1",) + tuple(objetos), 0]
+
+    def _cargar_barra(self, barra, patron, _tipo, _dir, _d1, _d2, w1, _w2, *_):
+        if "SetLoadDistributed" not in self.no_guarda:
+            self.cargas_barra[barra] = (patron, w1 * self.factor_carga_barra.get(barra, 1.0))
+        return self.fallas.get("SetLoadDistributed", 0)
+
+    def _leer_barra(self, barra):
+        c = self.cargas_barra.get(barra)
+        if not c:
+            return [0, (), (), (), (), (), (), (), (), (), (), (), 0]
+        return [1, (barra,), (c[0],), (1,), ("Global",), (10,), (0.0,), (1.0,), (0.0,), (1.0,), (c[1],), (c[1],), 0]
+
     def _casos(self):
-        nombres = ["DEAD"] + [k[1] for k in self.LoadCases.Moving.datos if k[0] == "Case"] + self.casos_de_patron
+        nombres = (["DEAD"] + [k[1] for k in self.LoadCases.Moving.datos if k[0] == "Case"] + self.casos_de_patron
+                   + self._por_etapas())
         return [len(nombres), tuple(nombres), 0]
 
     def _tabla(self, _nombre, _campos, _grupo):

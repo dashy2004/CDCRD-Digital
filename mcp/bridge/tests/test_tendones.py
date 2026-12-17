@@ -43,6 +43,8 @@ def test_tendon_usa_el_nombre_real_y_fija_las_cotas_desde_el_fondo(viga_i):
     assert ta.t["CABLE-1"]["GeneralParameters"] == [1, 2] and ta.t["CABLE-1"]["TendonLoad"] == ["PRE", 1, 1.3e6]
     assert r["fuerza_gato_kN"] == pytest.approx(1430.0) and r["flecha_m"] == pytest.approx(0.75)
     assert r["error_perfil_m"] < 1e-9 and "acortamiento" in r["aviso"]
+    assert r["perdidas_diferidas_kPa"] == {"acortamiento": 0.0, "fluencia": 0.0, "retraccion": 0.0, "relajacion": 0.0}
+    assert ta.t["CABLE-1"]["TendonParameters"][3] == 1.0
     assert "ya existe" in b.crear_tendon_parabolico(**CABLE)["error"]
 
 
@@ -107,7 +109,35 @@ def test_copia_que_no_copia_se_detecta(viga_i):
     b, m = viga_i
     assert b.crear_tendon_parabolico(**CABLE)["ok"]
     m.no_guarda = {"CopyToAllGirders"}
-    assert "una vez en cada viga" in b.copiar_tendon_a_las_demas_vigas("P", "CABLE-1")["error"]
+    assert "mismo numero de tendones" in b.copiar_tendon_a_las_demas_vigas("P", "CABLE-1")["error"]
+
+
+def test_copiar_dos_veces_el_mismo_cable_se_rechaza(viga_i):
+    b, m = viga_i
+    assert b.crear_tendon_parabolico(**CABLE)["ok"] and b.copiar_tendon_a_las_demas_vigas("P", "CABLE-1")["ok"]
+    r = b.copiar_tendon_a_las_demas_vigas("P", "CABLE-1")
+    assert "ya se copio" in r["error"] and len(m.BridgeModeler_1.BridgeObject.PrestressTendonAssign.t) == 5
+    assert b.crear_tendon_parabolico(**{**CABLE, "nombre": "CABLE-2"})["ok"]       # el segundo cable si se copia
+    assert b.copiar_tendon_a_las_demas_vigas("P", "CABLE-2")["tendones_en_el_puente"] == 10
+
+
+def test_copia_parcial_dice_que_quedo_a_medias(viga_i):
+    b, m = viga_i
+    assert b.crear_tendon_parabolico(**CABLE)["ok"]
+    m.fallas = {"CopyToAllGirders": 1}                      # copia y ademas devuelve 1
+    r = b.copiar_tendon_a_las_demas_vigas("P", "CABLE-1")
+    assert not r["ok"] and len(r["a_medias"]) == 4
+
+
+def test_limites_del_tendon_eje_con_pendiente_tablero_variable_material_y_caso(viga_i):
+    b, m = viga_i
+    assert "no existe el material" in b.crear_tendon_parabolico(**{**CABLE, "material": "NO"})["error"]
+    m.pendiente_eje = 0.02
+    assert "pendiente" in b.crear_tendon_parabolico(**CABLE)["error"]
+    m.pendiente_eje, m.tablero_varia = 0.0, True
+    assert "varia" in b.crear_tendon_parabolico(**CABLE)["error"]
+    m.LoadCases.Moving.datos[("Case", "MOVIL")] = []
+    assert "ya existe" in b.crear_patron_pretensado("MOVIL")["error"]
 
 
 # ---- resultados por viga -------------------------------------------------------
