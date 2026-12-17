@@ -30,12 +30,15 @@ Orden habitual: definiciones → `crear_puente` → `agregar_diafragma` → `act
 
 - Solo escribe si el modelo abierto está en `C:\Documentos\AIQ-CSiBridge\`, sin bloquear y en kN, m.
 - Nunca sobrescribe un archivo ni una definición. `analizar` pide siempre una ruta nueva.
-- `abrir_modelo` cambia el modelo que está en pantalla: guarde antes lo que no quiera perder.
+- `abrir_modelo` cambia el modelo que está en pantalla y pierde lo no guardado. Si ese modelo no es de la carpeta segura, se niega
+  salvo con `reemplazar=True`.
 - `desbloquear_modelo` borra los resultados del archivo abierto.
 - Toda escritura comprueba el código de retorno y casi todas leen el dato de vuelta.
 - Si algo falla a mitad de una creación, el error dice qué quedó a medias. No hay herramienta de borrado: reabra la copia sin guardar.
 - El perfil de carga viva es obligatorio. `MOPC-U2` está **pendiente de confirmar con la DGRS** (vigencia y factor 1.6).
-- Los anchos de rueda y de carga de carril no están en los perfiles. Si no se dan, la respuesta dice qué reparto usó.
+- Los anchos de rueda (1.8 m) y de carga de carril (3.0 m) salen del perfil, salvo que se den otros.
+- `crear_caso_movil` **no** arma el 90 % de dos camiones más el 90 % del carril (Unidad II, Art. 69). El momento negativo sobre
+  pilas y la reacción de pilas interiores pueden quedar cortos; la respuesta lo avisa.
 
 ## Pruebas
 

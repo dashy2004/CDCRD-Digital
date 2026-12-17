@@ -112,7 +112,7 @@ class Mundo:
         self.LoadCases = SimpleNamespace(Moving=Objeto(self), GetNameList=lambda *_: self._casos(),
                                          GetTypeOAPI_1=lambda c: [9 if c in self.casos_moviles else 1, 0, 1, 0, 0, 0])
         self.DatabaseTables = SimpleNamespace(GetTableForDisplayArray=self._tabla)
-        self.File = SimpleNamespace(Save=self._guardar)
+        self.File = SimpleNamespace(Save=self._guardar, OpenFile=self._abrir)
         self.Analyze = SimpleNamespace(
             SetRunCaseFlag=lambda *a: self._anotar("SetRunCaseFlag", a), RunAnalysis=lambda: self._anotar("RunAnalysis", ()),
             GetCaseStatus=lambda: [len(self.estados), tuple(self.estados), tuple(self.estados.values()), 0])
@@ -145,6 +145,10 @@ class Mundo:
                 pass
             self.archivo = ruta
         return self.fallas.get("Save", 0)
+
+    def _abrir(self, ruta):
+        self.archivo = ruta
+        return self.fallas.get("OpenFile", 0)
 
     def GetModelFilename(self, _con_ruta=True):
         return self.archivo

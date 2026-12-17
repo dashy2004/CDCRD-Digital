@@ -58,4 +58,5 @@ El guion 04 aisló el camión para entender una diferencia y se corrió contra l
 - Diseño, evaluación de carga, modos, desplazamientos y tensiones.
 - Reacciones de apoyo con carga móvil. `JointReact` da filas, pero no se revisaron los nudos de apoyo.
 - Tres carriles o más, y más de dos luces.
-- Anchos de rueda y de carga de carril de cada reglamento: se pasan como dato, sin valor comprobado.
+- El 90 % de dos camiones más el 90 % del carril (Unidad II, Art. 69): las herramientas no lo arman y avisan de ello. Las
+  líneas de influencia de arriba tampoco lo llevan, así que la coincidencia en x = 25 m no cubre ese caso.

@@ -140,14 +140,20 @@ class Bridge(Modelador, CargaViva, Resultados):
             return _err(str(e))
 
     @_com_call
-    def abrir_modelo(self, ruta: str):
-        """Abre un modelo de la carpeta segura (el que este abierto cambia: avisar a Emil)."""
+    def abrir_modelo(self, ruta: str, reemplazar: bool = False):
+        """Abre un modelo de la carpeta segura en lugar del que este en pantalla; lo no guardado se pierde.
+        Si el modelo en pantalla no es de la carpeta segura, exige reemplazar=True, que solo se usa con el si
+        de la persona que lo tiene abierto."""
         ruta = os.path.abspath(ruta)
         if not _en_carpeta(ruta):
             return _err("solo se abre dentro de " + CARPETA_SEGURA + " (trabaje sobre copia)")
         if not os.path.exists(ruta):
             return _err("no existe el archivo")
         try:
+            actual = self._modelo().GetModelFilename(True) or ""
+            if not reemplazar and not (os.path.isabs(actual) and _en_carpeta(actual)):
+                return _err("en pantalla hay un modelo ajeno a la carpeta segura (%s): pida permiso y repita con "
+                            "reemplazar=True" % (actual or "sin guardar"))
             llamar("File.OpenFile", self._modelo().File.OpenFile, ruta)
             return _ok(archivo=ruta)
         except Exception as e:

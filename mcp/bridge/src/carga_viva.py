@@ -6,12 +6,12 @@ vehiculo, y la lectura de vuelta exige que los factores sigan en 1.
 """
 from __future__ import annotations
 
-from cargas import AVISOS, obtener_perfil
+from cargas import AVISO_DOS_CAMIONES, AVISOS, obtener_perfil
 from comun import TOL, ErrorApi, finito, herramienta, igual, llamar, nombre_valido, ok, positivo
 
 DELANTE, DETRAS, FIJA, VARIABLE = 1, 2, 3, 4        # tipo de tramo de carga
-CARRIL_COMPLETO, ANCHO_FIJO = 2, 3                  # ancho de la carga uniforme
-UN_PUNTO, DOS_PUNTOS = 1, 2                         # reparto transversal del eje
+ANCHO_FIJO = 3                  # ancho de la carga uniforme
+DOS_PUNTOS = 2                         # reparto transversal del eje
 COMPONENTES = ("camion", "tandem")
 CLASES_DE_USUARIO = 1
 PASO_A_LO_LARGO, PASO_A_LO_ANCHO = 3.0, 3.0          # m, discretizacion del carril usada en la prueba viva
@@ -66,22 +66,21 @@ class CargaViva:
     def crear_vehiculo(self, perfil: str, componente: str, ancho_eje: float | None = None,
                        ancho_carga_carril: float | None = None) -> dict:
         """Crea '<perfil>-CAMION' o '<perfil>-TANDEM' con la carga de carril simultanea del perfil.
-        Los anchos transversales no estan en cargas.py y no se suponen: sin ancho_eje el eje es puntual; sin
-        ancho_carga_carril la carga de carril ocupa todo el ancho del carril."""
+        ancho_eje (entre ruedas) y ancho_carga_carril salen del perfil si no se dan. En m."""
         perfil, datos = obtener_perfil(perfil)
         filas = tramos(datos, componente)
-        eje = None if ancho_eje is None else positivo("ancho_eje", ancho_eje)
-        franja = None if ancho_carga_carril is None else positivo("ancho_carga_carril", ancho_carga_carril)
+        eje = positivo("ancho_eje", datos["ancho_eje_m"] if ancho_eje is None else ancho_eje)
+        franja = positivo("ancho_carga_carril",
+                          datos["ancho_carril_m"] if ancho_carga_carril is None else ancho_carga_carril)
         im, n = 1 + datos["IM"], len(filas)
         tipos, dmin, dmax, p = (list(c) for c in zip(*filas))
         ejes = [v * im for v in p]
         carril = [datos["carril_kN_m"]] * n
         vh = self._bm().Vehicle
         nombre = self._alta("vehiculo", vh, "%s-%s" % (perfil, componente.upper()))
-        tipo_franja = [CARRIL_COMPLETO if franja is None else ANCHO_FIJO] * n
-        tipo_eje = [UN_PUNTO if eje is None else DOS_PUNTOS] * n
+        tipo_franja, tipo_eje = [ANCHO_FIJO] * n, [DOS_PUNTOS] * n
         llamar("SetVerticalLoads", vh.SetVerticalLoads, nombre, 1.0, 1.0, n, tipos, dmin, dmax, carril,
-               tipo_franja, [franja or 0.0] * n, ejes, tipo_eje, [eje or 0.0] * n)
+               tipo_franja, [franja] * n, ejes, tipo_eje, [eje] * n)
         g = llamar("GetVerticalLoads", vh.GetVerticalLoads, nombre)
         igual("factores de escala", g[:2], [1.0, 1.0])
         for que, i, esperado in (("tipos de tramo", 3, tipos), ("separacion minima", 4, dmin),
@@ -89,16 +88,13 @@ class CargaViva:
             igual(que, g[i], esperado)
         igual("ancho de la carga de carril", g[7], tipo_franja)
         igual("reparto del eje", g[10][:n - 1], tipo_eje[:n - 1])   # el tramo trasero no lleva eje
-        if franja is not None:
-            igual("metros de la carga de carril", g[8], [franja] * n)
-        if eje is not None:
-            igual("metros entre ruedas", g[11][:n - 1], [eje] * (n - 1))
+        igual("metros de la carga de carril", g[8], [franja] * n)
+        igual("metros entre ruedas", g[11][:n - 1], [eje] * (n - 1))
         nota = "Ejes multiplicados por 1+IM=%.2f; carga de carril sin amplificar. Perfil %s." % (im, perfil)
         llamar("SetNotes", vh.SetNotes, nombre, nota)
         return ok(vehiculo=nombre, perfil=perfil, ejes_con_IM_kN=list(g[9][:n - 1]), ejes_sin_IM_kN=p[:n - 1],
                   IM=datos["IM"], carril_kN_m=datos["carril_kN_m"], fuente=datos["fuente"],
-                  reparto_eje="puntual" if eje is None else "dos puntos a %g m" % eje,
-                  ancho_carga_carril="todo el carril" if franja is None else "%g m" % franja,
+                  ancho_eje_m=eje, ancho_carga_carril_m=franja,
                   aviso=AVISOS.get(perfil, ""))
 
     @herramienta
@@ -133,7 +129,7 @@ class CargaViva:
         igual("carriles", llamar("Moving.GetLanesLoaded", mv.GetLanesLoaded, nombre, 1)[1], carriles)
         igual("presencia multiple", llamar("Moving.GetMultiLaneSF", mv.GetMultiLaneSF, nombre)[1], factores)
         return ok(caso=nombre, perfil=perfil, clase=clase, vehiculos=vehiculos, carriles=carriles,
-                  presencia_multiple=factores, aviso=AVISOS.get(perfil, ""))
+                  presencia_multiple=factores, aviso=" ".join(a for a in (AVISOS.get(perfil), AVISO_DOS_CAMIONES) if a))
 
     @staticmethod
     def _clases_del_caso(m, caso: str) -> list[str]:

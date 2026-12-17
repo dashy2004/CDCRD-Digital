@@ -67,6 +67,17 @@ def test_modelo_bloqueado_u_otras_unidades(bm):
     assert m.llamadas == []
 
 
+@pytest.mark.parametrize("ajeno", [r"C:\Otro\trabajo.bdb", "", "(Untitled)"])
+def test_abrir_no_reemplaza_un_modelo_ajeno_sin_permiso(bm, tmp_path, ajeno):
+    b, m = bm
+    (tmp_path / "copia.bdb").write_bytes(b"x")
+    copia = str(tmp_path / "copia.bdb")
+    assert b.abrir_modelo(copia)["ok"]
+    m.archivo = ajeno
+    assert "reemplazar=True" in b.abrir_modelo(copia)["error"] and m.archivo == ajeno
+    assert b.abrir_modelo(copia, reemplazar=True)["ok"] and m.archivo == copia
+
+
 def test_union_hacia_fuera_no_vale(bm, tmp_path, monkeypatch):
     b, _ = bm
     real = modulo_bridge.os.path.realpath
@@ -276,8 +287,12 @@ def test_anchos_declarados(armado):
     r = b.crear_vehiculo("AASHTO", "tandem", ancho_eje=1.8, ancho_carga_carril=3.0)
     a = m.argumentos("SetVerticalLoads")
     assert a[8] == [3] * 3 and a[9] == [3.0] * 3 and a[11] == [2] * 3 and a[12] == [1.8] * 3
-    assert "1.8" in r["reparto_eje"]
-    assert b.crear_vehiculo("AASHTO", "camion")["reparto_eje"] == "puntual"
+    assert r["ancho_eje_m"] == 1.8 and r["ancho_carga_carril_m"] == 3.0
+
+
+def test_anchos_por_defecto_salen_del_perfil(armado):
+    r = armado[0].crear_vehiculo("MOPC-U2", "camion")
+    assert (r["ancho_eje_m"], r["ancho_carga_carril_m"]) == (1.8, 3.0)
 
 
 def test_tramos_no_tocan_el_perfil():
@@ -294,6 +309,7 @@ def test_caso_movil(armado):
     r = b.crear_caso_movil("MOV", "AASHTO", ["C1", "C2"])
     assert r["ok"], r
     assert r["presencia_multiple"] == [1.2, 1.0] and r["clase"] == "CLASE-MOV"
+    assert "dos camiones" in r["aviso"]
     assert m.argumentos("SetLanesLoaded") == ("MOV", 1, 2, ["C1", "C2"])
     assert "ya existe" in b.crear_caso_movil("MOV", "AASHTO", ["C1"])["error"]
     for carriles in ([], ["C1", "C1"], ["NO"]):
