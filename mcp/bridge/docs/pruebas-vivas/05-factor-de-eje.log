@@ -1,0 +1,26 @@
+﻿== 05-factor-de-eje  2026-12-17T09:30:50
+A0 abrir la copia 02 PASA  etapa2-05-factor.bdb
+H1 vehiculo nuevo, 1.10 y 1.33 PASA  escrito 1.10/1.33 leido 1/1 P=100;100;0
+H2 segunda escritura, 1.10 y 2.00 PASA  escrito 1.10/2.00 leido 1/1
+H3 vehiculo importado, 1.10 y 2.00 FALLA SetVerticalLoads HL-93M devolvio 1
+H4 copia de importado PASA  leido 1/1.33
+H5 vehiculos que son de archivo FALLA GetSource devolvio 1
+H6 tablas de vehiculos PASA  Area Vehicle Response Component Overwrites | Cable Vehicle Response Component Overwrites | Frame Vehicle Response Component Overwrites | Joint Vehicle Response Component Overwrites | Link Vehicle Response Component Overwrites | Multi-Step Moving Load 2 - Vehicle Data | Multi-Step Train Load 2 - Vehicle Data | Solid Vehicle Response Component Overwrites | Tendon Vehicle Response Component Overwrites | Vehicles 1 - Standard Vehicles | Vehicles 2 - General Vehicles 1 - General | Vehicles 3 - General Vehicles 2 - Loads | Vehicles 4 - Vehicle Classes | Vehicles 5 - Vehicle Length Effect Factors
+H7 campos y datos de la tabla de cabecera PASA  
+    Vehicles 2 - General Vehicles 1 - General rc=0 filas=3 campos=VehName,FromLibrary,LibraryName,FltAxleFac,AxleFac,UnifFac,SupportMom,IntSupport,OtherResp,AxleMom,AxleMType,AxleMWidth,AxleMDbl,AxleOther,AxleOType,AxleOWidth,LEffAxle,LEffUnif,ForStraddle,StraddleFac,NumInter,MinExtDist,MinIntDist,StayInLane,CGHTAxle,CGHTUnif,Notes,AdjustSuper,IgnoreVert,Centrifugal,Braking,NosingForce,DesignType
+      HL-93M,Yes,AASHTO.xml,1,1.33,1,Yes,Yes,Yes,0,One Point,,No,0,One Point,,None,None,No,,3,0.3048,0.6096,No,0,0,,No,No,No,No,0,Vehicle Live
+      HL-93K,Yes,AASHTO.xml,1,1.33,1,Yes,Yes,Yes,0,One Point,,No,0,One Point,,None,None,No,,4,0.3048,0.6096,No,0,0,,No,No,No,No,0,Vehicle Live
+      COPIA-HL93K,Yes,AASHTO.xml,1,1.33,1,Yes,Yes,Yes,0,One Point,,No,0,One Point,,None,None,No,,4,0.3048,0.6096,No,0,0,,No,No,No,No,0,Vehicle Live
+    Vehicles 3 - General Vehicles 2 - Loads rc=0 filas=11 campos=VehName,LoadType,InterUnif,UnifType,UnifWidth,InterAxle,AxleType,AxleWidth,InterMinD,InterMaxD
+      HL-93M,Leading Load,9.34,Fixed Width,3.048,111.206,Two Points,1.8288,,
+      HL-93M,Fixed Length,9.34,Fixed Width,3.048,111.206,Two Points,1.8288,1.2192,
+      HL-93M,Trailing Load,9.34,Fixed Width,3.048,,,,,
+      HL-93K,Leading Load,9.34,Fixed Width,3.048,35.586,Two Points,1.8288,,
+      HL-93K,Fixed Length,9.34,Fixed Width,3.048,142.343,Two Points,1.8288,4.2672,
+      HL-93K,Variable Length,9.34,Fixed Width,3.048,142.343,Two Points,1.8288,4.2672,9.144
+      HL-93K,Trailing Load,9.34,Fixed Width,3.048,,,,,
+      COPIA-HL93K,Leading Load,9.34,Fixed Width,3.048,35.586,Two Points,1.8288,,
+      COPIA-HL93K,Fixed Length,9.34,Fixed Width,3.048,142.343,Two Points,1.8288,4.2672,
+      COPIA-HL93K,Variable Length,9.34,Fixed Width,3.048,142.343,Two Points,1.8288,4.2672,9.144
+      COPIA-HL93K,Trailing Load,9.34,Fixed Width,3.048,,,,,
+== FIN fallas=2

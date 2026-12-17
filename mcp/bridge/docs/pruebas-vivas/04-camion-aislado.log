@@ -1,0 +1,23 @@
+﻿== 04-camion-aislado  2026-12-17T09:29:39
+A0 abrir la copia 03 PASA  etapa2-04-aislado.bdb
+V AASHTO-CAMION leido PASA  SFu=1 SFe=1 tipo=1;3;4;2 dmin=0;4.3;4.3;0 dmax=0;0;9;0 q=9.3;9.3;9.3;9.3 P=35;145;145;0 uso=True,True,True enCarril=False bordes=0,0
+V AASHTO-TANDEM leido PASA  SFu=1 SFe=1 tipo=1;3;2 dmin=0;1.2;0 dmax=0;0;0 q=9.3;9.3;9.3 P=110;110;0 uso=True,True,True enCarril=False bordes=0,0
+V MOPC-U2-CAMION leido PASA  SFu=1 SFe=1 tipo=1;3;4;2 dmin=0;4.3;4.3;0 dmax=0;0;9;0 q=15;15;15;15 P=56;232;232;0 uso=True,True,True enCarril=False bordes=0,0
+V MOPC-U2-TANDEM leido PASA  SFu=1 SFe=1 tipo=1;3;2 dmin=0;1.2;0 dmax=0;0;0 q=15;15;15 P=176;176;0 uso=True,True,True enCarril=False bordes=0,0
+V HL-93K leido PASA  SFu=1 SFe=1.33 tipo=1;3;4;2 dmin=0;4.2672;4.2672;0 dmax=0;4.2672;9.144;0 q=9.34009868766404;9.34009868766404;9.34009868766404;9.34009868766404 P=35.585776;142.343104;142.343104;0 uso=True,True,True enCarril=False bordes=0.305,0.61
+V HL-93M leido PASA  SFu=1 SFe=1.33 tipo=1;3;2 dmin=0;1.2192;0 dmax=0;1.2192;0 q=9.34009868766404;9.34009868766404;9.34009868766404 P=111.20555;111.20555;0 uso=True,True,True enCarril=False bordes=0.305,0.61
+C AASHTO-CAMION caso propio PASA  SOLO-AASHTO-CAMION
+C AASHTO-TANDEM caso propio PASA  SOLO-AASHTO-TANDEM
+C MOPC-U2-CAMION caso propio PASA  SOLO-MOPC-U2-CAMION
+C MOPC-U2-TANDEM caso propio PASA  SOLO-MOPC-U2-TANDEM
+C HL-93K caso propio PASA  SOLO-HL-93K
+C HL-93M caso propio PASA  SOLO-HL-93M
+F2 analisis PASA  bloqueado=True
+F6 ubicacion de los cortes PASA  total=40 estaciones=0 2.5 2.5 5 5 7.5 7.5 10 10 12.5 12.5 15 15 17.5 17.5 20 20 22.5 22.5 25 25 27.5 27.5 30 30 32.5 32.5 35 35 37.5 37.5 40 40 42.5 42.5 45 45 47.5 47.5 50
+F7 AASHTO-CAMION momentos en x=10 y en la pila PASA  x=10 Mmax=3791.1 Mmin=-854.8 | x=25 Mmax=30.3 Mmin=-2838.9
+F7 AASHTO-TANDEM momentos en x=10 y en la pila PASA  x=10 Mmax=3278.3 Mmin=-690.9 | x=25 Mmax=23.2 Mmin=-2429.1
+F7 MOPC-U2-CAMION momentos en x=10 y en la pila PASA  x=10 Mmax=6080.1 Mmin=-1371.3 | x=25 Mmax=48.5 Mmin=-4560.4
+F7 MOPC-U2-TANDEM momentos en x=10 y en la pila PASA  x=10 Mmax=5259.6 Mmin=-1109 | x=25 Mmax=37.2 Mmin=-3904.7
+F7 HL-93K momentos en x=10 y en la pila PASA  x=10 Mmax=4629.4 Mmin=-1033 | x=25 Mmax=27.7 Mmin=-3288
+F7 HL-93M momentos en x=10 y en la pila PASA  x=10 Mmax=4025.6 Mmin=-833 | x=25 Mmax=21.9 Mmin=-2787.9
+== FIN fallas=0

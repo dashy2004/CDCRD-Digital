@@ -1,0 +1,18 @@
+﻿== 03-carga-viva-y-analisis  2026-12-17T09:32:18
+A0 abrir la copia 02 PASA  etapa2-02-modelo.bdb
+D8 cotas de la pila PASA  z=-2.4384 desfase=0
+E4 AASHTO camion PASA  AASHTO-CAMION SFe=1 tipo=1;3;4;2 P=46.55;192.85;192.85;0 dmin=0;4.3;4.3;0 dmax=0;0;9;0 q=9.3
+E5 AASHTO tandem PASA  AASHTO-TANDEM SFe=1 tipo=1;3;2 P=146.3;146.3;0 dmin=0;1.2;0 dmax=0;0;0 q=9.3
+E6 AASHTO clase y caso movil PASA  MOVIL-AASHTO clase=CLASE-AASHTO carriles=CARRIL-1,CARRIL-2 presencia=1.2,1
+E4 MOPC-U2 camion PASA  MOPC-U2-CAMION SFe=1 tipo=1;3;4;2 P=74.48;308.56;308.56;0 dmin=0;4.3;4.3;0 dmax=0;0;9;0 q=15
+E5 MOPC-U2 tandem PASA  MOPC-U2-TANDEM SFe=1 tipo=1;3;2 P=234.08;234.08;0 dmin=0;1.2;0 dmax=0;0;0 q=15
+E6 MOPC-U2 clase y caso movil PASA  MOVIL-MOPC-U2 clase=CLASE-MOPC-U2 carriles=CARRIL-1,CARRIL-2 presencia=1.2,1
+G3 guardar antes de analizar PASA  archivo=etapa2-03-analisis-4.bdb
+F2 analisis PASA  40.7 s estados (4 = terminado): DEAD=4 MODAL=1 MOVIL-AASHTO=4 MOVIL-MOPC-U2=4
+F3 reaccion por peso propio contra calculo a mano PASA  FZ=5698.7 kN; a mano=5665.9 (tablero 5088, diafragmas 127, cabezal 288, columna 162.9); diferencia=0.58 % FX=0 FY=0
+F4 AASHTO BaseReact no da reacciones en casos moviles (devuelve 0 sin error) PASA  filas=2 FZ max=0
+F4b AASHTO momentos contra lineas de influencia PASA  x=10 Mmax=4674.3 influencia=4642.4 dif=0.7 % | x=25 Mmin=-3312.5 influencia=-3416.4 dif=-3 %
+F4 MOPC-U2 BaseReact no da reacciones en casos moviles (devuelve 0 sin error) PASA  filas=2 FZ max=0
+F4b MOPC-U2 momentos contra lineas de influencia PASA  x=10 Mmax=7493.2 influencia=7442.1 dif=0.7 % | x=25 Mmin=-5318.2 influencia=-5485 dif=-3 %
+F5 fuerzas en un corte del tablero (BridgeSuperCutForces) PASA  cortes=40 0:V=-995,M=0 1:V=-739,M=2168 2:V=-739,M=2168 3:V=-484,M=3696 4:V=-484,M=3696 5:V=-228,M=4586 6:V=-228,M=4586 7:V=27,M=4837 8:V=27,M=4837 9:V=283,M=4450 10:V=360,M=4450 11:V=615,M=3231 12:V=615,M=3231 13:V=871,M=1374 14:V=871,M=1374 15:V=1126,M=-1122 16:V=1126,M=-1122 17:V=1382,M=-4257 18:V=1382,M=-4257 19:V=1637,M=-8031 20:V=-1637,M=-8031 21:V=-1382,M=-4257 22:V=-1382,M=-4257 23:V=-1126,M=-1122 24:V=-1126,M=-1122 25:V=-871,M=1374 26:V=-871,M=1374 27:V=-615,M=3231 28:V=-615,M=3231 29:V=-360,M=4450 30:V=-283,M=4450 31:V=-27,M=4837 32:V=-27,M=4837 33:V=228,M=4586 34:V=228,M=4586 35:V=484,M=3696 36:V=484,M=3696 37:V=739,M=2168 38:V=739,M=2168 39:V=995,M=0
+== FIN fallas=0
