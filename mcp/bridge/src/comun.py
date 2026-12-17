@@ -29,22 +29,22 @@ def err(msg: str, **kw) -> dict:
 def herramienta(fn: Callable) -> Callable:
     """Ejecuta en el hilo COM y convierte cualquier fallo en una respuesta de error explicita.
 
-    Si la herramienta ya habia dado de alta algo (puente.altas), el error dice que quedo a medias.
+    Si la herramienta ya habia dado de alta algo (servidor.altas), el error dice que quedo a medias.
     """
     @functools.wraps(fn)
-    def envoltura(puente, *args, **kwargs) -> dict:
-        puente.altas = ()
+    def envoltura(servidor, /, *args, **kwargs) -> dict:      # solo posicional: hay herramientas con 'puente='
+        servidor.altas = ()
         try:
-            return fn(puente, *args, **kwargs)
+            return fn(servidor, *args, **kwargs)
         except (ErrorApi, ValueError) as e:
             mensaje = str(e)
         except Exception as e:
             logger.exception("Fallo en %s", fn.__name__)
             mensaje = "%s: %s" % (type(e).__name__, e)
-        if not puente.altas:
+        if not servidor.altas:
             return err(mensaje)
         return err("%s. Quedo a medias en el modelo abierto: %s; use otro nombre o reabra la copia sin guardar"
-                   % (mensaje, ", ".join(puente.altas)), a_medias=list(puente.altas))
+                   % (mensaje, ", ".join(servidor.altas)), a_medias=list(servidor.altas))
     return com_call(envoltura)
 
 

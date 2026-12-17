@@ -82,6 +82,15 @@ class Eje(Objeto):
 class Tableros(Objeto):
     aviso = ""
 
+    def AddNew(self, nombre, tipo):
+        self.mundo.llamadas.append(("AddNew", (nombre, tipo)))
+        self.nombres.append(nombre)
+        self.__dict__["tipos"] = [*self.__dict__.get("tipos", []), tipo]
+        return [nombre, 0]
+
+    def GetNameList(self, *_):
+        return [len(self.nombres), tuple(self.nombres) or (None,), tuple(self.__dict__.get("tipos", [])), 0]
+
     def CheckParametricDeckSection(self, _nombre):
         return [self.aviso, 1 if self.aviso else 0]
 
@@ -96,7 +105,120 @@ class Diafragmas(Objeto):
         return [len(self.nombres), tuple(n[0] for n in self.nombres), tuple(n[1] for n in self.nombres), 0]
 
 
+class Patrones(Objeto):
+    def Add(self, nombre, tipo, peso_propio, con_caso):
+        self.mundo.llamadas.append(("LoadPatterns.Add", (nombre, tipo, peso_propio, con_caso)))
+        if "LoadPatterns.Add" not in self.mundo.no_guarda:
+            self.nombres.append(nombre)
+            self.mundo.casos_de_patron.append(nombre)
+        return self.mundo.fallas.get("LoadPatterns.Add", 0)
+
+
+class TendonesFalsos:
+    """PrestressTendonAssign con las trampas vistas en vivo: nombres propios, numero de puntos fijo y copia
+    a las demas vigas."""
+
+    def __init__(self, mundo):
+        self.mundo, self.t, self.cuenta = mundo, {}, 0
+
+    def Count(self, _puente):
+        return [len(self.t), tuple(self.t) or (None,), 0]
+
+    def AddNew(self, _puente, nombre):
+        self.cuenta += 1
+        self.t["TEN%d" % self.cuenta] = {"GeneralParameters": [0, 2], "Vertical": [[1, 2], [2, 2], [0.0, 40.0], [0.0, 0.0]]}
+        return [nombre, self.mundo.fallas.get("TendonAddNew", 0)]      # devuelve lo que se le paso, no el nombre real
+
+    def ChangeName(self, _puente, viejo, nuevo):
+        self.t = {(nuevo if k == viejo else k): v for k, v in self.t.items()}
+        return 0
+
+    def QuickStartVerticalLayout(self, _puente, nombre, _forma, _opcion):
+        luz = self.mundo.luz_tendon
+        self.t[nombre]["Vertical"] = [[1, 5, 4, 2], [1, 2, 2, 2], [0.0, luz / 2, luz, luz], [-0.8, -1.8, -0.8, -0.8]]
+        return self.mundo.fallas.get("QuickStartVerticalLayout", 0)
+
+    def SetVerticalLayout(self, _puente, nombre, _n, tipos, largos, dist, cotas, _pend):
+        n = len(self.t[nombre]["Vertical"][0])                       # no cambia el numero de puntos
+        if "SetVerticalLayout" not in self.mundo.no_guarda:
+            self.t[nombre]["Vertical"] = [list(tipos)[:n], list(largos)[:n], list(dist)[:n], list(cotas)[:n]]
+        return self.mundo.fallas.get("SetVerticalLayout", 0)
+
+    def GetVerticalLayout(self, _puente, nombre):
+        v = self.t[nombre]["Vertical"]
+        return [len(v[0]), *map(tuple, v), (0.0,) * len(v[0]), 0]
+
+    def GetTabulatedTendonProfile(self, _puente, nombre):
+        v, luz = self.t[nombre]["Vertical"], self.mundo.luz_tendon
+        ini, medio = v[3][0], v[3][1] if len(v[0]) == 4 else v[3][0]
+        xs = [i * luz / 20 for i in range(21)]
+        zs = [self.mundo.ref_tendon + medio + (ini - medio) * ((x - luz / 2) / (luz / 2))**2 for x in xs]
+        return self.mundo.altera.get("GetTabulatedTendonProfile", lambda s: s)([21, tuple(xs), (0.0,) * 21, tuple(zs), tuple(xs), 0])
+
+    def CopyToAllGirders(self, _puente, nombre, borrar, _salida):
+        origen = self.t[nombre]
+        for viga in range(1, self.mundo.vigas_tendon + 1):
+            if viga != origen["GeneralParameters"][0] and "CopyToAllGirders" not in self.mundo.no_guarda:
+                self.cuenta += 1
+                self.t["TEN%d" % self.cuenta] = {**{k: list(v) for k, v in origen.items()}, "GeneralParameters": [viga, 2]}
+        if borrar:
+            del self.t[nombre]
+        return [(), self.mundo.fallas.get("CopyToAllGirders", 0)]
+
+    def __getattr__(self, metodo):
+        if metodo.startswith("__"):
+            raise AttributeError(metodo)
+        tema = metodo[3:]
+
+        def llamada(_puente, nombre, *args):
+            self.mundo.llamadas.append((metodo, (nombre, *args)))
+            if metodo in self.mundo.fallas:
+                return [self.mundo.fallas[metodo]] if metodo.startswith("Get") else self.mundo.fallas[metodo]
+            if metodo.startswith("Set"):
+                self.t[nombre][tema] = distinto(args) if metodo in self.mundo.no_guarda else list(args)
+                return 0
+            return [*self.t[nombre].get(tema, []), 0]
+        return llamada
+
+
+class PorViga:
+    """BASConcTBeam o BASPrecastComp, y su interfaz de resultados."""
+
+    def __init__(self, mundo, con_partes):
+        self.mundo, self.con_partes = mundo, con_partes
+
+    def GetSuperCutSectionValues(self, _p, _corte, _item):
+        return [float(len(self.mundo.fuerzas_viga)), 0]
+
+    def CountSuperCutStressPointGirder(self, _p, _corte, _g, *parte):
+        return [2, 0]
+
+    def GetSuperCutStressPointGirder(self, _p, _corte, g, *resto):
+        i = resto[-1]
+        return [float(g), 1.8 * (1 - i), "H" if not resto[:-1] or resto[0] == 1 else "LOSA", 0, "TOP" if i == 0 else "BOTTOM", 0]
+
+    GetSuperCutStressPointGirder_1 = GetSuperCutStressPointGirder
+
+    def BridgeSuperCutForcesGirder(self, _p, _corte, g, *_):
+        return self.mundo.fuerzas_viga[g]
+
+    def BridgeSuperCutLongitStressGirder(self, _p, _corte, g, *resto):
+        promedio, i = resto[-2], resto[-1]
+        parte = resto[0] if self.con_partes else 1
+        valor = (100.0 * (g + 1) + 10 * parte + i) * (1 if promedio == 1 else len(self.mundo.fuerzas_viga))
+        return [1, ("C",), (None,), (0.0,), (valor,), 0]
+
+
 class Puentes(Objeto):
+    def AddNewGeneral(self, nombre, eje, *resto):
+        self.mundo.llamadas.append(("AddNewGeneral", (nombre, eje, *resto)))
+        self.nombres.append(nombre)
+        self.__dict__["ejes"] = {**self.__dict__.get("ejes", {}), nombre: eje}
+        return [nombre, 0]
+
+    def GetLayoutLine(self, nombre):
+        return [self.ejes[nombre], 0]
+
     def GetSpanLayout(self, nombre):
         inicio, luces, largos = self.datos[("SpanLayoutByLength", nombre)]
         return [inicio, tuple(luces), tuple(inicio + sum(largos[:i + 1]) for i in range(len(largos))), tuple(largos), 0]
@@ -124,7 +246,11 @@ class Mundo:
             LayoutLine=Eje(self), DeckSection=Tableros(self, ConcreteTeeBeam=Objeto(self), PrecastConcreteIGirder=Objeto(self)), Bearing=Objeto(self),
             Abutment=Objeto(self), Bent=Objeto(self), Diaphragm=Objeto(self), Lane=Objeto(self),
             Vehicle=Objeto(self), VehicleClass=Objeto(self),
-            BridgeObject=Puentes(self, AbutmentAssign=Objeto(self), BentAssign=Objeto(self, 3), DiaphragmAssign=diaf))
+            BridgeObject=Puentes(self, AbutmentAssign=Objeto(self), BentAssign=Objeto(self, 3), DiaphragmAssign=diaf,
+                                 PrestressTendonAssign=TendonesFalsos(self)))
+        self.LoadPatterns = Patrones(self)
+        self.casos_de_patron, self.luz_tendon, self.vigas_tendon, self.ref_tendon = [], 40.0, 5, -0.1
+        self.fuerzas_viga = []
         self.AreaObj = self.LinkObj = SimpleNamespace(Count=lambda: self.n_areas)
         self.PropFrame = Secciones(self)
         self.FrameObj = SimpleNamespace(Count=lambda _tipo: 2)
@@ -140,17 +266,19 @@ class Mundo:
                                   SetCaseSelectedForOutput=lambda *a: self._anotar("Seleccion", a)),
             BaseReact=lambda: [len(self.base), ("C",) * len(self.base), *zip(*self.base), 0.0, 0.0, 0.0, 0]
             if self.base else [0] + [()] * 9 + [0.0] * 3 + [0],
-            BridgeSuperCutForces=lambda _p, i, *_: self.fuerzas[i])
+            BridgeSuperCutForces=lambda _p, i, *_: self.fuerzas[i],
+            BASConcTBeamResult=PorViga(self, False), BASPrecastCompResult=PorViga(self, True))
         self.BridgeAdvancedSuper = SimpleNamespace(
             CountSuperCut=lambda _p: [len(self.cortes), 0],
-            GetSuperCutLocation=lambda _p, i: [*self.cortes[i], 5.0, 1.0, 0.0, 0.0, 0.0, 0])
+            GetSuperCutLocation=lambda _p, i: [*self.cortes[i], 5.0, 1.0, 0.0, 0.0, 0.0, 0],
+            BASConcTBeam=PorViga(self, False), BASPrecastComp=PorViga(self, True))
 
     def _anotar(self, metodo, args):
         self.llamadas.append((metodo, args))
         return self.fallas.get(metodo, 0)
 
     def _casos(self):
-        nombres = ["DEAD"] + [k[1] for k in self.LoadCases.Moving.datos if k[0] == "Case"]
+        nombres = ["DEAD"] + [k[1] for k in self.LoadCases.Moving.datos if k[0] == "Case"] + self.casos_de_patron
         return [len(nombres), tuple(nombres), 0]
 
     def _tabla(self, _nombre, _campos, _grupo):

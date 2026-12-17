@@ -15,6 +15,7 @@ from comun import KN_M_C, ErrorApi, err as _err, igual, llamar, ok as _ok
 from modelador import Modelador
 from prefabricado import Prefabricado
 from resultados import Resultados
+from tendones import Tendones
 
 logger = logging.getLogger('bridge_mcp_server')
 
@@ -30,7 +31,7 @@ def _en_carpeta(ruta):
     return os.path.realpath(ruta).lower().startswith(os.path.realpath(CARPETA_SEGURA).lower() + os.sep)
 
 
-class Bridge(Modelador, Prefabricado, CargaViva, Resultados):
+class Bridge(Modelador, Prefabricado, Tendones, CargaViva, Resultados):
     def __init__(self, auto_start=False, exe_path="", prog_id="", helper_prog_id=""):
         self.auto_start = auto_start
         self.exe_path = exe_path

@@ -10,6 +10,11 @@ CASO_MOVIL = 9              # eLoadCaseType.MovingLoad
 CASO_TERMINADO = 4
 RESPUESTA_TOTAL = 1         # ResponseType de BridgeSuperCutForces: sin documentar; comprobado por estatica
 LADOS = {1: "antes", 2: "despues"}
+SEIS = (True,) * 6
+PROMEDIADA = 1              # StressAveraging: con 0 la tension sale multiplicada por el numero de vigas
+TABLEROS = {7: ("BASConcTBeam", None), 11: ("BASPrecastComp", {"viga": 1, "losa": 2})}
+AVISO_VIGA = ("Cada viga incluye su franja de losa. Las fuerzas son las del hormigon: no incluyen la de los "
+              "tendones modelados como elementos.")
 
 
 class Resultados:
@@ -91,3 +96,77 @@ class Resultados:
             cortes.append({"estacion": round(u[1], 6), "lado": LADOS.get(u[0], u[0]), "V_max": max(r[5]),
                            "V_min": min(r[5]), "M_max": max(r[9]), "M_min": min(r[9])})
         return ok(puente=puente, caso=caso, cortes=cortes, unidades=m.GetPresentUnits())
+
+    def _por_viga(self, puente: str, caso: str, estacion: float):
+        """(modelo, interfaz de seccion, interfaz de resultados, partes, indice de corte, lado, numero de vigas)."""
+        m = self._seleccionar(caso)
+        bm = m.BridgeModeler_1
+        if puente not in self._nombres(bm.BridgeObject):
+            raise ValueError("no existe el puente '%s'" % puente)
+        tablero = llamar("GetDeckSectionAssigns", bm.BridgeObject.GetDeckSectionAssigns, puente)[1][0]
+        n, nombres, tipos = llamar("GetNameList", bm.DeckSection.GetNameList)[:3]
+        tipo = dict(zip(nombres[:n], tipos[:n])).get(tablero)
+        if tipo not in TABLEROS:
+            raise ValueError("solo hay resultados por viga para tableros de vigas T y de vigas I prefabricadas")
+        interfaz, partes = TABLEROS[tipo]
+        sup = m.BridgeAdvancedSuper
+        seccion, resultados = getattr(sup, interfaz), getattr(m.Results, interfaz + "Result")
+        cortes = [(i, *llamar("GetSuperCutLocation", sup.GetSuperCutLocation, puente, i)[:2])
+                  for i in range(llamar("CountSuperCut", sup.CountSuperCut, puente)[0])]
+        cerca = [c for c in cortes if abs(c[2] - estacion) < 1e-6]
+        if not cerca:
+            raise ValueError("no hay corte en la estacion %s; las hay en: %s"
+                             % (estacion, ", ".join("%g" % e for e in sorted({round(c[2], 6) for c in cortes}))))
+        corte, lado, _ = cerca[0]
+        vigas = int(llamar("GetSuperCutSectionValues", seccion.GetSuperCutSectionValues, puente, corte, 1)[0])
+        return m, seccion, resultados, partes, corte, lado, vigas
+
+    @herramienta
+    def leer_fuerzas_por_viga(self, puente: str, caso: str, estacion: float) -> dict:
+        """Axil N, cortante V2 y momento M3 de cada viga en un corte, de izquierda a derecha, y el total del
+        tablero. En un caso estatico la suma de las vigas da el total; en uno de carga movil no, porque cada
+        viga tiene su propia posicion pesima. M3 positivo tracciona el fondo."""
+        m, _seccion, res, _partes, corte, lado, vigas = self._por_viga(puente, caso, estacion)
+        total = llamar("BridgeSuperCutForces", m.Results.BridgeSuperCutForces, puente, corte, *SEIS, RESPUESTA_TOTAL)
+        filas = []
+        for g in range(vigas):
+            f = llamar("BridgeSuperCutForcesGirder", res.BridgeSuperCutForcesGirder, puente, corte, g, *SEIS,
+                       RESPUESTA_TOTAL)
+            if not f[0]:
+                raise ErrorApi("sin resultados para la viga %d" % (g + 1))
+            filas.append({"viga": g + 1, "N_max": max(f[4]), "N_min": min(f[4]), "V_max": max(f[5]),
+                          "V_min": min(f[5]), "M_max": max(f[9]), "M_min": min(f[9])})
+        unico = total[0] == 1
+        suma = sum(f["M_max"] for f in filas)
+        if unico and abs(suma - total[9][0]) > 1e-3 * max(1.0, abs(total[9][0])):
+            raise ErrorApi("la suma de las vigas (%.1f) no da el total del tablero (%.1f)" % (suma, total[9][0]))
+        return ok(puente=puente, caso=caso, estacion=estacion, lado=LADOS.get(lado, lado), vigas=filas,
+                  total={"N_max": max(total[4]), "N_min": min(total[4]), "M_max": max(total[9]), "M_min": min(total[9])},
+                  suma_igual_al_total=unico, aviso=AVISO_VIGA, unidades=m.GetPresentUnits())
+
+    @herramienta
+    def leer_tensiones_viga(self, puente: str, caso: str, estacion: float, viga: int) -> dict:
+        """Tension longitudinal en los puntos de control de una viga en un corte (kPa en kN, m). Positiva es
+        traccion. x, y se miden desde la esquina inferior izquierda de la seccion del tablero. En vigas I
+        prefabricadas se dan por separado la viga y su losa."""
+        m, seccion, res, partes, corte, lado, vigas = self._por_viga(puente, caso, estacion)
+        if isinstance(viga, bool) or not isinstance(viga, int) or not 1 <= viga <= vigas:
+            raise ValueError("viga debe ser un entero de 1 a %d" % vigas)
+        g, puntos = viga - 1, []
+        for parte, codigo in (partes or {"viga": None}).items():
+            extra = () if codigo is None else (codigo,)
+            n = llamar("CountSuperCutStressPointGirder", seccion.CountSuperCutStressPointGirder, puente, corte, g,
+                       *extra)[0]
+            leer = seccion.GetSuperCutStressPointGirder if codigo is None else seccion.GetSuperCutStressPointGirder_1
+            for i in range(n):
+                q = llamar("punto", leer, puente, corte, g, *extra, i)
+                s = llamar("BridgeSuperCutLongitStressGirder", res.BridgeSuperCutLongitStressGirder, puente, corte,
+                           g, *extra, PROMEDIADA, i)
+                if not s[0]:
+                    raise ErrorApi("sin tension en el punto %d" % i)
+                puntos.append({"parte": parte, "x": q[0], "y": q[1], "material": q[2], "borde": q[4],
+                               "tension_max": max(s[4]), "tension_min": min(s[4])})
+        if not puntos:
+            raise ErrorApi("la viga %d no tiene puntos de tension en ese corte" % viga)
+        return ok(puente=puente, caso=caso, estacion=estacion, lado=LADOS.get(lado, lado), viga=viga, puntos=puntos,
+                  aviso=AVISO_VIGA, unidades=m.GetPresentUnits())

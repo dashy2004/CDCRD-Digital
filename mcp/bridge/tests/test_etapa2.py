@@ -106,6 +106,23 @@ def test_todo_el_trabajo_com_va_por_un_solo_hilo(bm, monkeypatch):
         assert m.hilos == {hilo}
 
 
+def test_las_herramientas_aceptan_todos_sus_argumentos_por_nombre(armado):
+    """El servidor MCP llama siempre por nombre: ningun argumento puede chocar con el envoltorio."""
+    import inspect
+    b, m = armado
+    assert b.actualizar_puente(puente="PTE", malla=1.0, segmento_tablero=2.0)["ok"]
+    assert b.agregar_diafragma(puente="PTE", luz="LUZ-1", distancia=5.0, diafragma="DIA")["ok"]
+    for nombre in dir(Bridge):
+        f = getattr(b, nombre)
+        if nombre.startswith("_") or not callable(f) or not hasattr(f, "__wrapped__"):
+            continue
+        huecos = [p for p in inspect.signature(f).parameters]
+        try:
+            f(**{p: None for p in huecos})
+        except TypeError as e:
+            assert "multiple values" not in str(e), nombre
+
+
 def test_toda_herramienta_con_com_esta_envuelta():
     sin_com = {"perfil_carga"}
     publicas = {n for c in Bridge.__mro__[:-1] for n, f in vars(c).items() if callable(f) and not n.startswith("_")}
