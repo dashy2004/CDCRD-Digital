@@ -85,7 +85,7 @@ function Read-JsonOrdenado {
     $opciones = @{}
     if ((Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) { $opciones['DateKind'] = 'String' }
     try { $objeto = $texto | ConvertFrom-Json @opciones }
-    catch { throw "El archivo $Ruta no es JSON valido; no se toco." }
+    catch { throw "El archivo $Ruta no es JSON valido o no se pudo leer ($($_.Exception.Message.Split([char]10)[0])); no se toco." }
     $r = ConvertTo-Ordenado $objeto
     if ($r -isnot [System.Collections.IDictionary]) { throw "El archivo $Ruta no contiene un objeto JSON; no se toco." }
     return $r
@@ -103,8 +103,21 @@ function Save-TextoConRespaldo {
     }
     $temporal = "$Ruta.tmp-cdcrd"
     [System.IO.File]::WriteAllText($temporal, $Texto, (New-Object System.Text.UTF8Encoding($false)))
-    Move-Item -LiteralPath $temporal -Destination $Ruta -Force
+    if (Test-Path -LiteralPath $Ruta) { [System.IO.File]::Replace($temporal, $Ruta, [NullString]::Value) }
+    else { Move-Item -LiteralPath $temporal -Destination $Ruta -Force }
     return $respaldo
+}
+
+function Get-SelloArchivo {
+    param([string]$Ruta)
+    if (-not (Test-Path -LiteralPath $Ruta)) { return '' }
+    $i = Get-Item -LiteralPath $Ruta
+    return "$($i.LastWriteTimeUtc.Ticks)|$($i.Length)"
+}
+
+function Restore-Respaldo {
+    param([string]$Ruta, [string]$Respaldo)
+    if ($Respaldo -and (Test-Path -LiteralPath $Respaldo)) { Copy-Item -LiteralPath $Respaldo -Destination $Ruta -Force }
 }
 
 # ---------------------------------------------------------------- identificar servidores
@@ -174,10 +187,21 @@ function Get-FirmaEntrada {
         $d = ConvertTo-Ordenado $variables
         foreach ($k in @($d.Keys | Sort-Object)) { $envOrdenado[$k] = [string]$d[$k] }
     }
+    # args tal cual (sin pasarlo a texto): una lista anidada por error debe verse
+    # distinta y repararse en la siguiente instalacion.
     $argumentos = Get-Campo $Entrada 'args'
-    $lista = if ($null -eq $argumentos) { @() } else { @($argumentos | ForEach-Object { [string]$_ }) }
+    $lista = if ($null -eq $argumentos) { @() } else { $argumentos }
     $firma = [ordered]@{ command = [string](Get-Campo $Entrada 'command'); args = $lista; env = $envOrdenado }
     return ($firma | ConvertTo-Json -Compress -Depth 5)
+}
+
+function Get-ListaArgs {
+    # Siempre una lista plana de textos. Get-Campo devuelve ", valor": envolverlo en @()
+    # lo anidaba ([["ruta"]]) y el asistente no podia arrancar el servidor.
+    param($Entrada)
+    $a = Get-Campo $Entrada 'args'
+    if ($null -eq $a) { return , [object[]]@() }
+    return , [object[]]@($a | ForEach-Object { $_ })
 }
 
 function Join-Entrada {
@@ -187,7 +211,7 @@ function Join-Entrada {
     $final = [ordered]@{}
     if ($Previa) { $p = ConvertTo-Ordenado $Previa; foreach ($k in $p.Keys) { $final[$k] = $p[$k] } }
     $final['command'] = Get-Campo $Nueva 'command'
-    $final['args'] = @(Get-Campo $Nueva 'args')
+    $final['args'] = Get-ListaArgs $Nueva
     $variables = [ordered]@{}
     $viejas = Get-Campo $Previa 'env'
     if ($viejas) { $v = ConvertTo-Ordenado $viejas; foreach ($k in $v.Keys) { $variables[$k] = $v[$k] } }
@@ -249,7 +273,11 @@ function Test-HayEscritura {
 
 function Update-ConfigJson {
     # Claude Desktop/Cowork, Claude Code (~/.claude.json), Cursor y VS Code.
-    param([string]$Ruta, [System.Collections.IDictionary]$Nuevas, [string]$Clave = 'mcpServers', [switch]$Simular)
+    param([string]$Ruta, [System.Collections.IDictionary]$Nuevas, [string]$Clave = 'mcpServers', [switch]$Simular,
+          [int]$Intento = 1)
+    # Claude Code reescribe ~/.claude.json a menudo: si el archivo cambia entre la
+    # lectura y la escritura, se vuelve a leer y a fusionar en vez de pisar su cambio.
+    $sello = Get-SelloArchivo $Ruta
     $raiz = Read-JsonOrdenado $Ruta
     $actuales = [ordered]@{}
     if ($raiz.Contains($Clave) -and $raiz[$Clave] -is [System.Collections.IDictionary]) { $actuales = $raiz[$Clave] }
@@ -260,11 +288,18 @@ function Update-ConfigJson {
         $nuevaRaiz = [ordered]@{}
         foreach ($k in $raiz.Keys) { $nuevaRaiz[$k] = $raiz[$k] }
         $nuevaRaiz[$Clave] = $plan.servidores
-        $respaldo = Save-TextoConRespaldo -Ruta $Ruta -Texto ($nuevaRaiz | ConvertTo-Json -Depth 100)
-        $releido = Read-JsonOrdenado $Ruta
-        foreach ($n in $plan.servidores.Keys) {
-            if (-not $releido[$Clave].Contains($n)) { throw "No quedo escrito '$n' en $Ruta" }
+        $texto = $nuevaRaiz | ConvertTo-Json -Depth 100
+        if ((Get-SelloArchivo $Ruta) -ne $sello) {
+            if ($Intento -ge 3) { throw "El archivo $Ruta cambio mientras se instalaba. Cierre ese asistente y vuelva a intentarlo; no se toco." }
+            return Update-ConfigJson -Ruta $Ruta -Nuevas $Nuevas -Clave $Clave -Intento ($Intento + 1)
         }
+        $respaldo = Save-TextoConRespaldo -Ruta $Ruta -Texto $texto
+        try {
+            $releido = Read-JsonOrdenado $Ruta
+            foreach ($n in $plan.servidores.Keys) {
+                if (-not $releido[$Clave].Contains($n)) { throw "No quedo escrito '$n' en $Ruta" }
+            }
+        } catch { Restore-Respaldo $Ruta $respaldo; throw }
     }
     return [pscustomobject]@{ ruta = $Ruta; cambios = $plan.cambios; escrito = $escribir; respaldo = $respaldo }
 }
@@ -368,6 +403,10 @@ function Update-ConfigToml {
     $texto = if (Test-Path -LiteralPath $Ruta) { [System.IO.File]::ReadAllText($Ruta) } else { '' }
     $lineas = @($texto -split "\r?\n")
     if ($texto -eq '') { $lineas = @() }
+    $salto = if ($texto -match "\r\n") { "`r`n" } else { "`n" }
+    if (@($lineas | Where-Object { $_ -match '^\s*\[\s*mcp_servers\s*\]\s*(#.*)?$' }).Count) {
+        throw "El archivo $Ruta usa una tabla [mcp_servers] en linea, que el instalador no sabe fusionar; no se toco."
+    }
     $bloques = Read-BloquesToml $lineas
     $actuales = [ordered]@{}
     foreach ($k in $bloques.Keys) { $actuales[$k] = $bloques[$k].entrada }
@@ -388,14 +427,19 @@ function Update-ConfigToml {
             [void]$salida.Add('')
             $escritos[$n] = $true
         }
+        # Solo se tocan las costuras: el resto del archivo queda igual, linea por linea.
+        while ($salida.Count -and $salida[$salida.Count - 1] -eq '') { $salida.RemoveAt($salida.Count - 1) }
         foreach ($c in @($plan.cambios | Where-Object accion -eq 'agregada')) {
-            [void]$salida.Add('')
+            if ($salida.Count) { [void]$salida.Add('') }
             foreach ($x in (Format-BloqueToml $c.nombre $plan.servidores[$c.nombre] $null)) { [void]$salida.Add($x) }
         }
-        $final = (($salida -join "`n") -replace "(`n\s*){3,}", "`n`n").Trim() + "`n"
+        while ($salida.Count -and $salida[$salida.Count - 1] -eq '') { $salida.RemoveAt($salida.Count - 1) }
+        $final = ($salida -join $salto) + $salto
         $respaldo = Save-TextoConRespaldo -Ruta $Ruta -Texto $final
-        $releido = Read-BloquesToml @([System.IO.File]::ReadAllText($Ruta) -split "\r?\n")
-        foreach ($n in $plan.servidores.Keys) { if (-not $releido.Contains($n)) { throw "No quedo escrito '$n' en $Ruta" } }
+        try {
+            $releido = Read-BloquesToml @([System.IO.File]::ReadAllText($Ruta) -split "\r?\n")
+            foreach ($n in $plan.servidores.Keys) { if (-not $releido.Contains($n)) { throw "No quedo escrito '$n' en $Ruta" } }
+        } catch { Restore-Respaldo $Ruta $respaldo; throw }
     }
     return [pscustomobject]@{ ruta = $Ruta; cambios = $plan.cambios; escrito = $escribir; respaldo = $respaldo }
 }
@@ -442,9 +486,15 @@ function Get-ArchivosFuente {
     # .gitignore no excluye. Sin git (ZIP de GitHub): todo, salvo las carpetas excluidas.
     param([string]$Origen, [string[]]$CarpetasRaizExcluidas = @())
     $excluidas = $script:CarpetasExcluidas
-    $lista = Invoke-GitTexto $Origen @('ls-files', '-z', '-c', '-o', '--exclude-standard')
-    if ($null -ne $lista) {
+    $conGit = Test-Path -LiteralPath (Join-Path $Origen '.git')
+    $lista = if ($conGit) { Invoke-GitTexto $Origen @('ls-files', '-z', '-c', '-o', '--exclude-standard') } else { $null }
+    if ($conGit -and $null -eq $lista) {
+        # Recorrer la carpeta copiaria lo que .gitignore deja fuera (salidas, .env, modelos).
+        throw "git no pudo listar los archivos de $Origen; no se copio nada. Compruebe que git funciona en esa carpeta."
+    }
+    if ($conGit) {
         $rel = @($lista -split "`0" | Where-Object { $_ } | ForEach-Object { $_ -replace '/', '\' })
+        $excluidas = @('.git', '.local', '.claude')
     } else {
         $rel = @()
         $pila = New-Object System.Collections.Stack
@@ -512,12 +562,17 @@ function Install-CopiaEstable {
     if ($destinoN.StartsWith($origenN + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
         throw "La carpeta de instalacion ($destinoN) no puede estar dentro del repositorio."
     }
-    $archivos = Get-ArchivosFuente -Origen $origenN -CarpetasRaizExcluidas $CarpetasRaizExcluidas
+    $archivos = @(Get-ArchivosFuente -Origen $origenN -CarpetasRaizExcluidas $CarpetasRaizExcluidas)
+    if ($archivos -notcontains 'instalar-cdcrd.ps1') {
+        throw "$origenN no parece una copia completa de CDCRD-Digital (falta instalar-cdcrd.ps1); no se copio nada."
+    }
     $res.nueva = Get-VersionFuente $origenN $archivos
     $res.archivos = $archivos.Count
     $manifiesto = Join-Path (Split-Path -Parent $destinoN) 'archivos.txt'
     $anteriores = if (Test-Path -LiteralPath $manifiesto) { @(Get-Content -LiteralPath $manifiesto) } else { @() }
-    $sobran = @($anteriores | Where-Object { $_ -and $archivos -notcontains $_ })
+    # Solo rutas relativas limpias: una linea alterada del manifiesto no puede borrar fuera.
+    $sobran = @($anteriores | Where-Object {
+        $_ -and $archivos -notcontains $_ -and $_ -notmatch '(^|\\)\.\.(\\|$)' -and -not [System.IO.Path]::IsPathRooted($_) })
     $res.retirados = $sobran.Count
     if ($Simular) { $res.detalle = "se copiarian $($archivos.Count) archivos a $destinoN"; return $res }
 
@@ -534,7 +589,9 @@ function Install-CopiaEstable {
     }
     foreach ($r in $script:ArtefactosLocales) {
         $de = Join-Path $origenN $r
-        if ((Test-Path -LiteralPath $de) -and -not (Test-Path -LiteralPath (Join-Path $destinoN $r))) {
+        $a = Join-Path $destinoN $r
+        if ((Test-Path -LiteralPath $de) -and (-not (Test-Path -LiteralPath $a) -or
+            (Get-Item -LiteralPath $de).LastWriteTimeUtc -gt (Get-Item -LiteralPath $a).LastWriteTimeUtc)) {
             Copy-Item -LiteralPath $de -Destination (Join-Path $destinoN $r) -Force
         }
     }

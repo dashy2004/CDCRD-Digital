@@ -81,6 +81,15 @@ try {
     Assert-Igual 'el orden de las claves raiz se conserva' (@($leido.Keys) -join ',') 'preferences,mcpServers,coworkUserFilesPath'
     Assert-Igual 'queda un respaldo' (@(Get-ChildItem (Split-Path $cfg) -Filter '*.bak-cdcrd-*').Count) 1
 
+    # args debe quedar como lista plana de textos en el JSON (antes salia [["ruta"]]).
+    $textoCfg = [System.IO.File]::ReadAllText($cfg)
+    $esperado = '"args":["' + ("$nueva\mcp\etabs\src\server.py" -replace '\\', '\\') + '"]'
+    Assert-Igual 'args de fea es una lista plana en el archivo' ((($textoCfg -replace '\s', '')).Contains($esperado)) $true
+    $anidada = Join-Path $tmp 'anidada\claude_desktop_config.json'
+    Write-Utf8 $anidada ('{"mcpServers":{"fea":{"command":"' + ($py -replace '\\', '\\') + '","args":[["' + ("$nueva\mcp\etabs\src\server.py" -replace '\\', '\\') + '"]],"env":{"PYTHONUTF8":"1"}}}}')
+    $r = Update-ConfigJson -Ruta $anidada -Nuevas ([ordered]@{ fea = $nuevas['fea'] })
+    Assert-Igual 'una entrada con args anidados se repara' "$(Get-Acciones $r.cambios 'actualizada')|$((([System.IO.File]::ReadAllText($anidada)) -replace '\s', '').Contains($esperado))" 'fea|True'
+
     # ---- 3. Idempotencia y simulacion -----------------------------------------
     $antes = [System.IO.File]::ReadAllBytes($cfg)
     $r = Update-ConfigJson -Ruta $cfg -Nuevas $nuevas
@@ -133,6 +142,7 @@ startup_timeout_sec = 30
 [otra_tabla]
 clave = 1
 "@
+    $textoToml = ($textoToml -replace "\r?\n", "`r`n") + "`r`n" + "developer_instructions = '''`r`nuno`r`n`r`n`r`n    dos sangrado`r`n'''`r`n"
     Write-Utf8 $toml $textoToml
     $r = Update-ConfigToml -Ruta $toml -Nuevas $nuevas
     $bloques = Read-BloquesToml @([System.IO.File]::ReadAllText($toml) -split "\r?\n")
@@ -141,11 +151,13 @@ clave = 1
     Assert-Igual 'Codex: fea (args en varias lineas) se actualiza' (Get-Acciones $r.cambios 'actualizada') 'fea'
     Assert-Igual 'Codex: se agregan civil3d, revit y tekla' (Get-Acciones $r.cambios 'agregada') 'civil3d,revit,tekla'
     Assert-Igual 'Codex: fea apunta a la instalacion nueva' $bloques['fea'].entrada['args'][0] "$nueva\mcp\etabs\src\server.py"
-    Assert-Igual 'Codex: fea conserva startup_timeout_sec' ($texto -match '(?m)^startup_timeout_sec = 30$') $true
+    Assert-Igual 'Codex: fea conserva startup_timeout_sec' ($texto -match '(?m)^startup_timeout_sec = 30\r?$') $true
     Assert-Igual 'Codex: env escrito como subtabla' $bloques['tekla'].entrada['env']['PYTHONUTF8'] '1'
     Assert-Igual 'Codex: node_repl intacto' "$($bloques['node_repl'].entrada['command'])|$($bloques['node_repl'].entrada['env']['NODE'])" 'C:\Program Files\Codex\node_repl.exe|1'
     Assert-Igual 'Codex: revit_tools ya no esta' $bloques.Contains('revit_tools') $false
-    Assert-Igual 'Codex: lo que no es MCP se conserva' "$($texto -match '(?m)^model = "gpt-5"$')|$($texto -match '(?m)^\[otra_tabla\]\s*\r?\nclave = 1')" 'True|True'
+    Assert-Igual 'Codex: lo que no es MCP se conserva' "$($texto -match '(?m)^model = "gpt-5"\r?$')|$($texto -match '(?m)^\[otra_tabla\]\s*\r?\nclave = 1')" 'True|True'
+    Assert-Igual 'Codex: lineas en blanco y sangria del usuario intactas' ($texto.Contains("uno`r`n`r`n`r`n    dos sangrado")) $true
+    Assert-Igual 'Codex: conserva los saltos CRLF' (([regex]::Matches($texto, "(?<!\r)\n")).Count) 0
     $antes = $texto
     $r = Update-ConfigToml -Ruta $toml -Nuevas $nuevas
     Assert-Igual 'Codex: segunda vez no escribe' "$($r.escrito)|$([System.IO.File]::ReadAllText($toml) -eq $antes)" 'False|True'
@@ -217,6 +229,15 @@ clave = 1
     Assert-Igual 'actualizacion: llega el archivo nuevo' ([System.IO.File]::ReadAllText("$destino\mcp\etabs\src\server.py")) 'print(2)'
     Assert-Igual 'actualizacion: se retira lo que la version ya no trae' "$($r.retirados)|$(Test-Path "$destino\mcp\etabs\src\viejo.py")" '1|False'
     Assert-Igual 'actualizacion: entorno, compilados y salidas intactos' "$(Test-Path "$destino\mcp\local\.venv\Scripts\python.exe")|$(Test-Path "$destino\mcp\tekla\puente\TeklaPuente.exe")|$(Test-Path "$destino\mcp\etabs\salidas\informe.txt")" 'True|True|True'
+    Add-Content -LiteralPath (Join-Path $tmp 'home2\.cdcrd-digital\archivos.txt') -Value '..\..\fuera.txt'
+    Write-Utf8 (Join-Path $tmp 'home2\fuera.txt') 'no tocar'
+    Install-CopiaEstable -Origen $origen -Destino $destino -CarpetasRaizExcluidas @('servidor-mcp') | Out-Null
+    Assert-Igual 'una linea alterada del manifiesto no borra fuera' (Test-Path (Join-Path $tmp 'home2\fuera.txt')) $true
+    $incompleto = Join-Path $tmp 'incompleto'
+    Write-Utf8 "$incompleto\README.md" 'x'
+    $mensaje = ''
+    try { Install-CopiaEstable -Origen $incompleto -Destino $destino | Out-Null } catch { $mensaje = $_.Exception.Message }
+    Assert-Igual 'un origen sin instalador no se copia ni borra nada' "$($mensaje -like '*no parece una copia completa*')|$(Test-Path "$destino\mcp\etabs\src\server.py")" 'True|True'
     $r = Install-CopiaEstable -Origen $destino -Destino $destino
     Assert-Igual 'desde la propia carpeta instalada no copia' $r.copiado $false
     $mensaje = ''
