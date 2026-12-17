@@ -54,6 +54,24 @@ class Objeto:
         raise AssertionError("metodo sin simular: " + metodo)
 
 
+class Secciones(Objeto):
+    """PropFrame: las propiedades salen de las medidas guardadas, como en CSiBridge."""
+
+    def GetNameList(self, *_):
+        nombres = [k[1] for k in self.datos if k[0] == "PrecastI_1"]
+        return [len(nombres), tuple(nombres) or (None,), 0]
+
+    def GetPrecastI_1(self, nombre):
+        return self.mundo.altera.get("GetPrecastI_1", lambda s: s)(["", *self.datos[("PrecastI_1", nombre)], 0])
+
+    def GetSectProps(self, nombre):
+        from prefabricado import propiedades_viga_i
+        _mat, b, d, t = self.datos[("PrecastI_1", nombre)][:4]
+        p = propiedades_viga_i(d[0], b[0], d[1], d[3], t[0], b[1], d[5], d[4])
+        salida = [p["area"], 0.0, 0.0, 0.0, 0.0, p["inercia"], 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0]
+        return self.mundo.altera.get("GetSectProps", lambda s: s)(salida)
+
+
 class Eje(Objeto):
     def GetGeneralData(self, nombre):
         x, y, z = self.datos[("GeneralData", nombre)][1:4]
@@ -103,11 +121,12 @@ class Mundo:
         self.cortes, self.fuerzas, self.base, self.casos_moviles = [], {}, [], set()
         diaf = Diafragmas(self)
         self.BridgeModeler_1 = SimpleNamespace(
-            LayoutLine=Eje(self), DeckSection=Tableros(self, ConcreteTeeBeam=Objeto(self)), Bearing=Objeto(self),
+            LayoutLine=Eje(self), DeckSection=Tableros(self, ConcreteTeeBeam=Objeto(self), PrecastConcreteIGirder=Objeto(self)), Bearing=Objeto(self),
             Abutment=Objeto(self), Bent=Objeto(self), Diaphragm=Objeto(self), Lane=Objeto(self),
             Vehicle=Objeto(self), VehicleClass=Objeto(self),
             BridgeObject=Puentes(self, AbutmentAssign=Objeto(self), BentAssign=Objeto(self, 3), DiaphragmAssign=diaf))
         self.AreaObj = self.LinkObj = SimpleNamespace(Count=lambda: self.n_areas)
+        self.PropFrame = Secciones(self)
         self.FrameObj = SimpleNamespace(Count=lambda _tipo: 2)
         self.LoadCases = SimpleNamespace(Moving=Objeto(self), GetNameList=lambda *_: self._casos(),
                                          GetTypeOAPI_1=lambda c: [9 if c in self.casos_moviles else 1, 0, 1, 0, 0, 0])
