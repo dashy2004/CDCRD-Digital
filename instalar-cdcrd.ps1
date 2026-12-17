@@ -31,8 +31,26 @@
 .PARAMETER Json
     Imprime el resultado como JSON y suprime el texto decorativo.
 
+.PARAMETER Simular
+    Muestra lo que haria sin cambiar nada (tambien -DryRun o --dry-run). Sin -Accion
+    simula la instalacion completa.
+
+.PARAMETER Silencioso
+    Sin menu, sin preguntas y sin texto en pantalla (tambien --silencioso o --quiet).
+    Sin -Accion hace la instalacion completa. El informe queda en
+    %USERPROFILE%\.cdcrd-digital\ultima-instalacion.txt y el codigo de salida es 1 si
+    algo fallo.
+
+.PARAMETER Destino
+    Carpeta fija donde queda instalado CDCRD-Digital y desde la que se registran las
+    herramientas. Por defecto %USERPROFILE%\.cdcrd-digital\app.
+
 .EXAMPLE
     .\instalar-cdcrd.ps1
+.EXAMPLE
+    .\instalar-cdcrd.ps1 --dry-run
+.EXAMPLE
+    .\instalar-cdcrd.ps1 -Silencioso
 .EXAMPLE
     .\instalar-cdcrd.ps1 -Accion diagnostico -Json
 .EXAMPLE
@@ -40,18 +58,36 @@
 .EXAMPLE
     .\instalar-cdcrd.ps1 -Accion todo -Cliente claude-desktop -InstalarRequisitos
 #>
-[CmdletBinding()]
+[CmdletBinding(PositionalBinding = $false)]
 param(
     [ValidateSet('menu', 'diagnostico', 'requisitos', 'locales', 'bim', 'civil3d', 'revit', 'skill', 'corpus', 'clientes', 'todo')]
     [string]$Accion = 'menu',
     [string[]]$Cliente,
     [switch]$Json,
     [switch]$SinColor,
-    [switch]$InstalarRequisitos
+    [switch]$InstalarRequisitos,
+    [Alias('DryRun')][switch]$Simular,
+    [Alias('Quiet')][switch]$Silencioso,
+    [string]$Destino,
+    [Parameter(ValueFromRemainingArguments = $true)][string[]]$Resto
 )
 
 $ErrorActionPreference = 'Stop'
+# Opciones al estilo de otras herramientas, para quien las escriba asi.
+foreach ($r in @($Resto)) {
+    switch -Regex ($r) {
+        '^$' { }
+        '^--?(dry-run|simular)$' { $Simular = [switch]$true }
+        '^--?(silencioso|quiet|silent)$' { $Silencioso = [switch]$true }
+        default { throw "Opcion no reconocida: $r. Validas: --dry-run, --silencioso (o vea Get-Help .\instalar-cdcrd.ps1)" }
+    }
+}
+if (($Simular -or $Silencioso) -and $Accion -eq 'menu') { $Accion = 'todo' }
+$script:Simular = [bool]$Simular
+$script:Silencioso = [bool]$Silencioso
 $script:Raiz = $PSScriptRoot
+$script:BaseRegistro = $null   # carpeta fija desde la que se registran los servidores
+. (Join-Path $PSScriptRoot 'instalacion\registro-ia.ps1')
 $script:ClientesValidos = @('claude-desktop', 'claude-code', 'codex', 'cursor', 'vscode')
 if ($Cliente) {
     $Cliente = @($Cliente -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -68,12 +104,12 @@ $script:RevitRoutesPuerto = 48884
 
 function Write-Linea {
     param([string]$Texto, [string]$Color = 'Gray')
-    if ($script:Json) { return }
+    if ($script:Json -or $script:Silencioso) { return }
     if ($script:Color) { Write-Host $Texto -ForegroundColor $Color } else { Write-Host $Texto }
 }
 
 function Show-Banner {
-    if ($script:Json) { return }
+    if ($script:Json -or $script:Silencioso) { return }
     Clear-Host
     $arte = @(
         '   ####  ####   ####  ####   ####  ',
@@ -98,7 +134,7 @@ function Write-Estado {
     param([string]$Etiqueta, [bool]$Ok, [string]$Detalle = '')
     $marca = if ($Ok) { '[ OK ]' } else { '[ -- ]' }
     $color = if ($Ok) { 'Green' } else { 'DarkYellow' }
-    $texto = '{0} {1}' -f $marca, $Etiqueta.PadRight(40)
+    $texto = '{0} {1} ' -f $marca, $Etiqueta.PadRight(39)
     if ($Detalle) { $texto += $Detalle }
     Write-Linea $texto $color
 }
@@ -276,13 +312,26 @@ function Get-RutaClaudeDesktop {
 }
 
 function Get-RutasClienteIA {
+    # Claude Code va en el ambito de usuario (~/.claude.json): antes se escribia un
+    # .mcp.json en el repositorio y solo se veia abriendo Claude Code en esa carpeta.
+    param([string]$Hogar = $HOME, [string]$LocalAppData = $env:LOCALAPPDATA, [string]$AppData = $env:APPDATA)
     [pscustomobject]@{
-        'claude-desktop' = Get-RutaClaudeDesktop
-        'claude-code'    = Join-Path $script:Raiz '.mcp.json'
-        'codex'          = Join-Path $HOME '.codex\config.toml'
-        'cursor'         = Join-Path $HOME '.cursor\mcp.json'
-        'vscode'         = if ($env:APPDATA) { Join-Path $env:APPDATA 'Code\User\mcp.json' } else { Join-Path $HOME '.config/Code/User/mcp.json' }
+        'claude-desktop' = Get-RutaClaudeDesktop -LocalAppData $LocalAppData -AppData $AppData
+        'claude-code'    = Join-Path $Hogar '.claude.json'
+        'codex'          = Join-Path $Hogar '.codex\config.toml'
+        'cursor'         = Join-Path $Hogar '.cursor\mcp.json'
+        'vscode'         = if ($AppData) { Join-Path $AppData 'Code\User\mcp.json' } else { Join-Path $Hogar '.config/Code/User/mcp.json' }
     }
+}
+
+function Test-ClienteIAPresente {
+    # Instalado = su carpeta de configuracion existe. Claude Code guarda ~/.claude.json
+    # junto a la carpeta ~/.claude; la carpeta de usuario por si sola no prueba nada.
+    param([string]$Cliente, [string]$Ruta)
+    if (Test-Path -LiteralPath $Ruta) { return $true }
+    $carpeta = Split-Path -Parent $Ruta
+    if ($Cliente -eq 'claude-code') { return Test-Path -LiteralPath (Join-Path $carpeta '.claude') }
+    return Test-Path -LiteralPath $carpeta
 }
 
 function ConvertTo-HashtableCompat {
@@ -332,7 +381,7 @@ function Get-Diagnostico {
         $r = $rutas.$n
         $clientes[$n] = [pscustomobject]@{
             Ruta      = $r
-            Instalado = (Test-Path -LiteralPath $r) -or (Test-Path -LiteralPath (Split-Path $r -Parent))
+            Instalado = Test-ClienteIAPresente $n $r
         }
     }
 
@@ -355,6 +404,11 @@ function Get-Diagnostico {
             Revit    = Find-Revit
             Civil3D  = Find-Civil3D
             Tekla    = Find-Programa '*\Tekla Structures*'
+            CSiBridge = Find-Programa '*Computers and Structures\CSiBridge*'
+        }
+        Instalacion = [pscustomobject]@{
+            Carpeta = Get-CarpetaInstalacion
+            Version = Read-VersionInstalada (Get-CarpetaInstalacion)
         }
         Clientes   = [pscustomobject]$clientes
         Corpus     = [pscustomobject]@{
@@ -375,7 +429,7 @@ function Show-Diagnostico {
     Write-Estado 'Herramientas locales instaladas' $D.Locales.Instalado $(if ($D.Locales.Instalado) { $D.Locales.Python } else { 'opcion 2 del menu' })
 
     Write-Titulo 'Programas de calculo y BIM'
-    foreach ($p in 'ETABS', 'SAFE', 'Revit', 'Civil3D', 'Tekla') {
+    foreach ($p in 'ETABS', 'SAFE', 'Revit', 'Civil3D', 'Tekla', 'CSiBridge') {
         $v = $D.Programas.$p
         Write-Estado $p ($null -ne $v) $(if ($v) { $v } else { 'no instalado en este equipo' })
     }
@@ -393,6 +447,10 @@ function Show-Diagnostico {
         Write-Estado 'Revit emparejado con el asistente' $c.RevitEmparejado $(if (-not $c.RevitEmparejado) { 'en Revit: MCP > Bridge > Connect' })
     }
     Write-Estado 'Skill de memoria de calculo' $c.Skill $(if (-not $c.Skill) { 'opcion 8' })
+
+    Write-Titulo 'Version instalada de CDCRD-Digital'
+    $v = $D.Instalacion.Version
+    Write-Estado 'Instalacion anterior' ($null -ne $v) $(if ($v) { "$($v.version) ($($v.commit)) del $($v.fecha) en $($D.Instalacion.Carpeta)" } else { 'ninguna: esta sera la primera' })
 
     Write-Titulo 'Asistentes de IA detectados'
     foreach ($n in 'claude-desktop', 'claude-code', 'codex', 'cursor', 'vscode') {
@@ -428,32 +486,27 @@ function Install-Locales {
 }
 
 function Get-ServidoresMcp {
-    param($D)
+    # $Base es la carpeta que queda escrita en el asistente (la instalacion fija); los
+    # archivos se comprueban en la carpeta desde la que corre el instalador.
+    param($D, [string]$Base = $(if ($script:BaseRegistro) { $script:BaseRegistro } else { $script:Raiz }))
     $servidores = [ordered]@{}
 
     if ($D.Locales.Instalado) {
         $servidores['cdcrd-local'] = [pscustomobject]@{
-            command = $D.Locales.Python
+            command = Join-Path $Base 'mcp\local\.venv\Scripts\python.exe'
             args    = @('-m', 'cdcrd_local.server')
-            env     = @{ CDCRD_REPO_ROOT = $script:Raiz; PYTHONUTF8 = '1' }
+            env     = @{ CDCRD_REPO_ROOT = $Base; PYTHONUTF8 = '1' }
             motivo  = 'CLI y 10 herramientas locales (normativa, DXF, IFC, PDF)'
         }
     }
     if ($D.Python) {
-        $mapa = @(
-            @{ nombre = 'fea';     ruta = 'mcp\etabs\src\server.py';          requiere = 'ETABS' },
-            @{ nombre = 'safe';    ruta = 'mcp\safe\src\server.py';     requiere = 'SAFE' },
-            @{ nombre = 'civil3d'; ruta = 'mcp\civil3d\src\server.py';  requiere = 'Civil3D' },
-            @{ nombre = 'revit';   ruta = 'mcp\revit\src\server.py';       requiere = 'Revit' },
-            @{ nombre = 'tekla';   ruta = 'mcp\tekla\src\server.py';    requiere = 'Tekla' }
-        )
-        foreach ($m in $mapa) {
-            $full = Join-Path $script:Raiz $m.ruta
-            if (-not (Test-Path -LiteralPath $full)) { continue }
+        foreach ($m in $script:CatalogoCdcrd) {
+            $ruta = "mcp\$($m.carpeta)\src\server.py"
+            if (-not (Test-Path -LiteralPath (Join-Path $script:Raiz $ruta))) { continue }
             if (-not $D.Programas.($m.requiere)) { continue }
             $servidores[$m.nombre] = [pscustomobject]@{
                 command = $D.Python.Ruta
-                args    = @($full)
+                args    = @(Join-Path $Base $ruta)
                 env     = @{ PYTHONUTF8 = '1' }
                 motivo  = "$($m.requiere) detectado en este equipo"
             }
@@ -465,12 +518,8 @@ function Get-ServidoresMcp {
 function Install-DependenciasBim {
     param($D, $Servidores)
     if (-not $D.Python) { return }
-    $reqs = @{
-        'fea'     = 'mcp\etabs\requirements.txt'
-        'safe'    = 'mcp\safe\requirements.txt'
-        'civil3d' = 'mcp\civil3d\requirements.txt'
-        'tekla'   = 'mcp\tekla\requirements.txt'
-    }
+    $reqs = @{}
+    foreach ($m in $script:CatalogoCdcrd) { $reqs[$m.nombre] = "mcp\$($m.carpeta)\requirements.txt" }
     foreach ($n in $Servidores.Keys) {
         if (-not $reqs.ContainsKey($n)) { continue }
         $r = Join-Path $script:Raiz $reqs[$n]
@@ -574,7 +623,13 @@ function Install-Revit {
             $pasos['ruta vieja de RevitWrite retirada'] = (Invoke-Registrado 'revit-ruta-vieja' { & $pyrevit extensions paths forget $vieja }).ok
         }
     }
-    if (-not ($rutas -match [regex]::Escape($write))) {
+    # Si ya hay otra copia de RevitWrite registrada y existe, no se agrega una segunda:
+    # Revit mostraria la pestana dos veces. Se avisa de donde sigue cargando.
+    $otras = @($rutas | ForEach-Object { "$_".Trim() } |
+               Where-Object { $_ -match '(?i)\\(mcp\\revit-write|revit-mcp-write)$' -and $_ -ne $write -and (Test-Path -LiteralPath $_) })
+    if ($otras) {
+        Write-Estado 'botones RevitWrite' $true "siguen cargando desde $($otras -join '; ')"
+    } elseif (-not ($rutas -match [regex]::Escape($write))) {
         $pasos['botones RevitWrite'] = (Invoke-Registrado 'revit-revitwrite' { & $pyrevit extensions paths add $write }).ok
     }
     $pasos['Routes encendido'] = (Invoke-Registrado 'revit-routes' {
@@ -618,9 +673,9 @@ function Get-RestosEstructuraAnterior {
 
 function Show-PasosFinales {
     # Lo que ningun script puede ni debe hacer por el usuario.
-    param($D)
+    param($D, $Clientes = @())
     $c = Get-EstadoComplementos
-    $pasos = @('Cierre Claude Desktop desde el icono de la bandeja (clic derecho > Quit) y vuelva a abrirlo.')
+    $pasos = @(Get-PasosReinicio $Clientes)
     $restos = Get-RestosEstructuraAnterior
     if ($restos) {
         $pasos += "Quedan carpetas de la estructura anterior del repositorio (solo archivos generados). Revise si guardan algo suyo (salidas, _log) y borrelas: $($restos -join '; ')"
@@ -641,86 +696,138 @@ function Show-PasosFinales {
     if (Test-Path -LiteralPath $zip) {
         $pasos += "Para la memoria de calculo en el chat de Claude: Configuracion > Capacidades > Skills > subir $zip"
     }
-    Write-Titulo 'Lo que falta lo hace usted'
-    $i = 1
-    foreach ($p in $pasos) { Write-Linea ("  {0}. {1}" -f $i, $p) 'White'; $i++ }
     return $pasos
 }
 
 # ---------------------------------------------------------------- clientes IA
 
 function Merge-JsonMcp {
-    param([string]$Ruta, [hashtable]$Entradas, [string]$Clave = 'mcpServers')
-    $raiz = @{}
-    if (Test-Path -LiteralPath $Ruta) {
-        $texto = Get-Content -LiteralPath $Ruta -Raw -Encoding UTF8
-        if ($texto.Trim()) {
-            try { $raiz = ConvertTo-HashtableCompat ($texto | ConvertFrom-Json) } catch { throw "El archivo $Ruta no es JSON valido; no se toco." }
-        }
-    }
-    if (-not $raiz.ContainsKey($Clave)) { $raiz[$Clave] = @{} }
-    foreach ($n in $Entradas.Keys) { $raiz[$Clave][$n] = $Entradas[$n] }   # no borra entradas ajenas
-    Save-Texto -Ruta $Ruta -Texto ($raiz | ConvertTo-Json -Depth 10)
-    $releido = (ConvertTo-HashtableCompat (Get-Content -LiteralPath $Ruta -Raw -Encoding UTF8 | ConvertFrom-Json))[$Clave].Keys
-    return @($releido)
-}
-
-function Merge-TomlMcp {
-    param([string]$Ruta, [hashtable]$Entradas)
-    $texto = if (Test-Path -LiteralPath $Ruta) { Get-Content -LiteralPath $Ruta -Raw -Encoding UTF8 } else { '' }
-    $anadidos = @()
-    foreach ($n in $Entradas.Keys) {
-        if ($texto -match "(?m)^\s*\[mcp_servers\.$([regex]::Escape($n))\]") { continue }
-        $e = $Entradas[$n]
-        $argsTexto = ($e.args | ForEach-Object { '"' + ($_ -replace '\\', '\\') + '"' }) -join ', '
-        $bloque = @"
-
-[mcp_servers.$n]
-command = "$($e.command -replace '\\','\\')"
-args = [$argsTexto]
-"@
-        $texto += $bloque
-        $anadidos += $n
-    }
-    if ($anadidos.Count) { Save-Texto -Ruta $Ruta -Texto $texto }
-    return $anadidos
+    # Agrega o actualiza entradas en un JSON de asistente; devuelve los nombres que quedaron.
+    param([string]$Ruta, [System.Collections.IDictionary]$Entradas, [string]$Clave = 'mcpServers')
+    Update-ConfigJson -Ruta $Ruta -Nuevas $Entradas -Clave $Clave | Out-Null
+    return @((Read-JsonOrdenado $Ruta)[$Clave].Keys)
 }
 
 function Set-ClientesIA {
-    param($D, $Servidores, [string[]]$Objetivo)
-    $rutas = Get-RutasClienteIA
-    $limpias = @{}
+    # Registra los servidores en todos los asistentes presentes. Los que no estan se
+    # omiten con un aviso (Cursor y VS Code, en silencio: son opcionales).
+    param($D, $Servidores, [string[]]$Objetivo, [switch]$Simular, $Rutas = (Get-RutasClienteIA))
+    $limpias = [ordered]@{}
     foreach ($n in $Servidores.Keys) {
         $s = $Servidores[$n]
-        $limpias[$n] = @{ command = $s.command; args = $s.args; env = $s.env }
+        $limpias[$n] = [ordered]@{ command = $s.command; args = @($s.args); env = $s.env }
     }
     if (-not $limpias.Count) {
         Write-Linea 'No hay servidores que conectar todavia: instale primero las herramientas locales (opcion 2).' 'Yellow'
         return @()
     }
 
+    Write-Titulo $(if ($Simular) { 'Asistentes de IA (simulacion: no se escribe nada)' } else { 'Asistentes de IA' })
     $resultado = @()
-    foreach ($n in 'claude-desktop', 'claude-code', 'codex', 'cursor', 'vscode') {
+    foreach ($n in $script:ClientesValidos) {
         if ($Objetivo -and $Objetivo -notcontains $n) { continue }
-        $ruta = $rutas.$n
-        $existe = (Test-Path -LiteralPath $ruta) -or (Test-Path -LiteralPath (Split-Path $ruta -Parent))
-        if (-not $Objetivo -and -not $existe) { continue }
-        try {
-            switch ($n) {
-                'codex'  { $hechos = Merge-TomlMcp -Ruta $ruta -Entradas $limpias }
-                'vscode' { $hechos = Merge-JsonMcp -Ruta $ruta -Entradas $limpias -Clave 'servers' }
-                default  { $hechos = Merge-JsonMcp -Ruta $ruta -Entradas $limpias }
+        $ruta = $Rutas.$n
+        $nombre = $script:NombresClienteIA[$n]
+        if (-not $Objetivo -and -not (Test-ClienteIAPresente $n $ruta)) {
+            if ($n -in 'claude-desktop', 'claude-code', 'codex') {
+                Write-Estado $nombre $false 'no esta instalado en este equipo: se omitio'
+                $resultado += [pscustomobject]@{ cliente = $n; nombre = $nombre; ruta = $ruta; presente = $false; ok = $true
+                                                 escrito = $false; cambios = @(); respaldo = $null; error = $null }
             }
-            Write-Estado "configurado $n" $true ($hechos -join ', ')
-            Write-Linea "         $ruta" 'DarkGray'
-            $resultado += [pscustomobject]@{ cliente = $n; ruta = $ruta; servidores = $hechos }
+            continue
+        }
+        try {
+            $r = switch ($n) {
+                'codex'  { Update-ConfigToml -Ruta $ruta -Nuevas $limpias -Simular:$Simular }
+                'vscode' { Update-ConfigJson -Ruta $ruta -Nuevas $limpias -Clave 'servers' -Simular:$Simular }
+                default  { Update-ConfigJson -Ruta $ruta -Nuevas $limpias -Simular:$Simular }
+            }
+            Write-Estado $nombre $true (Format-Cambios $r.cambios $Simular)
+            foreach ($c in @($r.cambios | Where-Object { $_.accion -in 'reemplazada', 'actualizada', 'conservada', 'rota' })) {
+                Write-Linea "         $($c.nombre): $($c.detalle)" $(if ($c.accion -eq 'rota') { 'Yellow' } else { 'DarkGray' })
+            }
+            if ($r.respaldo) { Write-Linea "         respaldo: $($r.respaldo)" 'DarkGray' }
+            $resultado += [pscustomobject]@{ cliente = $n; nombre = $nombre; ruta = $ruta; presente = $true; ok = $true
+                                             escrito = $r.escrito; cambios = $r.cambios; respaldo = $r.respaldo; error = $null }
         } catch {
-            Write-Estado "configurado $n" $false $_.Exception.Message
+            Write-Estado $nombre $false $_.Exception.Message
+            $resultado += [pscustomobject]@{ cliente = $n; nombre = $nombre; ruta = $ruta; presente = $true; ok = $false
+                                             escrito = $false; cambios = @(); respaldo = $null; error = $_.Exception.Message }
         }
     }
-    Write-Linea ''
-    Write-Linea 'Cierre el asistente desde el icono de la bandeja (no solo la ventana) y vuelvalo a abrir.' 'Cyan'
     return $resultado
+}
+
+function Get-PasosReinicio {
+    # Lo que hay que reiniciar segun lo que de verdad cambio.
+    param($Clientes)
+    $textos = @{
+        'claude-desktop' = 'Cierre Claude por completo (clic derecho en su icono junto al reloj > Salir) y vuelva a abrirlo. Asi Claude y Cowork cargan las herramientas nuevas.'
+        'claude-code'    = 'Cierre y vuelva a abrir Claude Code: las sesiones que ya estaban abiertas no ven las herramientas nuevas.'
+        'codex'          = 'Cierre y vuelva a abrir Codex.'
+        'cursor'         = 'Cierre y vuelva a abrir Cursor.'
+        'vscode'         = 'Cierre y vuelva a abrir VS Code.'
+    }
+    return @($Clientes | Where-Object { $_.escrito } | ForEach-Object { $textos[$_.cliente] })
+}
+
+function Invoke-CopiaEstable {
+    # Deja la version en la carpeta fija y hace que todo lo que sigue se instale y se
+    # registre desde ahi.
+    Write-Titulo 'Instalacion en una carpeta fija'
+    $destino = if ($script:Destino) { $script:Destino } else { Get-CarpetaInstalacion }
+    $viejas = @(Get-RestosEstructuraAnterior | ForEach-Object { Split-Path -Leaf $_ })
+    try {
+        $r = Install-CopiaEstable -Origen $script:Raiz -Destino $destino -CarpetasRaizExcluidas $viejas -Simular:$script:Simular
+    } catch {
+        Write-Estado 'Copia de CDCRD-Digital' $false $_.Exception.Message
+        return [pscustomobject]@{ ok = $false; destino = $destino; detalle = $_.Exception.Message; previa = $null; nueva = $null; copiado = $false }
+    }
+    if ($r.previa) {
+        Write-Estado 'Version anterior encontrada' $true "$($r.previa.version) ($($r.previa.commit), huella $($r.previa.huella)) del $($r.previa.fecha)"
+    } else {
+        Write-Estado 'Version anterior encontrada' $true 'ninguna: primera instalacion'
+    }
+    if ($r.nueva) {
+        Write-Estado 'Version que se instala' $true "$($r.nueva.version) ($($r.nueva.commit), huella $($r.nueva.huella))"
+    }
+    $detalle = if ($r.detalle) { $r.detalle } else { "$($r.archivos) archivos en $($r.destino)" }
+    if ($r.retirados) { $detalle += "; $($r.retirados) archivos de la version anterior retirados" }
+    Write-Estado 'Copia de CDCRD-Digital' $r.ok $detalle
+    $script:BaseRegistro = $r.destino
+    if ($r.ok -and -not $script:Simular) { $script:Raiz = $r.destino }
+    return $r
+}
+
+function Write-InformeFinal {
+    # Resumen en lenguaje simple; tambien queda en un archivo junto a la instalacion.
+    param($Copia, $Clientes, [string[]]$Pasos)
+    $lineas = @()
+    $lineas += $(if ($script:Simular) { 'SIMULACION: no se cambio nada en este equipo.' } else { 'Resultado de la instalacion de CDCRD-Digital' })
+    if ($Copia -and $Copia.nueva) {
+        $antes = if ($Copia.previa) { "antes: $($Copia.previa.version) ($($Copia.previa.commit))" } else { 'no habia una version anterior' }
+        $lineas += "Version $($Copia.nueva.version) ($($Copia.nueva.commit)) en $($Copia.destino); $antes."
+    } elseif ($Copia) { $lineas += "Carpeta instalada: $($Copia.destino)." }
+    foreach ($c in @($Clientes)) {
+        if (-not $c.presente) { $lineas += "- $($c.nombre): no esta instalado en este equipo; se omitio." }
+        elseif (-not $c.ok) { $lineas += "- $($c.nombre): NO se pudo configurar ($($c.error))." }
+        else { $lineas += "- $($c.nombre): $(Format-Cambios $c.cambios $script:Simular)." }
+    }
+    if ($Pasos) {
+        $lineas += 'Ahora haga esto:'
+        $i = 1
+        foreach ($p in $Pasos) { $lineas += "  $i. $p"; $i++ }
+    }
+    Write-Titulo 'Resumen'
+    foreach ($l in $lineas) { Write-Linea "  $l" 'White' }
+    if (-not $script:Simular -and $Copia -and $Copia.destino) {
+        $archivo = Join-Path (Split-Path -Parent $Copia.destino) 'ultima-instalacion.txt'
+        try {
+            [System.IO.File]::WriteAllLines($archivo, [string[]](@("$(Get-Date -Format 'yyyy-MM-dd HH:mm')") + $lineas),
+                                            (New-Object System.Text.UTF8Encoding($false)))
+        } catch { }
+    }
+    return $lineas
 }
 
 # ---------------------------------------------------------------- corpus
@@ -759,7 +866,7 @@ function Show-Faq {
         @('Revit no responde al asistente',
           'Haga en Revit MCP > Bridge > Connect y responda Si. Sin ese emparejamiento la extension rechaza todas las peticiones.'),
         @('Donde quedan mis archivos',
-          'Sus modelos no salen del equipo. El instalador escribe en el repositorio, en la configuracion de su asistente (con respaldo), en %APPDATA%\Autodesk\ApplicationPlugins (Civil 3D), en la configuracion de pyRevit y en %USERPROFILE%\.claude\skills. Los registros quedan en .local\logs.')
+          'Sus modelos no salen del equipo. El instalador escribe en el repositorio, en %USERPROFILE%\.cdcrd-digital (la version instalada), en la configuracion de sus asistentes (con respaldo), en %APPDATA%\Autodesk\ApplicationPlugins (Civil 3D), en la configuracion de pyRevit y en %USERPROFILE%\.claude\skills. Los registros quedan en .local\logs.')
     )
     foreach ($f in $faq) {
         Write-Linea ''
@@ -775,18 +882,60 @@ function Invoke-Todo {
     param([string[]]$Objetivo)
     $d = Get-Diagnostico
     Show-Diagnostico $d
+    $copia = Invoke-CopiaEstable
+    if ($script:Simular) { return Invoke-Simulacion -D $d -Copia $copia -Objetivo $Objetivo }
+    if (-not $copia.ok) { return [pscustomobject]@{ ok = $false; copia = $copia } }
     Install-Requisitos $d
     Install-Locales | Out-Null
     $d = Get-Diagnostico
     $srv = Get-ServidoresMcp $d
-    Install-DependenciasBim -D $d -Servidores $srv
+    Install-DependenciasBim -D $d -Servidores $srv | Out-Detalle
     $civil = Install-Civil3D $d
     $revit = Install-Revit $d
     $skill = Install-Skill
-    Test-Corpus $d
+    Test-Corpus $d | Out-Detalle
     $clientes = Set-ClientesIA -D $d -Servidores $srv -Objetivo $Objetivo
-    $pasos = Show-PasosFinales $d
-    return [pscustomobject]@{ clientes = $clientes; civil3d = $civil; revit = $revit; skill = $skill; pasos_usuario = $pasos }
+    $pasos = Show-PasosFinales -D $d -Clientes $clientes
+    $informe = Write-InformeFinal -Copia $copia -Clientes $clientes -Pasos $pasos
+    return [pscustomobject]@{ ok = Test-InstalacionOk $copia $clientes; copia = $copia; clientes = $clientes; civil3d = $civil
+                              revit = $revit; skill = $skill; pasos_usuario = $pasos; informe = $informe }
+}
+
+function Out-Detalle {
+    # Salida de programas (pip, consultas de prueba) a pantalla, no al resultado.
+    process { if (-not ($script:Json -or $script:Silencioso)) { $_ | Out-Host } }
+}
+
+function Invoke-ActualizarClientes {
+    # -Accion clientes: deja la version en la carpeta fija y la registra en los asistentes,
+    # sin compilar ni instalar dependencias (eso es -Accion todo).
+    param([string[]]$Objetivo)
+    $copia = Invoke-CopiaEstable
+    if (-not $copia.ok) { return [pscustomobject]@{ ok = $false; copia = $copia } }
+    $d = Get-Diagnostico
+    $clientes = Set-ClientesIA -D $d -Servidores (Get-ServidoresMcp $d) -Objetivo $Objetivo -Simular:$script:Simular
+    $pasos = @(Get-PasosReinicio $clientes)
+    $informe = Write-InformeFinal -Copia $copia -Clientes $clientes -Pasos $pasos
+    return [pscustomobject]@{ ok = Test-InstalacionOk $copia $clientes; copia = $copia; clientes = $clientes; informe = $informe }
+}
+
+function Invoke-Simulacion {
+    # Lo que haria -Accion todo, sin instalar, compilar ni escribir nada.
+    param($D, $Copia, [string[]]$Objetivo)
+    Write-Titulo 'Pasos que se harian'
+    if (-not $D.Python -or -not $D.Uv) { Write-Linea '  - instalar los programas que faltan (Python, uv) si usted lo permite' 'Gray' }
+    Write-Linea '  - preparar las herramientas locales (entorno de Python) en la carpeta fija' 'Gray'
+    foreach ($p in 'Civil3D', 'Revit', 'Tekla') {
+        if ($D.Programas.$p) { Write-Linea "  - preparar el complemento de $p" 'Gray' }
+    }
+    $clientes = Set-ClientesIA -D $D -Servidores (Get-ServidoresMcp $D) -Objetivo $Objetivo -Simular
+    $informe = Write-InformeFinal -Copia $Copia -Clientes $clientes -Pasos @()
+    return [pscustomobject]@{ ok = $true; simulacion = $true; copia = $Copia; clientes = $clientes; informe = $informe }
+}
+
+function Test-InstalacionOk {
+    param($Copia, $Clientes)
+    return ($Copia.ok -and -not @($Clientes | Where-Object { -not $_.ok }).Count)
 }
 
 function Show-Menu {
@@ -819,13 +968,10 @@ function Show-Menu {
                 }
             }
             '4' { Test-Corpus (Get-Diagnostico) }
-            '5' {
-                $d = Get-Diagnostico
-                Set-ClientesIA -D $d -Servidores (Get-ServidoresMcp $d) -Objetivo $Cliente | Out-Null
-            }
+            '5' { Invoke-ActualizarClientes -Objetivo $Cliente | Out-Null }
             '6' { Invoke-Todo -Objetivo $Cliente | Out-Null }
             '7' { Show-Faq }
-            '8' { Install-Skill | Out-Null; Show-PasosFinales (Get-Diagnostico) | Out-Null }
+            '8' { Install-Skill | Out-Null; Write-InformeFinal -Copia $null -Clientes @() -Pasos (Show-PasosFinales (Get-Diagnostico)) | Out-Null }
             '0' { return }
             default { Write-Linea '  Opcion no reconocida.' 'Yellow' }
         }
@@ -846,11 +992,13 @@ $salida = switch ($Accion) {
     'locales'     { Install-Locales }
     'bim'         { $d = Get-Diagnostico; $srv = Get-ServidoresMcp $d; Install-DependenciasBim -D $d -Servidores $srv; $srv }
     'civil3d'     { Install-Civil3D (Get-Diagnostico) }
-    'revit'       { $d = Get-Diagnostico; $r = Install-Revit $d; Show-PasosFinales $d | Out-Null; $r }
+    'revit'       { $d = Get-Diagnostico; $r = Install-Revit $d; Write-InformeFinal -Copia $null -Clientes @() -Pasos (Show-PasosFinales $d) | Out-Null; $r }
     'skill'       { Install-Skill }
     'corpus'      { $d = Get-Diagnostico; Test-Corpus $d; $d.Corpus }
-    'clientes'    { $d = Get-Diagnostico; Set-ClientesIA -D $d -Servidores (Get-ServidoresMcp $d) -Objetivo $Cliente }
+    'clientes'    { Invoke-ActualizarClientes -Objetivo $Cliente }
     'todo'        { Invoke-Todo -Objetivo $Cliente }
 }
 
 if ($Json) { $salida | ConvertTo-Json -Depth 10 }
+$final = @($salida | Where-Object { $_ -and $_.PSObject.Properties['ok'] }) | Select-Object -Last 1
+if (($Accion -in @('clientes', 'todo')) -and $final -and -not $final.ok) { exit 1 }

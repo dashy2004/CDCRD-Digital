@@ -9,6 +9,24 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
 
 ## Sin publicar
 
+### Instalador: actualizar de verdad los asistentes de IA
+
+- Instalar copia la versión a una carpeta fija del usuario (`%USERPROFILE%\.cdcrd-digital\app`)
+  y registra los servidores desde ahí. Antes cada asistente quedaba apuntando a la carpeta
+  desde la que se corrió el instalador, y una versión nueva descargada en otra carpeta no
+  llegaba a Claude/Cowork.
+- Detecta la versión anterior (`version.json`, con versión, commit y huella de los
+  servidores) y los registros viejos del mismo servidor, con su nombre o con otro
+  (`servidor-mcp`, `revit-mcp-tools`, otros worktrees), y los reemplaza en vez de duplicarlos.
+- Registra en todos los asistentes presentes: Claude (escritorio y Cowork), Claude Code
+  en ámbito de usuario (`~/.claude.json`, antes un `.mcp.json` del repositorio), Codex
+  (antes nunca actualizaba una entrada existente), Cursor y VS Code; omite con aviso los
+  que no están. No pisa entradas ajenas con el mismo nombre y conserva variables propias
+  como `CDCRD_C3D_PORT`.
+- Nuevos `--dry-run`/`-Simular` y `-Silencioso`; resumen final en lenguaje simple con lo
+  que hay que reiniciar. `revit-write` y `csibridge` entran en la lista de servidores.
+- Pruebas: `instalacion/pruebas/probar-registro-ia.ps1`.
+
 ### Estructura del repositorio
 
 - Las carpetas se agrupan por función: `mcp/` (servidores: `etabs`, `safe`, `civil3d`,
