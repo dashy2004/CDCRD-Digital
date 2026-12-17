@@ -25,10 +25,16 @@ def test_solo_copias_en_carpeta_segura(puente):
     m.File.Save.assert_not_called()
 
 
-def test_no_sobrescribe(puente):
+def test_no_sobrescribe(puente, tmp_path, monkeypatch):
+    # Carpeta segura temporal y archivo propio: no depende del disco de ninguna maquina.
+    import Bridge as bridge_mod
+    monkeypatch.setattr(bridge_mod, 'CARPETA_SEGURA', str(tmp_path))
+    existente = tmp_path / 'puente-prueba.bdb'
+    existente.write_bytes(b'x')
     b, m = puente
-    r = b.guardar_copia(r"C:\Documentos\AIQ-CSiBridge\puente-prueba.bdb")
+    r = b.guardar_copia(str(existente))
     assert not r['ok'] and 'existe' in r['error']
+    m.File.Save.assert_not_called()
 
 
 def test_desconectar_no_cierra(puente):
