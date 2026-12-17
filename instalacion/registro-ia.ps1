@@ -175,8 +175,9 @@ function Get-IdServidorCdcrd {
 # ---------------------------------------------------------------- fusionar
 
 function New-Cambio {
-    param([string]$Accion, [string]$Nombre, [string]$Detalle = '')
-    [pscustomobject]@{ accion = $Accion; nombre = $Nombre; detalle = $Detalle }
+    # base: entrada vieja con otro nombre de la que se heredaron los ajustes, si la hubo.
+    param([string]$Accion, [string]$Nombre, [string]$Detalle = '', [string]$Base = '')
+    [pscustomobject]@{ accion = $Accion; nombre = $Nombre; detalle = $Detalle; base = $Base }
 }
 
 function Get-FirmaEntrada {
@@ -239,15 +240,16 @@ function Merge-ServidoresCdcrd {
             [void]$cambios.Add((New-Cambio 'conservada' $n "es de otro programa; la de CDCRD queda como '$destino'"))
         }
         $base = if ($Actuales.Contains($destino)) { $Actuales[$destino] } else { $null }
+        $nombreBase = ''
         foreach ($k in @($Actuales.Keys)) {
             if ($k -eq $destino -or $ids[$k] -ne $n) { continue }
-            if ($null -eq $base) { $base = $Actuales[$k] }
+            if ($null -eq $base) { $base = $Actuales[$k]; $nombreBase = $k }
             $resultado.Remove($k)
             [void]$cambios.Add((New-Cambio 'reemplazada' $k "registro anterior ($(Get-RutaServidor $Actuales[$k])) sustituido por '$destino'"))
         }
         $final = Join-Entrada $base $Nuevas[$n]
         if (-not $Actuales.Contains($destino)) {
-            [void]$cambios.Add((New-Cambio 'agregada' $destino (Get-RutaServidor $final)))
+            [void]$cambios.Add((New-Cambio 'agregada' $destino (Get-RutaServidor $final) $nombreBase))
         } elseif ((Get-FirmaEntrada $Actuales[$destino]) -eq (Get-FirmaEntrada $final)) {
             [void]$cambios.Add((New-Cambio 'al-dia' $destino (Get-RutaServidor $final)))
         } else {
@@ -397,6 +399,21 @@ function Format-BloqueToml {
     return $lineas
 }
 
+function Get-AjustesHeredables {
+    # Ajustes de una entrada vieja con otro nombre que pasan a la nueva (tiempos de
+    # espera, subtablas), salvo enabled_tools: una lista de la version vieja ocultaria
+    # las herramientas nuevas del servidor.
+    param($Bloque)
+    $extras = New-Object System.Collections.ArrayList
+    $dentro = $false
+    foreach ($l in $Bloque.extras) {
+        if ($dentro) { if ($l -match '\]') { $dentro = $false }; continue }
+        if ($l -match '^\s*enabled_tools\s*=') { if ($l -notmatch '\]') { $dentro = $true }; continue }
+        [void]$extras.Add($l)
+    }
+    [pscustomobject]@{ extras = $extras; subtablas = $Bloque.subtablas }
+}
+
 function Update-ConfigToml {
     # Codex. Antes una seccion existente se saltaba y nunca se actualizaba.
     param([string]$Ruta, [System.Collections.IDictionary]$Nuevas, [switch]$Simular)
@@ -431,7 +448,8 @@ function Update-ConfigToml {
         while ($salida.Count -and $salida[$salida.Count - 1] -eq '') { $salida.RemoveAt($salida.Count - 1) }
         foreach ($c in @($plan.cambios | Where-Object accion -eq 'agregada')) {
             if ($salida.Count) { [void]$salida.Add('') }
-            foreach ($x in (Format-BloqueToml $c.nombre $plan.servidores[$c.nombre] $null)) { [void]$salida.Add($x) }
+            $previo = if ($c.base) { Get-AjustesHeredables $bloques[$c.base] } else { $null }
+            foreach ($x in (Format-BloqueToml $c.nombre $plan.servidores[$c.nombre] $previo)) { [void]$salida.Add($x) }
         }
         while ($salida.Count -and $salida[$salida.Count - 1] -eq '') { $salida.RemoveAt($salida.Count - 1) }
         $final = ($salida -join $salto) + $salto

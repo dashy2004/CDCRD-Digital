@@ -129,6 +129,8 @@ args = []
 NODE = "1"
 
 [mcp_servers.revit_tools]
+enabled_tools = ["revit_estado", "revit_vigas"]
+tool_timeout_sec = 600
 command = '$py'
 args = ['$vieja\revit-mcp-tools\src\server.py']
 
@@ -155,6 +157,9 @@ clave = 1
     Assert-Igual 'Codex: env escrito como subtabla' $bloques['tekla'].entrada['env']['PYTHONUTF8'] '1'
     Assert-Igual 'Codex: node_repl intacto' "$($bloques['node_repl'].entrada['command'])|$($bloques['node_repl'].entrada['env']['NODE'])" 'C:\Program Files\Codex\node_repl.exe|1'
     Assert-Igual 'Codex: revit_tools ya no esta' $bloques.Contains('revit_tools') $false
+    $bloqueRevit = ($texto -split '\[mcp_servers\.revit\]')[1] -split '\r?\n\[' | Select-Object -First 1
+    Assert-Igual 'Codex: revit hereda el tiempo de espera de revit_tools' ($bloqueRevit -match 'tool_timeout_sec = 600') $true
+    Assert-Igual 'Codex: revit no hereda enabled_tools (ocultaria herramientas nuevas)' ($bloqueRevit -match 'enabled_tools') $false
     Assert-Igual 'Codex: lo que no es MCP se conserva' "$($texto -match '(?m)^model = "gpt-5"\r?$')|$($texto -match '(?m)^\[otra_tabla\]\s*\r?\nclave = 1')" 'True|True'
     Assert-Igual 'Codex: lineas en blanco y sangria del usuario intactas' ($texto.Contains("uno`r`n`r`n`r`n    dos sangrado")) $true
     Assert-Igual 'Codex: conserva los saltos CRLF' (([regex]::Matches($texto, "(?<!\r)\n")).Count) 0

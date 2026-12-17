@@ -528,21 +528,25 @@ function Install-DependenciasBim {
         & $D.Python.Ruta -m pip install -r $r --quiet
         Write-Estado "dependencias $n" ($LASTEXITCODE -eq 0)
     }
-    if ($Servidores.Contains('tekla')) {
-        # El servidor de Tekla habla con Open API por un puente .NET que se compila en cada equipo.
-        $compilar = Join-Path $script:Raiz 'mcp\tekla\puente\compilar.ps1'
-        Write-Linea 'Compilando el puente de Tekla ...' 'Cyan'
-        $detalle = ''
-        try { & $compilar | Out-Null } catch { $detalle = $_.Exception.Message }
-        $exe = Join-Path $script:Raiz 'mcp\tekla\puente\TeklaPuente.exe'
-        Write-Estado 'puente de Tekla' ((Test-Path -LiteralPath $exe) -and -not $detalle) $detalle
-    }
+    if ($Servidores.Contains('tekla')) { Install-PuenteTekla | Out-Null }
     # El fallo numero uno de la instalacion original: SDK mcp 2.x sin fastmcp.
     & $D.Python.Ruta -c "from mcp.server.fastmcp import FastMCP" 2>$null
     if ($LASTEXITCODE -ne 0) {
         Write-Linea 'El paquete mcp instalado no trae fastmcp (SDK 2.x). Corrigiendo a 1.x...' 'Yellow'
         & $D.Python.Ruta -m pip install "mcp>=1.10,<2" --force-reinstall --quiet
     }
+}
+
+function Install-PuenteTekla {
+    # El servidor de Tekla habla con Open API por un puente .NET que se compila en cada equipo.
+    $compilar = Join-Path $script:Raiz 'mcp\tekla\puente\compilar.ps1'
+    Write-Linea 'Compilando el puente de Tekla ...' 'Cyan'
+    $detalle = ''
+    try { & $compilar | Out-Null } catch { $detalle = $_.Exception.Message }
+    $exe = Join-Path $script:Raiz 'mcp\tekla\puente\TeklaPuente.exe'
+    $ok = (Test-Path -LiteralPath $exe) -and -not $detalle
+    Write-Estado 'puente de Tekla' $ok $detalle
+    return $ok
 }
 
 function Install-Requisitos {
@@ -913,7 +917,13 @@ function Invoke-ActualizarClientes {
     $copia = Invoke-CopiaEstable
     if (-not $copia.ok) { return [pscustomobject]@{ ok = $false; copia = $copia } }
     $d = Get-Diagnostico
-    $clientes = Set-ClientesIA -D $d -Servidores (Get-ServidoresMcp $d) -Objetivo $Objetivo -Simular:$script:Simular
+    $srv = Get-ServidoresMcp $d
+    # Sin el puente compilado el servidor de Tekla queda registrado pero no responde.
+    if ($srv.Contains('tekla') -and -not $script:Simular -and
+        -not (Test-Path -LiteralPath (Join-Path $script:Raiz 'mcp\tekla\puente\TeklaPuente.exe'))) {
+        Install-PuenteTekla | Out-Null
+    }
+    $clientes = Set-ClientesIA -D $d -Servidores $srv -Objetivo $Objetivo -Simular:$script:Simular
     $pasos = @(Get-PasosReinicio $clientes)
     $informe = Write-InformeFinal -Copia $copia -Clientes $clientes -Pasos $pasos
     return [pscustomobject]@{ ok = Test-InstalacionOk $copia $clientes; copia = $copia; clientes = $clientes; informe = $informe }
