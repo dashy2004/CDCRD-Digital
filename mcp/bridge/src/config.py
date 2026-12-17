@@ -6,7 +6,7 @@ import os
 logger = logging.getLogger('bridge_mcp_server')
 
 DEFAULTS = {
-    "server": {"name": "CSiBridge MCP", "version": "0.1.0"},
+    "server": {"name": "CSiBridge MCP", "version": "0.2.0"},
     # [H] ProgID comprobado en vivo en la desktop el 2026-12-15 (buzon 1753):
     # "CSI.CSiBridge.API.SapObject" funciona; "csiBridgeObject" devuelve null.
     "bridge": {"prog_id": "CSI.CSiBridge.API.SapObject",
@@ -26,7 +26,7 @@ class Config:
             self.data = json.loads(json.dumps(DEFAULTS))
         b = self.data.get("bridge", {})
         self.serverName = self.data.get("server", {}).get("name", "CSiBridge MCP")
-        self.serverVersion = self.data.get("server", {}).get("version", "0.1.0")
+        self.serverVersion = self.data.get("server", {}).get("version", "0.2.0")
         self.progId = b.get("prog_id", "")
         self.helperProgId = b.get("helper_prog_id", "")
         self.autoStart = bool(b.get("auto_start", False))

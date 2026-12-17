@@ -1,4 +1,4 @@
-# CSiBridge MCP v0.1.0 - misma estructura que mcp/safe/src/server.py.
+# CSiBridge MCP v0.2.0 - misma estructura que mcp/safe/src/server.py.
 import json
 import logging
 import os
@@ -29,9 +29,16 @@ def get_config() -> str:
 
 b = Bridge(auto_start=config.autoStart, exe_path=config.exePath,
            prog_id=config.progId, helper_prog_id=config.helperProgId)
-for f in (b.get_model_info, b.get_units, b.set_units, b.guardar_copia, b.abrir_modelo,
-          b.get_points, b.get_frames, b.list_tables, b.get_table_data, b.perfil_carga,
-          b.desconectar):
+# Solo herramientas cuyo camino paso la prueba viva. Lo demas esta en docs/BACKLOG-HERRAMIENTAS.md.
+HERRAMIENTAS = (
+    b.get_model_info, b.get_units, b.set_units, b.guardar_copia, b.abrir_modelo,
+    b.get_points, b.get_frames, b.list_tables, b.get_table_data, b.perfil_carga, b.desconectar,
+    b.listar_puente, b.crear_eje, b.crear_tablero_vigas_t, b.crear_apoyo, b.crear_estribo,
+    b.crear_pila, b.crear_diafragma, b.crear_puente, b.agregar_diafragma, b.actualizar_puente,
+    b.crear_carril, b.crear_vehiculo, b.crear_caso_movil,
+    b.analizar, b.desbloquear_modelo, b.leer_reaccion_base, b.leer_fuerzas_tablero,
+)
+for f in HERRAMIENTAS:
     mcp.tool()(f)
 
 if __name__ == "__main__":

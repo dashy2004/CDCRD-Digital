@@ -35,6 +35,12 @@ PERFILES = {
     },
 }
 
+# Va en la respuesta de toda herramienta que aplique el perfil.
+AVISOS = {
+    "MOPC-U2": "PENDIENTE: vigencia del reglamento y factor 1.6 respecto de AASHTO sin confirmar con la DGRS del MOPC. "
+               "Separaciones de eje e IM sin releer en el PDF; presencia multiple igual a la de AASHTO, sin fuente propia.",
+}
+
 
 def obtener_perfil(nombre):
     """Devuelve (nombre, perfil). Sin nombre o desconocido: error, no hay defecto."""

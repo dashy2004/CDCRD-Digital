@@ -33,7 +33,7 @@ def puente():
     m = MagicMock(name='SapModel')
     st = {'u': 6}
     m.GetVersion.return_value = ('27.1.0', 27.1, 0)
-    m.GetModelFilename.return_value = 'puente-prueba.bdb'
+    m.GetModelFilename.return_value = r'C:\Documentos\AIQ-CSiBridge\puente-prueba.bdb'
     m.GetModelIsLocked.return_value = False
     m.GetPresentUnits.side_effect = lambda: st['u']
     m.SetPresentUnits.side_effect = lambda v: st.__setitem__('u', v) or 0

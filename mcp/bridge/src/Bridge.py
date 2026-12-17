@@ -1,19 +1,19 @@
-# CSiBridge MCP v0.1.0 - etapa 1: conexion, estado, unidades, abrir/guardar copia,
-# lectura de geometria y tablas.
-# Estado de las firmas:
-#  [H] ProgID CSI.CSiBridge.API.SapObject y conexion CSiBridge1.Helper.GetObject
-#      comprobados en vivo (buzon 1753).
-#  [P] Firmas de SapModel.* (GetModelFilename, GetPresentUnits, PointObj/FrameObj,
-#      DatabaseTables) tomadas del patron SAP2000/SAFE; sin comprobar en CSiBridge
-#      27 hasta correr las pruebas vivas. Los tests con COM simulado NO equivalen
-#      a verificacion viva.
+# CSiBridge MCP v0.2.0 - conexion, estado, unidades, abrir/guardar copia, lectura de
+# geometria y tablas. El Bridge Modeler, la carga viva y los resultados (etapa 2) estan
+# en modelador.py, carga_viva.py y resultados.py.
+# [H] Conexion y lecturas comprobadas en vivo en CSiBridge 27.1.0 el 2026-12-17
+#     (docs/pruebas-vivas). Los tests con COM simulado NO equivalen a verificacion viva.
 import logging
 import os
 
 import comtypes.client
 
-from comthread import com_call as _com_call
+from carga_viva import CargaViva
 from cargas import obtener_perfil, PERFILES
+from comthread import com_call as _com_call
+from comun import KN_M_C, ErrorApi, err as _err, igual, llamar, ok as _ok
+from modelador import Modelador
+from resultados import Resultados
 
 logger = logging.getLogger('bridge_mcp_server')
 
@@ -24,15 +24,12 @@ _UNITS_CODE = {"kN, mm, C": 5, "kN, m, C": 6, "kgf, mm, C": 7, "kgf, m, C": 8,
 CARPETA_SEGURA = r"C:\Documentos\AIQ-CSiBridge"
 
 
-def _ok(**kw):
-    return {"ok": True, **kw}
+def _en_carpeta(ruta):
+    """Dentro de la carpeta segura, resolviendo '..', enlaces y uniones."""
+    return os.path.realpath(ruta).lower().startswith(os.path.realpath(CARPETA_SEGURA).lower() + os.sep)
 
 
-def _err(msg, **kw):
-    return {"ok": False, "error": msg, **kw}
-
-
-class Bridge:
+class Bridge(Modelador, CargaViva, Resultados):
     def __init__(self, auto_start=False, exe_path="", prog_id="", helper_prog_id=""):
         self.auto_start = auto_start
         self.exe_path = exe_path
@@ -40,6 +37,7 @@ class Bridge:
         self.helper_prog_id = helper_prog_id or "CSiBridge1.Helper"
         self._obj = None
         self._model = None
+        self.altas = ()         # lo creado por la herramienta en curso (ver comun.herramienta)
 
     # ---- conexion -------------------------------------------------------
     @_com_call
@@ -59,11 +57,44 @@ class Bridge:
         self._model = self._obj.SapModel
         return self._model
 
+    @_com_call
     def desconectar(self):
         """Solo suelta la referencia; NUNCA cierra CSiBridge."""
         self._obj = None
         self._model = None
         return _ok()
+
+    # ---- guardas de escritura --------------------------------------------
+    def _en_carpeta_segura(self):
+        """Modelo abierto, solo si su archivo esta en la carpeta segura."""
+        m = self._modelo()
+        archivo = m.GetModelFilename(True) or ""
+        if not archivo or not _en_carpeta(archivo):
+            raise ErrorApi("el modelo abierto no esta en %s; abra o guarde antes una copia" % CARPETA_SEGURA)
+        return m
+
+    def _editable(self):
+        """Ademas: sin bloquear y en kN, m (las cargas y medidas de las herramientas van en esas unidades)."""
+        m = self._en_carpeta_segura()
+        if m.GetModelIsLocked():
+            raise ErrorApi("el modelo esta bloqueado por un analisis; use desbloquear_modelo")
+        if m.GetPresentUnits() != KN_M_C:
+            raise ErrorApi("ponga las unidades en 'kN, m, C' con set_units")
+        return m
+
+    def _guardar_nuevo(self, ruta):
+        """Guarda en una ruta nueva de la carpeta segura; nunca sobrescribe."""
+        ruta = os.path.abspath(ruta)
+        if not _en_carpeta(ruta):
+            raise ValueError("solo se guarda dentro de " + CARPETA_SEGURA)
+        if not ruta.lower().endswith(".bdb"):
+            raise ValueError("la ruta debe terminar en .bdb")
+        if os.path.exists(ruta):
+            raise ValueError("el archivo ya existe; no se sobrescribe")
+        llamar("File.Save", self._modelo().File.Save, ruta)
+        if not os.path.exists(ruta):
+            raise ErrorApi("CSiBridge respondio bien pero el archivo no existe: " + ruta)
+        return ruta
 
     # ---- estado / unidades ----------------------------------------------
     @_com_call
@@ -90,10 +121,11 @@ class Bridge:
         if unidades not in _UNITS_CODE:
             return _err("unidades no soportadas", opciones=sorted(_UNITS_CODE))
         try:
-            m = self._modelo()
-            ret = m.SetPresentUnits(_UNITS_CODE[unidades])
+            m = self._en_carpeta_segura()
+            llamar("SetPresentUnits", m.SetPresentUnits, _UNITS_CODE[unidades])
             leido = m.GetPresentUnits()
-            return _ok(ret=ret, leido=leido, confirmado=(leido == _UNITS_CODE[unidades]))
+            igual("unidades", leido, _UNITS_CODE[unidades])
+            return _ok(leido=leido, confirmado=True)
         except Exception as e:
             return _err(str(e))
 
@@ -102,14 +134,8 @@ class Bridge:
     def guardar_copia(self, ruta: str):
         """Guarda el modelo abierto como OTRA ruta dentro de la carpeta segura.
         No sobrescribe archivos existentes."""
-        ruta = os.path.abspath(ruta)
-        if not ruta.lower().startswith(CARPETA_SEGURA.lower() + os.sep):
-            return _err("solo se guarda dentro de " + CARPETA_SEGURA)
-        if os.path.exists(ruta):
-            return _err("el archivo ya existe; no se sobrescribe")
         try:
-            ret = self._modelo().File.Save(ruta)
-            return _ok(ret=ret, existe=os.path.exists(ruta))
+            return _ok(archivo=self._guardar_nuevo(ruta))
         except Exception as e:
             return _err(str(e))
 
@@ -117,12 +143,13 @@ class Bridge:
     def abrir_modelo(self, ruta: str):
         """Abre un modelo de la carpeta segura (el que este abierto cambia: avisar a Emil)."""
         ruta = os.path.abspath(ruta)
-        if not ruta.lower().startswith(CARPETA_SEGURA.lower() + os.sep):
+        if not _en_carpeta(ruta):
             return _err("solo se abre dentro de " + CARPETA_SEGURA + " (trabaje sobre copia)")
         if not os.path.exists(ruta):
             return _err("no existe el archivo")
         try:
-            return _ok(ret=self._modelo().File.OpenFile(ruta))
+            llamar("File.OpenFile", self._modelo().File.OpenFile, ruta)
+            return _ok(archivo=ruta)
         except Exception as e:
             return _err(str(e))
 
@@ -170,12 +197,12 @@ class Bridge:
         """Lee una tabla de la base de datos (campos y filas planas)."""
         try:
             r = self._modelo().DatabaseTables.GetTableForDisplayArray(tabla, [], "All")
-            # [P] orden de retorno: (campos_key, grupo, version, campos, n_registros, datos, ret)
+            # [H] orden de retorno: (campos_key, version, campos, n_registros, datos, ret)
             return _ok(tabla=tabla, bruto=[x for x in r])
         except Exception as e:
             return _err(str(e))
 
-    # ---- cargas vehiculares: solo perfiles (la aplicacion al modelo es etapa 2) ----
+    # ---- cargas vehiculares: perfil declarado (se aplica en carga_viva.py) ----
     def perfil_carga(self, perfil: str):
         """Devuelve el perfil de carga viva declarado. El nombre es obligatorio."""
         try:
