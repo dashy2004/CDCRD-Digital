@@ -41,6 +41,10 @@
     %USERPROFILE%\.cdcrd-digital\ultima-instalacion.txt y el codigo de salida es 1 si
     algo fallo.
 
+.PARAMETER ReemplazarDesarrollo
+    Sin esta opcion, un registro que apunta a una copia de git en una rama de trabajo
+    (no master/main) se conserva: puede traer herramientas que master aun no tiene.
+
 .PARAMETER Destino
     Carpeta fija donde queda instalado CDCRD-Digital y desde la que se registran las
     herramientas. Por defecto %USERPROFILE%\.cdcrd-digital\app.
@@ -69,6 +73,7 @@ param(
     [Alias('DryRun')][switch]$Simular,
     [Alias('Quiet')][switch]$Silencioso,
     [string]$Destino,
+    [switch]$ReemplazarDesarrollo,
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$Resto
 )
 
@@ -85,6 +90,7 @@ foreach ($r in @($Resto)) {
 if (($Simular -or $Silencioso) -and $Accion -eq 'menu') { $Accion = 'todo' }
 $script:Simular = [bool]$Simular
 $script:Silencioso = [bool]$Silencioso
+$script:ReemplazarDesarrollo = [bool]$ReemplazarDesarrollo
 $script:Raiz = $PSScriptRoot
 $script:BaseRegistro = $null   # carpeta fija desde la que se registran los servidores
 . (Join-Path $PSScriptRoot 'instalacion\registro-ia.ps1')
@@ -747,7 +753,7 @@ function Set-ClientesIA {
                 default  { Update-ConfigJson -Ruta $ruta -Nuevas $limpias -Simular:$Simular }
             }
             Write-Estado $nombre $true (Format-Cambios $r.cambios $Simular)
-            foreach ($c in @($r.cambios | Where-Object { $_.accion -in 'reemplazada', 'actualizada', 'conservada', 'rota' })) {
+            foreach ($c in @($r.cambios | Where-Object { $_.accion -in 'reemplazada', 'actualizada', 'conservada', 'rota', 'desarrollo' })) {
                 Write-Linea "         $($c.nombre): $($c.detalle)" $(if ($c.accion -eq 'rota') { 'Yellow' } else { 'DarkGray' })
             }
             if ($r.respaldo) { Write-Linea "         respaldo: $($r.respaldo)" 'DarkGray' }

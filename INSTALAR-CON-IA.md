@@ -137,6 +137,9 @@ Cómo fusiona, en cada cliente:
   estructura vieja como `servidor-mcp` o `revit-mcp-tools`, otra carpeta, otro
   worktree), se **reemplaza**: queda uno solo por servidor.
 - Las variables propias de una entrada (por ejemplo `CDCRD_C3D_PORT`) se conservan.
+- Un registro que apunta a una copia de git en una rama de trabajo (no `master`/`main`)
+  se conserva: puede traer herramientas que la versión instalada aún no tiene.
+  `-ReemplazarDesarrollo` lo cambia por la instalada.
 - Si nada cambia, el archivo no se reescribe. Si cambia, antes queda un respaldo
   `<archivo>.bak-cdcrd-<fecha>`.
 - Un registro de CDCRD que apunta a una ruta que ya no existe y que esta versión no

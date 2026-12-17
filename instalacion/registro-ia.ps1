@@ -222,6 +222,26 @@ function Join-Entrada {
     return $final
 }
 
+function Get-RamaDesarrollo {
+    # Rama de trabajo de la copia de git donde esta una ruta, o $null si no es una copia
+    # de desarrollo (sin git, en master/main o con HEAD suelto). El instalador no
+    # reemplaza esas copias: pueden traer herramientas que master aun no tiene.
+    param([string]$Ruta)
+    if (-not $Ruta -or -not (Test-Path -LiteralPath $Ruta)) { return $null }
+    $dir = [System.IO.Path]::GetDirectoryName($Ruta)
+    while ($dir) {
+        if (Test-Path -LiteralPath ([System.IO.Path]::Combine($dir, '.git'))) {
+            $rama = Invoke-GitTexto $dir @('symbolic-ref', '--short', 'HEAD')
+            if (-not $rama -or $rama -in 'master', 'main') { return $null }
+            return $rama.Trim()
+        }
+        $padre = [System.IO.Path]::GetDirectoryName($dir)
+        if (-not $padre -or $padre -eq $dir) { break }
+        $dir = $padre
+    }
+    return $null
+}
+
 function Merge-ServidoresCdcrd {
     # Decide, sin escribir nada, como queda la lista de servidores de un asistente.
     # Reemplaza registros viejos del mismo servidor (con su nombre o con otro), respeta
@@ -234,6 +254,15 @@ function Merge-ServidoresCdcrd {
     $cambios = New-Object System.Collections.ArrayList
 
     foreach ($n in $Nuevas.Keys) {
+        if (-not $script:ReemplazarDesarrollo) {
+            $desarrollo = @($Actuales.Keys | Where-Object { $ids[$_] -eq $n } | ForEach-Object {
+                $rama = Get-RamaDesarrollo (Get-RutaServidor $Actuales[$_])
+                if ($rama) { "'$_' en la rama $rama" } })
+            if ($desarrollo.Count) {
+                [void]$cambios.Add((New-Cambio 'desarrollo' $n "se conserva la copia de desarrollo ($($desarrollo -join '; ')); -ReemplazarDesarrollo la cambia por la instalada"))
+                continue
+            }
+        }
         $destino = $n
         if ($Actuales.Contains($n) -and $ids[$n] -ne $n) {
             $destino = "$n-cdcrd"
@@ -635,6 +664,7 @@ function Format-Cambios {
         'actualizada' = @('actualizada', 'actualizadas')
         'reemplazada' = @('registro viejo reemplazado', 'registros viejos reemplazados')
         'al-dia'      = @('ya al dia', 'ya al dia')
+        'desarrollo'  = @('copia de desarrollo conservada', 'copias de desarrollo conservadas')
     }
     $partes = @()
     foreach ($a in $textos.Keys) {

@@ -206,6 +206,27 @@ clave = 1
     Assert-Igual 'cdcrd-local por modulo' (Get-IdServidorCdcrd -Entrada @{ command = 'py'; args = @('-m', 'cdcrd_local.server') }) 'cdcrd-local'
     Assert-Igual 'revit-write no se confunde con revit' (Get-IdServidorCdcrd -Entrada @{ command = 'py'; args = @('C:\CDCRD\mcp\revit-write\src\server.py') }) 'revit-write'
 
+    # ---- 8b. Copias de desarrollo: no se reemplazan salvo que se pida ------------
+    $dev = Join-Path $tmp 'CDCRD-dev'
+    Write-Utf8 "$dev\mcp\safe\src\server.py" ''
+    $ErrorActionPreference = 'Continue'
+    & git init -q -b safe-pilotes $dev 2>$null | Out-Null
+    $ErrorActionPreference = 'Stop'
+    $cfgDev = Join-Path $tmp 'dev\claude_desktop_config.json'
+    Write-Utf8 $cfgDev ('{"mcpServers":{"safe":{"command":"py","args":["' + ("$dev\mcp\safe\src\server.py" -replace '\\', '\\') + '"]}}}')
+    $nuevaSafe = [ordered]@{ safe = [ordered]@{ command = $py; args = @("$nueva\mcp\safe\src\server.py"); env = [ordered]@{ PYTHONUTF8 = '1' } } }
+    $r = Update-ConfigJson -Ruta $cfgDev -Nuevas $nuevaSafe
+    Assert-Igual 'copia en rama de trabajo: se conserva y no se escribe' "$(Get-Acciones $r.cambios 'desarrollo')|$($r.escrito)" 'safe|False'
+    $script:ReemplazarDesarrollo = $true
+    $r = Update-ConfigJson -Ruta $cfgDev -Nuevas $nuevaSafe -Simular
+    $script:ReemplazarDesarrollo = $false
+    Assert-Igual 'con -ReemplazarDesarrollo se reemplaza' (Get-Acciones $r.cambios 'actualizada') 'safe'
+    $ErrorActionPreference = 'Continue'
+    & git -C $dev symbolic-ref HEAD refs/heads/master 2>$null | Out-Null
+    $ErrorActionPreference = 'Stop'
+    $r = Update-ConfigJson -Ruta $cfgDev -Nuevas $nuevaSafe -Simular
+    Assert-Igual 'una copia en master si se reemplaza' (Get-Acciones $r.cambios 'actualizada') 'safe'
+
     # ---- 9. Copia estable: detecta la anterior y solo retira lo suyo --------------
     $origen = Join-Path $tmp 'zip\CDCRD-Digital-main'
     Write-Utf8 "$origen\instalar-cdcrd.ps1" '# v1'
