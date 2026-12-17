@@ -1,0 +1,9 @@
+{
+  "server": {"name": "CSiBridge MCP", "version": "0.1.0"},
+  "bridge": {
+    "prog_id": "CSI.CSiBridge.API.SapObject",
+    "helper_prog_id": "CSiBridge1.Helper",
+    "auto_start": false,
+    "exe_path": ""
+  }
+}
