@@ -432,6 +432,38 @@ def test_reaccion_de_base(bm):
     assert "no devolvio filas" in b.leer_reaccion_base("DEAD")["error"]
 
 
+def test_reacciones_por_apoyo_usan_el_eje_local_vertical(bm):
+    """Los nudos del Bridge Modeler tienen el eje 1 vertical; los normales, el 3."""
+    b, m = bm
+    m.estados = {"DEAD": 4, "MOV": 4}
+    m.coordenadas = {"P": (25.0, 0.0, 2.0), "E": (0.0, 0.0, 8.0), "N": (9.0, 0.0, 0.0), "V": (1.0, 1.0, 1.0)}
+    m.ejes_de_nudo = {"P": (90.0, -90.0, 0.0), "E": (90.0, -90.0, 0.0)}
+    m.reacciones = {"P": [(None, 300.0, 0.0, 7.0)], "E": [(None, 100.0, 5.0, 0.0)], "N": [(None, 0.0, 0.0, 50.0)],
+                    "V": [(None, 0.0, 0.0, 0.0)]}
+    m.base = [("LinStatic", 0.0, 0.0, 0.0, 450.0, 0.0, 0.0, 0.0)]
+    r = b.leer_reacciones_apoyo("DEAD")
+    assert r["ok"], r
+    assert [(p["nudo"], p["vertical_max"]) for p in r["apoyos"]] == [("E", 100.0), ("N", 50.0), ("P", 300.0)]
+    assert r["suma_igual_a_la_base"] and r["aviso"] == ""
+    m.base = [("LinStatic", 0.0, 0.0, 0.0, 999.0, 0.0, 0.0, 0.0)]
+    assert "no da la reaccion de base" in b.leer_reacciones_apoyo("DEAD")["error"]
+
+
+def test_reacciones_en_carga_movil_y_ejes_inclinados(bm):
+    b, m = bm
+    m.estados, m.casos_moviles = {"MOV": 4}, {"MOV"}
+    m.coordenadas, m.ejes_de_nudo = {"P": (25.0, 0.0, 2.0)}, {"P": (90.0, -90.0, 0.0)}
+    m.reacciones = {"P": [("Max", 2587.5, 0.0, 523.9), ("Min", 0.0, 0.0, -523.9)]}
+    r = b.leer_reacciones_apoyo("MOV")
+    assert r["apoyos"] == [{"nudo": "P", "x": 25.0, "y": 0.0, "z": 2.0, "vertical_max": 2587.5, "vertical_min": 0.0}]
+    assert "no es simultanea" in r["aviso"] and not r["suma_igual_a_la_base"]
+    m.ejes_de_nudo = {"P": (0.0, 30.0, 0.0)}
+    assert "ningun eje local vertical" in b.leer_reacciones_apoyo("MOV")["error"]
+    m.reacciones = {"P": [("Max", 0.0, 0.0, 0.0), ("Min", 0.0, 0.0, 0.0)]}
+    assert "ningun nudo tiene reaccion" in b.leer_reacciones_apoyo("MOV")["error"]
+    assert "no esta analizado" in b.leer_reacciones_apoyo("OTRO")["error"]
+
+
 def test_fuerzas_de_tablero(bm):
     b, m = bm
     m.estados = {"MOV": 4}

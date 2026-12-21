@@ -18,7 +18,7 @@
     "Los parametros terminados en & son de entrada y salida; el sentido real se comprueba en vivo.",
     "No incluye textos del manual de CSI, codigo, modelos ni datos de clientes."
   ],
-  "server_source_sha256": "f6b95435f6b2f6cb929d5a30984f38002fed992cd65d05dcfd46030f4b21fe1e",
+  "server_source_sha256": "f5ab023aa3a346248147355406c439673a1520877d7be4c826831b4e27c66381",
   "mcp_tools": [
     "abrir_modelo",
     "actualizar_puente",
@@ -58,6 +58,7 @@
     "leer_fuerzas_por_viga",
     "leer_fuerzas_tablero",
     "leer_reaccion_base",
+    "leer_reacciones_apoyo",
     "leer_tensiones_viga",
     "list_tables",
     "listar_puente",

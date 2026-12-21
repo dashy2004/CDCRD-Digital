@@ -4,6 +4,8 @@ RunAnalysis guarda el modelo en disco, por eso analizar exige una ruta nueva en 
 """
 from __future__ import annotations
 
+import math
+
 from comun import ErrorApi, err, herramienta, igual, llamar, ok
 
 CASO_MOVIL = 9              # eLoadCaseType.MovingLoad
@@ -16,6 +18,10 @@ LADOS = {1: "antes", 2: "despues"}
 SEIS = (True,) * 6
 PROMEDIADA = 1              # StressAveraging: con 0 la tension sale multiplicada por el numero de vigas
 TABLEROS = {7: ("BASConcTBeam", None), 11: ("BASPrecastComp", {"viga": 1, "losa": 2})}
+GRUPO, TODO = 2, "ALL"       # JointReact por grupo; 'ALL' es el grupo de todos los objetos
+REACCION_MINIMA = 1e-3      # kN: por debajo, el nudo no es un apoyo
+AVISO_APOYOS = ("En carga movil cada apoyo tiene su propio maximo: la suma de varios apoyos no es simultanea y "
+                "sobrestima el total. Un apoyo de un solo nudo (pila de una columna) si es exacto.")
 AVISO_VIGA = ("Cada viga incluye su franja de losa. Las fuerzas son las del hormigon: no incluyen la de los "
               "tendones modelados como elementos.")
 
@@ -110,6 +116,53 @@ class Resultados:
             cortes.append({"estacion": round(u[1], 6), "lado": LADOS.get(u[0], u[0]), "V_max": max(r[5]),
                            "V_min": min(r[5]), "M_max": max(r[9]), "M_min": min(r[9])})
         return ok(puente=puente, caso=caso, cortes=cortes, unidades=m.GetPresentUnits())
+
+    @staticmethod
+    def _eje_vertical(m, nudo: str) -> tuple:
+        """(indice del eje local vertical, signo). Los nudos del Bridge Modeler tienen los ejes girados: en una
+        pila el eje 1 es el vertical. Si ninguno lo es, no se puede leer la vertical de una envolvente."""
+        a, b, c = (math.radians(v) for v in llamar("GetLocalAxes", m.PointObj.GetLocalAxes, nudo)[:3])
+        # Fila Z de Rz(a)*Ry(b)*Rx(c): componente global Z de cada eje local.
+        fila = (-math.sin(b), math.cos(b) * math.sin(c), math.cos(b) * math.cos(c))
+        for i, v in enumerate(fila):
+            if abs(abs(v) - 1) < 1e-6:
+                return i, (1 if v > 0 else -1)
+        raise ErrorApi("el nudo %s no tiene ningun eje local vertical" % nudo)
+
+    @herramienta
+    def leer_reacciones_apoyo(self, caso: str) -> dict:
+        """Reaccion vertical de cada nudo de apoyo (kN, positiva hacia arriba), con sus coordenadas. Vale para
+        carga movil, donde leer_reaccion_base no sirve. En un caso estatico comprueba que la suma da la reaccion
+        de base. En un caso por etapas da la del final de cada etapa."""
+        m = self._seleccionar(caso)
+        movil = llamar("GetTypeOAPI_1", m.LoadCases.GetTypeOAPI_1, caso)[0] == CASO_MOVIL
+        j = llamar("JointReact", m.Results.JointReact, TODO, GRUPO)
+        por_nudo: dict = {}
+        for i in range(j[0]):
+            por_nudo.setdefault(j[1][i], []).append((j[4][i], (j[6][i], j[7][i], j[8][i])))
+        apoyos = []
+        for nudo, filas in por_nudo.items():
+            if max(abs(v) for _, f in filas for v in f) < REACCION_MINIMA:
+                continue
+            eje, signo = self._eje_vertical(m, nudo)
+            verticales = [signo * f[eje] for _, f in filas]
+            x, y, z = llamar("GetCoordCartesian", m.PointObj.GetCoordCartesian, nudo)[:3]
+            apoyo = {"nudo": nudo, "x": x, "y": y, "z": z}
+            if len(filas) > 1 and all(t == "Step" for t, _ in filas):
+                apoyo["vertical_por_paso"] = verticales
+            else:
+                apoyo.update(vertical_max=max(verticales), vertical_min=min(verticales))
+            apoyos.append(apoyo)
+        if not apoyos:
+            raise ErrorApi("ningun nudo tiene reaccion en el caso '%s'" % caso)
+        apoyos.sort(key=lambda p: (p["x"], p["y"], p["z"]))
+        estatico = not movil and all("vertical_max" in p and p["vertical_max"] == p["vertical_min"] for p in apoyos)
+        if estatico:
+            suma, base = sum(p["vertical_max"] for p in apoyos), llamar("BaseReact", m.Results.BaseReact)[6][0]
+            if abs(suma - base) > 1e-3 * max(1.0, abs(base)):
+                raise ErrorApi("la suma de los apoyos (%.1f) no da la reaccion de base (%.1f)" % (suma, base))
+        return ok(caso=caso, apoyos=apoyos, suma_igual_a_la_base=estatico, aviso=AVISO_APOYOS if movil else "",
+                  unidades=m.GetPresentUnits())
 
     def _por_viga(self, puente: str, caso: str, estacion: float):
         """(modelo, interfaz de seccion, interfaz de resultados, partes, indice de corte, lado, numero de vigas)."""

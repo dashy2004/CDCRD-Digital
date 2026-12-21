@@ -59,9 +59,9 @@ de esta carpeta y el verificador `puentes_hl93` del proyecto de puentes. kN·m y
 | Perfil | Resultado | Un camión | Regla del 90 % | CSiBridge con la regla |
 |---|---|---|---|---|
 | MOPC-U2 | Momento sobre la pila | −5485.0 | −7714.7 | −7623.2 (−1.2 %) |
-| MOPC-U2 | Reacción de la pila | 2295.2 | 2606.8 | no leída |
+| MOPC-U2 | Reacción de la pila | 2295.2 | 2606.8 | 2587.5 (−0.7 %) |
 | AASHTO | Momento sobre la pila | −3416.4 | −4811.1 | −4754.1 (−1.2 %) |
-| AASHTO | Reacción de la pila | 1429.8 | 1625.0 | no leída |
+| AASHTO | Reacción de la pila | 1429.8 | 1625.0 | 1613.0 (−0.7 %) |
 
 Sin la regla, CSiBridge daba −5417.8 y −3374.5 kN·m sobre la pila: el 70 % de lo que pide.
 
@@ -69,7 +69,11 @@ Sin la regla, CSiBridge daba −5417.8 y −3374.5 kN·m sobre la pila: el 70 % 
 |---|---|---|
 | Vehículo de dos camiones (`crear_vehiculo_dos_camiones`) | PASA | tramos 1, 3, 3, 4, 3, 3, 2; separación de 15 m sin máximo; uso leído de vuelta |
 | Caso móvil con la regla | PASA | momento sobre la pila a −1.2 % del cálculo; momento del vano sin cambio |
-| Reacción de pila interior con la regla | **NO PROBADO** | `BaseReact` no sirve en carga móvil; falta leerla por apoyo |
+| Reacción de pila interior con la regla, pila de una columna | PASA | 2587.5 kN (MOPC-U2) y 1613.0 (AASHTO); cálculo 2606.8 y 1625.0 (−0.7 %) |
+| Reacción de pila sin la regla | PASA | 2281.4 y 1421.2 kN; cálculo 2295.2 y 1429.8 (−0.6 %) |
+| Reacciones por apoyo en peso propio | PASA | la suma de todos los nudos da la reacción de base, exacta |
+| Leer la reacción vertical como F3 en un nudo del puente | **FALLA** | en los nudos que genera el Bridge Modeler la vertical es F1 (ejes locales 90, −90, 0) |
+| Pila de dos columnas, suma de máximos | PASA con aviso | 3163 kN contra 2607: un 21 % de más, porque los máximos no son simultáneos |
 
 Prueba: `tests_vivos/test_humo_vivo.py::test_regla_del_90_por_ciento_de_dos_camiones`.
 
@@ -92,6 +96,18 @@ En la viga de 40 m (fuera de este repositorio): reacción de la carga posterior 
 interior, la tensión de esa etapa coincide con N/A + M·y/I de la sección compuesta dentro de 0.3 %, con las fuerzas leídas.
 El momento del tablero que da el corte queda un 6.3 % por debajo del total, tanto en carga posterior como en carga viva: es
 la parte que toman los tendones, que el corte no incluye.
+
+## Pérdidas del tendón
+
+2026-12-21, `07-perdidas-del-tendon.py` y su registro. Modelo de ensayo con el hormigón mil veces más rígido, para que el
+acortamiento elástico no se mezcle; una luz de 30 m, un cable por viga. Fuerza por cable en siete estaciones contra la fórmula.
+
+| Nivel | Estado | Diferencia máxima |
+|---|---|---|
+| Fricción sola, T₀·e^−(K·x + μ·α) | PASA | 0.53 % (en el anclaje; 0.15 % en el resto) |
+| Hundimiento de cuña de 6 mm | PASA | 0.33 %; afecta a 21.6 m, como la fórmula |
+| Fluencia, retracción y relajación declaradas | PASA | 0.53 %; se restan uniformes, tensión × área |
+| Acortamiento elástico declarado | PASA con aviso | se resta igual: con el cable como elemento queda contado dos veces |
 
 ## Etapa 3: viga I prefabricada postensada
 
@@ -127,9 +143,10 @@ llamadas por nombre (38 herramientas).
 
 ## NO PROBADO
 
-- Reacción de pilas interiores con la regla del 90 %; la regla en más de dos luces o con luces desiguales.
+- La regla del 90 % en más de dos luces o con luces desiguales; reacción simultánea de un apoyo de varios nudos.
+- Tesado desde el final o desde los dos extremos; cuña que afecta a todo el cable.
 - Carga posterior en tableros de vigas T; cargas de superficie o de línea en solo una parte de la longitud.
-- Etapa 3: pérdidas diferidas y hundimiento de cuña distintos de cero; tesado desde los dos extremos; tendones no parabólicos;
+- Etapa 3: pérdidas que dependen del tiempo (fluencia y retracción calculadas, no declaradas); tendones no parabólicos;
   cartela entre viga y losa; más de una luz con tendones; fluencia y retracción en el tiempo; diafragmas en la viga I.
 
 - Ejes curvos, rasantes, peralte y esviaje.

@@ -48,6 +48,16 @@ def test_tendon_usa_el_nombre_real_y_fija_las_cotas_desde_el_fondo(viga_i):
     assert "ya existe" in b.crear_tendon_parabolico(**CABLE)["error"]
 
 
+def test_perdidas_declaradas_y_aviso_de_doble_conteo(viga_i):
+    b, m = viga_i
+    r = b.crear_tendon_parabolico(**{**CABLE, "hundimiento_cuna": 0.006, "perdida_fluencia": 60e3, "perdida_relajacion": 20e3})
+    ta = m.BridgeModeler_1.BridgeObject.PrestressTendonAssign
+    assert ta.t["CABLE-1"]["TendonLossParameters"] == [0.2, 0.0003, 0.006, 0.0, 60e3, 0.0, 20e3]
+    assert r["perdidas_diferidas_kPa"]["fluencia"] == 60e3 and "dos veces" not in r["aviso"]
+    r = b.crear_tendon_parabolico(**{**CABLE, "nombre": "CABLE-2", "viga": 2, "perdida_acortamiento": 50e3})
+    assert "dos veces" in r["aviso"]
+
+
 def test_trazado_que_csibridge_recorta_se_detecta(viga_i):
     """Si la forma previa no deja 4 puntos, SetVerticalLayout recorta y devuelve 0."""
     b, m = viga_i

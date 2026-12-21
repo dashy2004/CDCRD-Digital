@@ -342,6 +342,10 @@ class Mundo:
             GetAssignments=self._asignaciones)
         self.PointObj = SimpleNamespace(GetCoordCartesian=lambda p: [
             10.0 * int(p[1]) + (10.0 if p[0] == "j" else 0.0), float(p.split("@")[1]) + self.esviaje * (p[0] == "j"), 0.0, 0])
+        self.reacciones, self.ejes_de_nudo, self.coordenadas = {}, {}, {}
+        self.PointObj.GetLocalAxes = lambda n: [*self.ejes_de_nudo.get(n, (0.0, 0.0, 0.0)), False, 0]
+        normal = self.PointObj.GetCoordCartesian
+        self.PointObj.GetCoordCartesian = lambda p: [*self.coordenadas[p], 0] if p in self.coordenadas else normal(p)
         self.materiales, self.esviaje, self.pendiente_eje, self.tablero_varia = ["H35", "H25", "C35", "TORON"], 0.0, 0.0, False
         self.PropMaterial = SimpleNamespace(
             GetWeightAndMass=lambda *_: [self.peso_material, 0.0, 0],
@@ -370,6 +374,7 @@ class Mundo:
                                   SetCaseSelectedForOutput=lambda *a: self._anotar("Seleccion", a)),
             BaseReact=lambda: [len(self.base), ("C",) * len(self.base), *zip(*self.base), 0.0, 0.0, 0.0, 0]
             if self.base else [0] + [()] * 9 + [0.0] * 3 + [0],
+            JointReact=self._reacciones_de_nudo,
             BridgeSuperCutForces=lambda _p, i, *_: self.fuerzas[i],
             BASConcTBeamResult=PorViga(self, False), BASPrecastCompResult=PorViga(self, True))
         self.BridgeAdvancedSuper = SimpleNamespace(
@@ -386,6 +391,14 @@ class Mundo:
         if "SetOptionNLStatic" not in self.no_guarda:
             self.opcion_pasos = valor
         return self.fallas.get("SetOptionNLStatic", 0)
+
+    def _reacciones_de_nudo(self, nombre, tipo):
+        """reacciones = {nudo: [(tipo de paso, F1, F2, F3), ...]} en ejes LOCALES del nudo, como en vivo."""
+        self.llamadas.append(("JointReact", (nombre, tipo)))
+        filas = [(n, *f) for n, lista in self.reacciones.items() for f in lista]
+        col = lambda i: tuple(f[i] for f in filas)          # noqa: E731
+        return [len(filas), col(0), col(0), ("C",) * len(filas), col(1), (0.0,) * len(filas), col(2), col(3), col(4),
+                (0.0,) * len(filas), (0.0,) * len(filas), (0.0,) * len(filas), 0]
 
     def _por_etapas(self):
         return [k[1] for k in self.LoadCases.StaticNonlinearStaged.datos if k[0] == "Case"]

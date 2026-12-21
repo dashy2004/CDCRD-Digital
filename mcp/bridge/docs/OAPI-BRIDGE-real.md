@@ -149,7 +149,8 @@ lo dice, pero `Update` devuelve 0 y no genera nada.
 | [H] | `SetTendonLoad(Name, TendonName, ref TendonLoadPattern, ref LoadType, ref LoadValue)` |
 | [H] | `CopyToAllGirders(Name, TendonNameToCopy, DeleteCopiedTendon, ref ProgramDefinedNewTendonName)` |
 | [H] | `Add(Name, MyType, SelfWTMultiplier, AddAnalysisCase)` con tipo 34 (pretensado) |
-| [T] | Trazado horizontal, tendones rectos o con quiebros, hundimiento de cuña y pérdidas diferidas distintas de cero |
+| [H] | Hundimiento de cuña y pérdidas declaradas (acortamiento, fluencia, retracción, relajación) en `SetTendonLossParameters` |
+| [T] | Trazado horizontal, tendones rectos o con quiebros, tesado desde el final o desde los dos extremos |
 
 - Un tendón nuevo trae μ = 0.15, K = 0.0002 por pie, 6.35 mm de hundimiento de cuña, pérdidas diferidas no nulas, 1 pulg² de
   área y 0.75 fpu. Hay que escribirlo todo.
@@ -158,6 +159,8 @@ lo dice, pero `Update` devuelve 0 y no genera nada.
 - Parábola simétrica: forma 6 de `QuickStartVerticalLayout` y después las cotas con los tipos 1, 5, 4, 2.
 - Fricción comprobada: la fuerza a lo largo del cable sigue T₀·e^−(K·x + μ·α), con error máximo de 0.17 %.
 - Modelado como elemento, el cable pierde fuerza cuando el hormigón se acorta: del 4 al 10 % en el centro en las pruebas.
+- La cuña sigue la fórmula de fricción reflejada (longitud afectada = la que da el deslizamiento). Las pérdidas declaradas se
+  restan uniformes a lo largo del cable, también la de acortamiento: con el cable como elemento, declararla la cuenta dos veces.
 
 ## Etapas constructivas
 
@@ -228,6 +231,8 @@ Estas funciones no están en el manual de CSI. Lo comprobado:
 | [H] | `GetCaseStatus(ref NumberItems, ref CaseName, ref Status)` (4 = terminado) |
 | [H] | `BaseReact(ref NumberResults, ref LoadCase, ref StepType, ref StepNum, ref FX, ref FY, ref FZ, ref MX, ref ParamMy, ref MZ, ref GX, ref GY, ref GZ)` en casos estáticos |
 | [X] | `BaseReact` en casos móviles: filas con FZ=0 |
+| [H] | `JointReact(Name, ItemTypeElm, ...)` con el grupo `ALL` (ItemTypeElm = 2): reacciones de todos los nudos, también en carga móvil |
+| [H] | `PointObj.GetLocalAxes(Name, ref a, ref b, ref c, ref Advanced)`: los nudos del Bridge Modeler tienen ejes girados |
 | [H] | `CountSuperCut(Name, ref Count)` |
 | [H] | `GetSuperCutLocation(Name, CutIndex, ref Location, ref Station, ref XRefPt, ref YRefPt, ref Skew, ref Grade, ref SuperElev)` |
 | [H] | `BridgeSuperCutForces(Name, CutIndex, ResultF1, ResultF2, ResultF3, ResultM1, ResultM2, ResultM3, ResponseType, ref NumberResults, ref LoadCase, ref StepType, ref StepNum, ref F1, ref F2, ref F3, ref M1, ref M2, ref M3)` |
@@ -254,12 +259,14 @@ momentos coinciden con la estática.
 10. **Copia de tendones.** `CopyToAllGirders` copia a las demás vigas. Si se le pide borrar el original, esa viga queda sin cable.
 11. **Grupos de etapa.** El grupo de objetos lleva el nombre del puente delante: `<puente>grupo`.
 12. **Tensión por viga.** Con `StressAveraging = 0` sale multiplicada por el número de vigas.
-13. **Salida por pasos.** Tras reiniciar CSiBridge, un caso por etapas se lee como envolvente (máximo y mínimo) y no por etapa.
+13. **Reacciones en ejes locales.** `JointReact` da las fuerzas en los ejes locales del nudo. En los nudos de apoyo que genera
+    el Bridge Modeler la vertical es F1, no F3: leída como F3, la reacción de peso propio de una pila sale 0.
+14. **Salida por pasos.** Tras reiniciar CSiBridge, un caso por etapas se lee como envolvente (máximo y mínimo) y no por etapa.
     Hay que fijar la opción en cada lectura y comprobarla.
-14. **Instancia compartida.** Si otra sesión llama al mismo CSiBridge durante un `File.Save`, este puede devolver 1 aunque guarde.
-15. **Fuerza del tendón.** Con el cable como elemento, la fuerza real es menor que la del gato menos la fricción.
-16. **Firmas engañosas.** `GetLaneFromLayoutLine` exige `Color` y `Notes` como entrada. `SetNotes` pide la nota por referencia.
-17. **PowerShell 5.1.** Hay que pasar todos los opcionales, los enumerados con `[Enum]::ToObject` y los arreglos con `[ref]`.
+15. **Instancia compartida.** Si otra sesión llama al mismo CSiBridge durante un `File.Save`, este puede devolver 1 aunque guarde.
+16. **Fuerza del tendón.** Con el cable como elemento, la fuerza real es menor que la del gato menos la fricción.
+17. **Firmas engañosas.** `GetLaneFromLayoutLine` exige `Color` y `Notes` como entrada. `SetNotes` pide la nota por referencia.
+18. **PowerShell 5.1.** Hay que pasar todos los opcionales, los enumerados con `[Enum]::ToObject` y los arreglos con `[ref]`.
 
 ## ¿Hace falta un plugin nativo?
 

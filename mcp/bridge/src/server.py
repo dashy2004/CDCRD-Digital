@@ -42,6 +42,7 @@ HERRAMIENTAS = (
     b.leer_fuerzas_por_viga, b.leer_tensiones_viga,
     b.crear_vehiculo_dos_camiones, b.crear_caso_movil_sobre_etapas,
     b.crear_patron_carga_permanente, b.cargar_tablero_superficie, b.cargar_tablero_linea,
+    b.leer_reacciones_apoyo,
 )
 for f in HERRAMIENTAS:
     mcp.tool()(f)

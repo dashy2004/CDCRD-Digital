@@ -18,6 +18,8 @@ TIPOS, LONGITUDES = [1, 5, 4, 2], [1, 2, 2, 2]
 TESADO = {"inicio": 1, "fin": 2, "ambos": 3}
 POR_TENSION = 1
 TOLERANCIA_PERFIL = 1e-3                     # m
+AVISO_ACORTAMIENTO = ("perdida_acortamiento se resta ADEMAS del acortamiento que ya calcula el analisis con el "
+                      "tendon como elemento: queda contado dos veces.")
 DISCRETIZACION = 1.0                         # m, largo maximo de elemento de tendon (modelado, no norma)
 AVISO_ELEMENTOS = ("El tendon se modela como elemento: al analizar, el acortamiento del hormigon le quita "
                    "fuerza (del orden del 9 % en el centro en la prueba viva). Lea la fuerza con "
@@ -95,7 +97,9 @@ class Tendones:
         dos anclajes (m). viga: 1 es la de la izquierda mirando hacia delante. area en m2; tension_gato y las
         perdidas diferidas en kPa; k en 1/m; hundimiento_cuna en m. tesado: 'inicio', 'fin' o 'ambos'.
         mu, k y hundimiento_cuna son obligatorios: los valores por defecto de CSiBridge no son los de ninguna
-        memoria (0.15, 0.0002 por pie y 6.35 mm). Las perdidas diferidas valen 0 si no se dan.
+        memoria (0.15, 0.0002 por pie y 6.35 mm). Las perdidas diferidas valen 0 si no se dan; CSiBridge las
+        resta uniformes a lo largo del cable. No declare perdida_acortamiento: con el tendon como elemento el
+        analisis ya la incluye y se contaria dos veces.
         Limites: una luz, eje horizontal, tablero constante y sin cartela. La cota del fondo de la viga se
         calcula como cota del eje menos losa y canto; con peralte o desfase vertical no vale."""
         if tesado not in TESADO:
@@ -167,7 +171,8 @@ class Tendones:
                   fuerza_gato_kN=gato * area, tesado=tesado, mu=perdidas[0], k_por_m=perdidas[1],
                   hundimiento_cuna_m=perdidas[2], perdidas_diferidas_kPa=dict(zip(
                       ("acortamiento", "fluencia", "retraccion", "relajacion"), perdidas[3:])),
-                  flecha_m=yp - yv, error_perfil_m=error, aviso=AVISO_ELEMENTOS)
+                  flecha_m=yp - yv, error_perfil_m=error,
+                  aviso=AVISO_ELEMENTOS + (" " + AVISO_ACORTAMIENTO if perdidas[3] > 0 else ""))
 
     @herramienta
     def copiar_tendon_a_las_demas_vigas(self, puente: str, tendon: str) -> dict:

@@ -104,7 +104,7 @@ def test_regla_del_90_por_ciento_de_dos_camiones(b):
         v = bien(b.crear_vehiculo_dos_camiones(perfil))
         assert v["factor"] == 0.9
         assert bien(b.crear_caso_movil("A69-" + perfil, perfil, ["C1", "C2"]))["regla_del_90_por_ciento"]
-    casos = ["A69-" + p for p in PERFILES]
+    casos = ["DEAD"] + ["A69-" + p for p in PERFILES]
     bien(b.analizar(os.path.join(CARPETA, "copias", "humo-%s-art69.bdb" % b.sello), casos))
     for perfil, datos in PERFILES.items():
         cortes = bien(b.leer_fuerzas_tablero("PTE", "A69-" + perfil))["cortes"]
@@ -114,3 +114,11 @@ def test_regla_del_90_por_ciento_de_dos_camiones(b):
         assert regla < un_camion                                    # la regla manda sobre la pila
         assert pila == pytest.approx(regla, rel=0.07)
         assert en(10.0, "M_max") == pytest.approx(envolvente(datos, 10.0)[0], rel=0.07)   # el vano no cambia
+
+    # Reacciones por apoyo: en peso propio la herramienta exige que la suma de la reaccion de base.
+    assert bien(b.leer_reacciones_apoyo("DEAD"))["suma_igual_a_la_base"]
+    for perfil, esperado in (("MOPC-U2", 2606.8), ("AASHTO", 1625.0)):       # verificador puentes_hl93, dos carriles
+        apoyos = bien(b.leer_reacciones_apoyo("A69-" + perfil))["apoyos"]
+        pila = sum(p["vertical_max"] for p in apoyos if abs(p["x"] - 25.0) < 1e-6 and p["y"] > 50)
+        print("%s reaccion de la pila (suma de sus dos columnas)=%.1f; regla del 90 %%=%.1f" % (perfil, pila, esperado))
+        assert 0.97 * esperado < pila < 1.25 * esperado          # dos columnas: maximos no simultaneos
