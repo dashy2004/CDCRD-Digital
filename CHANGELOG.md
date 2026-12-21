@@ -25,6 +25,9 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
   como `CDCRD_C3D_PORT`.
 - Nuevos `--dry-run`/`-Simular` y `-Silencioso`; resumen final en lenguaje simple con lo
   que hay que reiniciar. `revit-write` y `csibridge` entran en la lista de servidores.
+- Un registro que apunta a una copia de git en una rama de trabajo (no `master`/`main`) se
+  conserva y se avisa: puede traer herramientas que la versión instalada aún no tiene.
+  `-ReemplazarDesarrollo` lo cambia por la instalada.
 - Pruebas: `instalacion/pruebas/probar-registro-ia.ps1`.
 
 ### Estructura del repositorio
