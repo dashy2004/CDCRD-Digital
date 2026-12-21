@@ -93,7 +93,7 @@ def test_recorrido_completo(b):
 
 
 def test_regla_del_90_por_ciento_de_dos_camiones(b):
-    """ESCRITO SIN CORRER (2026-12-21): falta la prueba viva. Sigue al recorrido anterior, sobre el mismo modelo.
+    """Sigue al recorrido anterior, sobre el mismo modelo. Corrido en vivo el 2026-12-21.
 
     Comprueba que con el vehiculo de dos camiones el momento negativo sobre la pila sube al valor de la regla
     (Unidad II, Art. 69) y que el momento positivo en el vano no cambia."""

@@ -382,11 +382,6 @@ def test_caso_movil_sobre_la_rigidez_de_las_etapas(armado):
     assert "caso inicial" in b.crear_caso_movil_sobre_etapas("X", "AASHTO", ["C1"], "ETAPAS")["error"]
 
 
-def test_las_herramientas_sin_prueba_viva_no_estan_en_el_servidor():
-    fuente = (DOCS.parent / "src" / "server.py").read_text(encoding="utf-8")
-    assert "crear_vehiculo_dos_camiones" not in fuente and "crear_caso_movil_sobre_etapas" not in fuente
-
-
 def test_carril_estaciones(armado):
     assert not armado[0].crear_carril("C3", "EJE", 50.0, 0.0, 0.0, 3.6)["ok"]
     assert not armado[0].crear_carril("C3", "NO", 0.0, 50.0, 0.0, 3.6)["ok"]

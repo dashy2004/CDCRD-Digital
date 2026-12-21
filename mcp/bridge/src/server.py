@@ -1,4 +1,4 @@
-# CSiBridge MCP v0.3.0 - misma estructura que mcp/safe/src/server.py.
+# CSiBridge MCP v0.4.0 - misma estructura que mcp/safe/src/server.py.
 import json
 import logging
 import os
@@ -40,6 +40,8 @@ HERRAMIENTAS = (
     b.crear_seccion_viga_i, b.crear_tablero_vigas_i, b.crear_patron_pretensado, b.crear_tendon_parabolico,
     b.copiar_tendon_a_las_demas_vigas, b.crear_grupo_etapa, b.cargar_losa_fresca, b.crear_caso_por_etapas,
     b.leer_fuerzas_por_viga, b.leer_tensiones_viga,
+    b.crear_vehiculo_dos_camiones, b.crear_caso_movil_sobre_etapas,
+    b.crear_patron_carga_permanente, b.cargar_tablero_superficie, b.cargar_tablero_linea,
 )
 for f in HERRAMIENTAS:
     mcp.tool()(f)

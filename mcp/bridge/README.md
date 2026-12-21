@@ -1,4 +1,4 @@
-# CSiBridge MCP (etapa 3, v0.3.0)
+# CSiBridge MCP (etapa 3, v0.4.0)
 
 Servidor MCP para CSiBridge 27 por COM. Se conecta al CSiBridge que ya esté abierto: no arranca otro ni lo cierra.
 
@@ -20,7 +20,8 @@ Las comillas de `'--'` hacen falta: sin ellas PowerShell puede tragarse el separ
 | Lectura | `get_points`, `get_frames`, `list_tables`, `get_table_data`, `listar_puente`, `perfil_carga` |
 | Definiciones | `crear_eje`, `crear_tablero_vigas_t`, `crear_apoyo`, `crear_estribo`, `crear_pila`, `crear_diafragma` |
 | Puente | `crear_puente`, `agregar_diafragma`, `actualizar_puente` |
-| Carga viva | `crear_carril`, `crear_vehiculo`, `crear_caso_movil` |
+| Carga viva | `crear_carril`, `crear_vehiculo`, `crear_vehiculo_dos_camiones`, `crear_caso_movil`, `crear_caso_movil_sobre_etapas` |
+| Carga permanente | `crear_patron_carga_permanente`, `cargar_tablero_superficie`, `cargar_tablero_linea` |
 | Viga I prefabricada | `crear_seccion_viga_i`, `crear_tablero_vigas_i` |
 | Postensado | `crear_patron_pretensado`, `crear_tendon_parabolico`, `copiar_tendon_a_las_demas_vigas` |
 | Etapas | `crear_grupo_etapa`, `cargar_losa_fresca`, `crear_caso_por_etapas` |
@@ -32,7 +33,8 @@ Orden habitual: definiciones → `crear_puente` → `agregar_diafragma` → `act
 Viga I postensada por etapas: `crear_seccion_viga_i` → `crear_tablero_vigas_i` → eje, apoyos, estribo y `crear_puente` →
 `crear_patron_pretensado` → un `crear_tendon_parabolico` por cable y `copiar_tendon_a_las_demas_vigas` →
 `crear_grupo_etapa` (vigas con apoyos, tendones, losa) → `actualizar_puente` → `cargar_losa_fresca` →
-`crear_caso_por_etapas` → `analizar` → `leer_tensiones_viga`, que da un valor por etapa.
+`crear_caso_por_etapas` → `analizar` → `leer_tensiones_viga`, que da un valor por etapa. La carga posterior se define antes
+de `actualizar_puente` y se aplica en una etapa más; la carga viva va en un caso móvil aparte.
 
 ## Reglas
 
@@ -45,9 +47,12 @@ Viga I postensada por etapas: `crear_seccion_viga_i` → `crear_tablero_vigas_i`
 - Si algo falla a mitad de una creación, el error dice qué quedó a medias. No hay herramienta de borrado: reabra la copia sin guardar.
 - El perfil de carga viva es obligatorio. `MOPC-U2` está **pendiente de confirmar con la DGRS** (vigencia y factor 1.6).
 - Los anchos de rueda (1.8 m) y de carga de carril (3.0 m) salen del perfil, salvo que se den otros.
-- `crear_caso_movil` **no** arma el 90 % de dos camiones más el 90 % del carril (Unidad II, Art. 69). En dos luces de 25 m, el
-  momento negativo sobre la pila queda un 29 % corto y la reacción de la pila un 12 %; la respuesta lo avisa. La corrección
-  (`crear_vehiculo_dos_camiones`) está escrita, pero no está en el servidor hasta su prueba viva.
+- En puentes continuos, cree `crear_vehiculo_dos_camiones` **antes** que el caso móvil: es el 90 % de dos camiones más el 90 %
+  del carril (Unidad II, Art. 69). Sin él, en dos luces de 25 m el momento negativo sobre la pila queda un 29 % corto y la
+  reacción de la pila un 12 %; `crear_caso_movil` lo incluye si existe y avisa si falta.
+- La carga posterior entra como carga del objeto de puente: después de `cargar_tablero_superficie` o `cargar_tablero_linea`
+  hay que llamar a `actualizar_puente`. En un caso por etapas se carga sobre el grupo de la losa, en una etapa posterior a ella.
+- El reparto de la carga entre vigas lo hace el modelo: no es el reparto uniforme de un cálculo a mano.
 
 - La fuerza de un tendón no es la del gato: descuente la fricción y lea el resto con `leer_fuerzas_por_viga`. Modelado como
   elemento, el cable pierde además del 4 al 10 % por acortamiento del hormigón.

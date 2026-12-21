@@ -272,6 +272,23 @@ class CasoPorEtapas(Objeto):
                 tuple(0.0 if o == 1 else f for o, f in zip(ops, factores)), 0]       # al agregar lee 0, como en vivo
 
 
+class AsignacionesDeCarga:
+    """LoadAssignArea o LoadAssignLine."""
+
+    def __init__(self, mundo, clave):
+        self.mundo, self.clave, self.filas = mundo, clave, []
+
+    def AddNew(self, _puente, patron, distribucion, ini, fin, *_):
+        self.mundo.llamadas.append((self.clave, (patron, distribucion, ini, fin)))
+        if self.clave not in self.mundo.no_guarda:
+            self.filas.append((patron, distribucion, ini, fin))
+        return self.mundo.fallas.get(self.clave, 0)
+
+    def GetAssigns(self, _puente):
+        columnas = [tuple(c) for c in zip(*self.filas)] or [(), (), (), ()]
+        return [len(self.filas), *columnas, ("None",) * len(self.filas), (False,) * len(self.filas), 0]
+
+
 class Puentes(Objeto):
     def AddNewGeneral(self, nombre, eje, *resto):
         self.mundo.llamadas.append(("AddNewGeneral", (nombre, eje, *resto)))
@@ -306,7 +323,7 @@ class Mundo:
     def __init__(self, archivo: str):
         self.archivo, self.bloqueado, self.unidades = archivo, False, 6
         self.llamadas, self.fallas, self.altera, self.pendientes, self.estados = [], {}, {}, [], {}
-        self.no_guarda, self.hilos, self.n_areas = set(), set(), 7
+        self.no_guarda, self.hilos, self.n_areas, self.opcion_pasos = set(), set(), 7, 1     # 1: envolvente
         self.cortes, self.fuerzas, self.base, self.casos_moviles = [], {}, [], set()
         diaf = Diafragmas(self)
         self.BridgeModeler_1 = SimpleNamespace(
@@ -315,7 +332,10 @@ class Mundo:
             Vehicle=Objeto(self), VehicleClass=Clases(self),
             BridgeObject=Puentes(self, AbutmentAssign=Objeto(self), BentAssign=Objeto(self, 3), DiaphragmAssign=diaf,
                                  PrestressTendonAssign=TendonesFalsos(self),
-                                 StagedConstructionGroup=GruposDeEtapa(self)))
+                                 StagedConstructionGroup=GruposDeEtapa(self),
+                                 LoadAssignArea=AsignacionesDeCarga(self, "LoadAssignArea"),
+                                 LoadAssignLine=AsignacionesDeCarga(self, "LoadAssignLine")),
+            LoadDistribution=SimpleNamespace(Area=Objeto(self), Line=Objeto(self)))
         self.grupos_de_objetos, self.cargas_barra, self.peso_material, self.factor_carga_barra = {}, {}, 24.0, {}
         self.GroupDef = SimpleNamespace(
             GetNameList=lambda: [len(self.grupos_de_objetos), tuple(self.grupos_de_objetos) or (None,), 0],
@@ -337,7 +357,8 @@ class Mundo:
                                         SetLoadDistributed=self._cargar_barra, GetLoadDistributed=self._leer_barra)
         self.LoadCases = SimpleNamespace(
             Moving=Objeto(self), StaticNonlinearStaged=CasoPorEtapas(self), GetNameList=lambda *_: self._casos(),
-            GetTypeOAPI_1=lambda c: [9 if c in self.casos_moviles else 16 if c in self._por_etapas() else 1, 0, 1, 0, 0, 0])
+            GetTypeOAPI_1=lambda c: ([9, 0, 9, 0, 0, 0] if c in self.casos_moviles else
+                                     [2, 2, 8, 0, 0, 0] if c in self._por_etapas() else [1, 0, 1, 0, 0, 0]))   # como en vivo
         self.DatabaseTables = SimpleNamespace(GetTableForDisplayArray=self._tabla)
         self.File = SimpleNamespace(Save=self._guardar, OpenFile=self._abrir)
         self.Analyze = SimpleNamespace(
@@ -345,7 +366,7 @@ class Mundo:
             GetCaseStatus=lambda: [len(self.estados), tuple(self.estados), tuple(self.estados.values()), 0])
         self.Results = SimpleNamespace(
             Setup=SimpleNamespace(DeselectAllCasesAndCombosForOutput=lambda: 0,
-                                  SetOptionNLStatic=lambda v: self._anotar("SetOptionNLStatic", (v,)),
+                                  SetOptionNLStatic=self._opcion_pasos, GetOptionNLStatic=lambda: [self.opcion_pasos, 0],
                                   SetCaseSelectedForOutput=lambda *a: self._anotar("Seleccion", a)),
             BaseReact=lambda: [len(self.base), ("C",) * len(self.base), *zip(*self.base), 0.0, 0.0, 0.0, 0]
             if self.base else [0] + [()] * 9 + [0.0] * 3 + [0],
@@ -359,6 +380,12 @@ class Mundo:
     def _anotar(self, metodo, args):
         self.llamadas.append((metodo, args))
         return self.fallas.get(metodo, 0)
+
+    def _opcion_pasos(self, valor):
+        self.llamadas.append(("SetOptionNLStatic", (valor,)))
+        if "SetOptionNLStatic" not in self.no_guarda:
+            self.opcion_pasos = valor
+        return self.fallas.get("SetOptionNLStatic", 0)
 
     def _por_etapas(self):
         return [k[1] for k in self.LoadCases.StaticNonlinearStaged.datos if k[0] == "Case"]

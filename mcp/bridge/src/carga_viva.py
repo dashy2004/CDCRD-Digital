@@ -88,7 +88,7 @@ class CargaViva:
                                     ancho_carga_carril: float | None = None) -> dict:
         """Crea '<perfil>-DOS-CAMIONES': el 90 % de dos camiones mas el 90 % del carril. CSiBridge lo usa solo
         para el momento negativo sobre apoyos y la reaccion de apoyos interiores. crear_caso_movil lo incluye
-        si existe. SIN PRUEBA VIVA: no esta en el servidor."""
+        si existe; hay que crearlo antes que el caso."""
         perfil, datos = obtener_perfil(perfil)
         r = self._vehiculo(perfil, datos, DOS_CAMIONES, tramos_dos_camiones(datos), datos["dos_camiones"]["factor"],
                            ancho_eje, ancho_carga_carril)
@@ -139,8 +139,8 @@ class CargaViva:
 
     @herramienta
     def crear_caso_movil_sobre_etapas(self, nombre: str, perfil: str, carriles: list[str], caso_etapas: str) -> dict:
-        """Como crear_caso_movil, pero con la rigidez del final de un caso por etapas (la seccion compuesta).
-        SIN PRUEBA VIVA: no esta en el servidor."""
+        """Como crear_caso_movil, pero con la rigidez del final de un caso por etapas. En un modelo elastico
+        sin no linealidad geometrica da lo mismo que crear_caso_movil."""
         return self._caso_movil(nombre, perfil, carriles, nombre_valido("caso_etapas", caso_etapas))
 
     def _caso_movil(self, nombre: str, perfil: str, carriles: list[str], caso_inicial: str | None) -> dict:
@@ -168,7 +168,7 @@ class CargaViva:
         if con_dos:
             vehiculos = [*vehiculos, dos]
         self._crear("clase", clase, vc.AddNew, clase, vehiculos, [1.0] * len(vehiculos))
-        if con_dos:                                         # lectura sin prueba viva: solo en el camino nuevo
+        if con_dos:
             igual("vehiculos de la clase", llamar("GetVehicleClass", vc.GetVehicleClass, clase)[1], vehiculos)
         mv, factores = m.LoadCases.Moving, [presencia[i + 1] for i in range(len(carriles))]
         llamar("Moving.SetCase", mv.SetCase, nombre)

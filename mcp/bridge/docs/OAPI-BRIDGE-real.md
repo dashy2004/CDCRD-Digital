@@ -104,10 +104,11 @@ sección no cierra: conviene llamarla siempre. Las demás familias (cajón, losa
 `SetVerticalLoads` guarda bien ejes, separaciones y carga de carril, pero **ignora los dos factores de escala**. Tramos de
 carga: 1 delantero, 2 trasero, 3 de longitud fija, 4 de longitud variable. El HL-93K de la biblioteca de CSI se codifica 1, 3, 4, 2.
 
-[T] Regla del 90 % de dos camiones: el vehículo HL-93S de la biblioteca de CSI la codifica con tramos 1, 3, 3, 4, 3, 3, 2, una
-separación variable de 15 m como mínimo y sin máximo (0), ejes y carril ya multiplicados por 0.9, y
+[H] Regla del 90 % de dos camiones: tramos 1, 3, 3, 4, 3, 3, 2, con una separación variable de 15 m como mínimo y sin máximo
+(0), ejes y carril ya multiplicados por 0.9, y
 `SetUsage(Name, LaneNegativeMomentsAtSupports, InteriorVerticalSupportForces, AllOtherResponses)` con verdadero, verdadero
-y falso. Escrito así en `crear_vehiculo_dos_camiones`, sin prueba viva.
+y falso. Es la codificación del HL-93S de la biblioteca de CSI. Con ella, el momento sobre la pila sube al valor de la regla
+y el del vano no cambia. [H] `SetInitialCase(Name, InitialCase)` da al caso móvil la rigidez del final de un caso por etapas.
 
 Las herramientas usan los perfiles de `src/cargas.py`. **Pendiente:** la vigencia del Reglamento de Puentes del MOPC (Unidad II,
 Art. 68) y su factor cercano a 1.6 sobre AASHTO están sin confirmar con la DGRS. Toda respuesta con `MOPC-U2` lo dice.
@@ -176,9 +177,27 @@ lo dice, pero `Update` devuelve 0 y no genera nada.
 - `GetAssignsMixed` devuelve los componentes del grupo tal como se pidieron.
 - Los grupos generados se llaman `<puente>grupo`. Con el nombre corto, `SetStageData_2` devuelve 1.
 - Sin `SetResultsSaved`, el caso solo guarda el estado final.
+- `LoadCases.GetTypeOAPI_1` devuelve tipo 2 y subtipo 2 para un caso por etapas, no el 16 de la enumeración.
+- La opción de salida por pasos (`SetOptionNLStatic`) es de la sesión de CSiBridge: al reiniciar vuelve a «envolvente».
 - En una operación de agregar, `GetStageData_2` devuelve factor 0 aunque se escriba 1: el factor solo cuenta al cargar.
 - La losa fresca se pone como carga lineal en las barras de viga. Es del modelo enlazado: `Update` la borra.
 - Comprobado: activada la losa después de cargarla, su tensión es cero y la viga conserva la de la sección simple.
+
+## Cargas permanentes sobre el tablero
+
+| Estado | Firma |
+|---|---|
+| [H] | `AddNew(ref Name)` en `LoadDistribution.Area` y en `LoadDistribution.Line` |
+| [H] | `SetLoadDistribution(Name, LoadType, CoordSystem, Direction, LeftEdgeValue, RightEdgeValue, LeftReferenceLocation, LeftLoadDistance, RightReferenceLocation, RightLoadDistance)` (superficie) |
+| [H] | `SetLoadDistribution(Name, LoadType, CoordSystem, Direction, LoadValue, ReferenceLocation, LoadDistance)` (línea) |
+| [H] | `AddNew(Name, LoadPat, LoadDistribution, StartStation, EndStation, LeftEdgeVariation, RightEdgeVariation)` en `BridgeObject.LoadAssignArea` |
+| [H] | `AddNew(Name, LoadPat, LoadDistribution, StartStation, EndStation, TransverseVariation)` en `BridgeObject.LoadAssignLine` |
+| [T] | Cargas puntuales, de temperatura y de viento del objeto de puente; variaciones a lo largo |
+
+Probado con fuerza (1), sistema `GLOBAL`, dirección de gravedad (10) y referencias al borde izquierdo (1) y derecho (2). Al
+leer, el sistema vuelve escrito `Global` hasta que se fija. La carga llega al modelo al hacer `Update`; no aparece en las
+tablas de cargas de áreas, barras ni nudos, pero la reacción del caso es exactamente la carga puesta. En un caso por etapas
+se aplica cargando el grupo de la losa.
 
 ## Fuerzas y tensiones por viga
 
@@ -235,9 +254,12 @@ momentos coinciden con la estática.
 10. **Copia de tendones.** `CopyToAllGirders` copia a las demás vigas. Si se le pide borrar el original, esa viga queda sin cable.
 11. **Grupos de etapa.** El grupo de objetos lleva el nombre del puente delante: `<puente>grupo`.
 12. **Tensión por viga.** Con `StressAveraging = 0` sale multiplicada por el número de vigas.
-13. **Fuerza del tendón.** Con el cable como elemento, la fuerza real es menor que la del gato menos la fricción.
-14. **Firmas engañosas.** `GetLaneFromLayoutLine` exige `Color` y `Notes` como entrada. `SetNotes` pide la nota por referencia.
-15. **PowerShell 5.1.** Hay que pasar todos los opcionales, los enumerados con `[Enum]::ToObject` y los arreglos con `[ref]`.
+13. **Salida por pasos.** Tras reiniciar CSiBridge, un caso por etapas se lee como envolvente (máximo y mínimo) y no por etapa.
+    Hay que fijar la opción en cada lectura y comprobarla.
+14. **Instancia compartida.** Si otra sesión llama al mismo CSiBridge durante un `File.Save`, este puede devolver 1 aunque guarde.
+15. **Fuerza del tendón.** Con el cable como elemento, la fuerza real es menor que la del gato menos la fricción.
+16. **Firmas engañosas.** `GetLaneFromLayoutLine` exige `Color` y `Notes` como entrada. `SetNotes` pide la nota por referencia.
+17. **PowerShell 5.1.** Hay que pasar todos los opcionales, los enumerados con `[Enum]::ToObject` y los arreglos con `[ref]`.
 
 ## ¿Hace falta un plugin nativo?
 

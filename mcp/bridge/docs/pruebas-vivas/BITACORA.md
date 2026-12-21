@@ -48,32 +48,50 @@ de carga de carril que se le dan al vehículo se leen igual de vuelta. El servid
 
 El guion 04 aisló el camión para entender una diferencia y se corrió contra la primera versión del 03. El 05 encontró la causa.
 
-## Regla del 90 % de dos camiones (Unidad II, Art. 69): calculado, sin prueba viva
+## Regla del 90 % de dos camiones (Unidad II, Art. 69)
 
-2026-12-21. El caso móvil de la tabla anterior lleva un camión o un tándem por carril. Los dos reglamentos piden además, para
+2026-12-21. El caso móvil de la primera tabla lleva un camión o un tándem por carril. Los dos reglamentos piden además, para
 el momento negativo sobre pilas y la reacción de pilas interiores, el 90 % de dos camiones a 15 m o más, con el 90 % del carril.
 
 Dos cálculos independientes del mismo puente (2 × 25 m, dos carriles), que coinciden entre sí: `comprobacion_influencia.py`
 de esta carpeta y el verificador `puentes_hl93` del proyecto de puentes. kN·m y kN.
 
-| Perfil | Resultado | Un camión | Regla del 90 % | Lo que faltaba |
+| Perfil | Resultado | Un camión | Regla del 90 % | CSiBridge con la regla |
 |---|---|---|---|---|
-| MOPC-U2 | Momento sobre la pila | −5485.0 | −7714.7 | 29 % |
-| MOPC-U2 | Momento a 2.5 m de la pila | −4207.3 | −4782.0 | 12 % |
-| MOPC-U2 | Reacción de la pila | 2295.2 | 2606.8 | 12 % |
-| AASHTO | Momento sobre la pila | −3416.4 | −4811.1 | 29 % |
-| AASHTO | Reacción de la pila | 1429.8 | 1625.0 | 12 % |
+| MOPC-U2 | Momento sobre la pila | −5485.0 | −7714.7 | −7623.2 (−1.2 %) |
+| MOPC-U2 | Reacción de la pila | 2295.2 | 2606.8 | no leída |
+| AASHTO | Momento sobre la pila | −3416.4 | −4811.1 | −4754.1 (−1.2 %) |
+| AASHTO | Reacción de la pila | 1429.8 | 1625.0 | no leída |
 
-CSiBridge dio −5417.8 y −3374.5 kN·m sobre la pila con el caso de un camión: es el 70 % de lo que pide la regla.
+Sin la regla, CSiBridge daba −5417.8 y −3374.5 kN·m sobre la pila: el 70 % de lo que pide.
 
-| Nivel | Estado | Nota |
+| Nivel | Estado | Valor leído |
 |---|---|---|
-| Vehículo de dos camiones (`crear_vehiculo_dos_camiones`) | **NO PROBADO** | Escrito con la codificación del HL-93S de la biblioteca de CSI; pruebas simuladas |
-| Caso móvil con la regla | **NO PROBADO** | `crear_caso_movil` lo incluye si el vehículo existe |
-| Caso móvil con la rigidez del final de las etapas | **NO PROBADO** | `crear_caso_movil_sobre_etapas` |
+| Vehículo de dos camiones (`crear_vehiculo_dos_camiones`) | PASA | tramos 1, 3, 3, 4, 3, 3, 2; separación de 15 m sin máximo; uso leído de vuelta |
+| Caso móvil con la regla | PASA | momento sobre la pila a −1.2 % del cálculo; momento del vano sin cambio |
+| Reacción de pila interior con la regla | **NO PROBADO** | `BaseReact` no sirve en carga móvil; falta leerla por apoyo |
 
-La prueba viva está escrita y sin correr: `tests_vivos/test_humo_vivo.py::test_regla_del_90_por_ciento_de_dos_camiones`.
-Ninguna de las dos herramientas está en el servidor.
+Prueba: `tests_vivos/test_humo_vivo.py::test_regla_del_90_por_ciento_de_dos_camiones`.
+
+## Carga posterior y carga viva sobre la sección compuesta
+
+2026-12-21, sobre el recorrido de datos inventados de `tests_vivos/test_humo_viga_i.py` (una luz de 30 m, 5 vigas I).
+
+| Nivel | Estado | Valor leído |
+|---|---|---|
+| Patrón permanente DC y DW con su caso | PASA | tipos 2 y 40 |
+| Carga de superficie sobre una franja del tablero | PASA | reacción 405.00 kN; carga puesta 405.00 |
+| Carga lineal junto a cada borde | PASA | reacción 360.00 kN; carga puesta 360.00 |
+| Carga posterior como quinta etapa, sobre el grupo de la losa | PASA | la losa pasa de 0 a compresión y el fondo de la viga sube |
+| Identificar un caso por etapas con `GetTypeOAPI_1` | **FALLA** | devuelve tipo 2 y subtipo 2, no el 16 de la enumeración |
+| Salida paso a paso tras reiniciar CSiBridge | PASA con rodeo | la opción vuelve a «envolvente»; se fija y se lee en cada lectura |
+| Caso móvil con la rigidez del final de las etapas | PASA | momentos por viga iguales a los del caso sin etapas (1e-6) |
+| `File.Save` mientras otra sesión llama al mismo CSiBridge | **FALLA** | devolvió 1 una vez y el archivo sí se creó; no se repitió a solas |
+
+En la viga de 40 m (fuera de este repositorio): reacción de la carga posterior igual a la puesta; en el fondo de la viga
+interior, la tensión de esa etapa coincide con N/A + M·y/I de la sección compuesta dentro de 0.3 %, con las fuerzas leídas.
+El momento del tablero que da el corte queda un 6.3 % por debajo del total, tanto en carga posterior como en carga viva: es
+la parte que toman los tendones, que el corte no incluye.
 
 ## Etapa 3: viga I prefabricada postensada
 
@@ -109,9 +127,10 @@ llamadas por nombre (38 herramientas).
 
 ## NO PROBADO
 
+- Reacción de pilas interiores con la regla del 90 %; la regla en más de dos luces o con luces desiguales.
+- Carga posterior en tableros de vigas T; cargas de superficie o de línea en solo una parte de la longitud.
 - Etapa 3: pérdidas diferidas y hundimiento de cuña distintos de cero; tesado desde los dos extremos; tendones no parabólicos;
-  cartela entre viga y losa; más de una luz con tendones; fluencia y retracción en el tiempo; carga viva tras las etapas;
-  carga muerta posterior sobre la sección compuesta; diafragmas en la viga I.
+  cartela entre viga y losa; más de una luz con tendones; fluencia y retracción en el tiempo; diafragmas en la viga I.
 
 - Ejes curvos, rasantes, peralte y esviaje.
 - Otros tableros: cajón, losa, preesforzado, acero.

@@ -7,7 +7,8 @@ from __future__ import annotations
 from comun import ErrorApi, err, herramienta, igual, llamar, ok
 
 CASO_MOVIL = 9              # eLoadCaseType.MovingLoad
-CASO_POR_ETAPAS = 16
+ESTATICO_NO_LINEAL, POR_ETAPAS = 2, 2    # asi identifica CSiBridge 27 un caso por etapas: tipo 2, subtipo 2
+CASO_POR_ETAPAS = 16        # eLoadCaseType.StagedConstruction: figura en la enumeracion; en vivo no se devuelve
 PASO_A_PASO = 2             # SetOptionNLStatic: un resultado por etapa guardada
 CASO_TERMINADO = 4
 RESPUESTA_TOTAL = 1         # ResponseType de BridgeSuperCutForces: sin documentar; comprobado por estatica
@@ -65,9 +66,16 @@ class Resultados:
             raise ErrorApi("el caso '%s' no existe o no esta analizado" % caso)
         llamar("DeselectAll", m.Results.Setup.DeselectAllCasesAndCombosForOutput)
         llamar("SetCaseSelectedForOutput", m.Results.Setup.SetCaseSelectedForOutput, caso, True)
-        if llamar("GetTypeOAPI_1", m.LoadCases.GetTypeOAPI_1, caso)[0] == CASO_POR_ETAPAS:
+        if self._es_por_etapas(m, caso):
             llamar("SetOptionNLStatic", m.Results.Setup.SetOptionNLStatic, PASO_A_PASO)   # un valor por etapa
+            igual("opcion de salida por pasos", llamar("GetOptionNLStatic", m.Results.Setup.GetOptionNLStatic)[0],
+                  PASO_A_PASO)
         return m
+
+    @staticmethod
+    def _es_por_etapas(m, caso: str) -> bool:
+        tipo, subtipo = llamar("GetTypeOAPI_1", m.LoadCases.GetTypeOAPI_1, caso)[:2]
+        return tipo == CASO_POR_ETAPAS or (tipo == ESTATICO_NO_LINEAL and subtipo == POR_ETAPAS)
 
     @herramienta
     def leer_reaccion_base(self, caso: str) -> dict:
@@ -87,7 +95,7 @@ class Resultados:
         """Cortante V2 y momento M3 (maximo y minimo) de todo el tablero en cada corte del objeto de puente.
         M3 positivo tracciona el fondo de la viga."""
         m = self._seleccionar(caso)
-        if llamar("GetTypeOAPI_1", m.LoadCases.GetTypeOAPI_1, caso)[0] == CASO_POR_ETAPAS:
+        if self._es_por_etapas(m, caso):
             raise ValueError("en un caso por etapas use leer_fuerzas_por_viga, que da un valor por etapa")
         n = llamar("CountSuperCut", m.BridgeAdvancedSuper.CountSuperCut, puente)[0]
         if not n:

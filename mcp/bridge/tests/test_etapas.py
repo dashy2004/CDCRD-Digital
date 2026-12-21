@@ -153,6 +153,10 @@ def test_resultados_por_paso_en_un_caso_por_etapas(analizado):
     assert "un valor por etapa" in b.leer_fuerzas_tablero("P", "ETAPAS")["error"]
     m.fuerzas = {1: [*total[:9], (30.0, -99.0), 0]}         # la suma falla solo en el segundo paso
     assert "no da el total" in b.leer_fuerzas_por_viga("P", "ETAPAS", 20.0)["error"]
-    assert m.argumentos("SetOptionNLStatic") == (2,)
+    assert m.argumentos("SetOptionNLStatic") == (2,) and m.opcion_pasos == 2
+    m.no_guarda = {"SetOptionNLStatic"}
+    m.opcion_pasos = 1                                      # la instancia arranca en envolvente
+    assert "opcion de salida por pasos" in b.leer_fuerzas_por_viga("P", "ETAPAS", 20.0)["error"]
+    m.no_guarda = set()
     m.fuerzas_viga, m.fuerzas = [fila(-10.0, 100.0)] * 3, {1: fila(-30.0, 300.0)}
     assert "N_por_paso" not in b.leer_fuerzas_por_viga("P", "DEAD", 20.0)["vigas"][0]
