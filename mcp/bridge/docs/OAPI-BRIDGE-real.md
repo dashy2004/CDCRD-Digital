@@ -104,6 +104,11 @@ sección no cierra: conviene llamarla siempre. Las demás familias (cajón, losa
 `SetVerticalLoads` guarda bien ejes, separaciones y carga de carril, pero **ignora los dos factores de escala**. Tramos de
 carga: 1 delantero, 2 trasero, 3 de longitud fija, 4 de longitud variable. El HL-93K de la biblioteca de CSI se codifica 1, 3, 4, 2.
 
+[T] Regla del 90 % de dos camiones: el vehículo HL-93S de la biblioteca de CSI la codifica con tramos 1, 3, 3, 4, 3, 3, 2, una
+separación variable de 15 m como mínimo y sin máximo (0), ejes y carril ya multiplicados por 0.9, y
+`SetUsage(Name, LaneNegativeMomentsAtSupports, InteriorVerticalSupportForces, AllOtherResponses)` con verdadero, verdadero
+y falso. Escrito así en `crear_vehiculo_dos_camiones`, sin prueba viva.
+
 Las herramientas usan los perfiles de `src/cargas.py`. **Pendiente:** la vigencia del Reglamento de Puentes del MOPC (Unidad II,
 Art. 68) y su factor cercano a 1.6 sobre AASHTO están sin confirmar con la DGRS. Toda respuesta con `MOPC-U2` lo dice.
 

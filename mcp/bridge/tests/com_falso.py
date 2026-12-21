@@ -54,6 +54,19 @@ class Objeto:
         raise AssertionError("metodo sin simular: " + metodo)
 
 
+class Clases(Objeto):
+    def AddNew(self, nombre, vehiculos, factores):
+        self.mundo.llamadas.append(("VehicleClass.AddNew", (nombre, list(vehiculos), list(factores))))
+        self.nombres.append(nombre)
+        self.datos[nombre] = (list(vehiculos), list(factores))
+        return [nombre, 0]
+
+    def GetVehicleClass(self, nombre):
+        v, f = self.datos[nombre]
+        v = v[:-1] if "VehicleClass" in self.mundo.no_guarda else v
+        return [len(v), tuple(v), tuple(f[:len(v)]), 0]
+
+
 class Secciones(Objeto):
     """PropFrame: las propiedades salen de las medidas guardadas, como en CSiBridge."""
 
@@ -299,7 +312,7 @@ class Mundo:
         self.BridgeModeler_1 = SimpleNamespace(
             LayoutLine=Eje(self), DeckSection=Tableros(self, ConcreteTeeBeam=Objeto(self), PrecastConcreteIGirder=Objeto(self)), Bearing=Objeto(self),
             Abutment=Objeto(self), Bent=Objeto(self), Diaphragm=Objeto(self), Lane=Objeto(self),
-            Vehicle=Objeto(self), VehicleClass=Objeto(self),
+            Vehicle=Objeto(self), VehicleClass=Clases(self),
             BridgeObject=Puentes(self, AbutmentAssign=Objeto(self), BentAssign=Objeto(self, 3), DiaphragmAssign=diaf,
                                  PrestressTendonAssign=TendonesFalsos(self),
                                  StagedConstructionGroup=GruposDeEtapa(self)))

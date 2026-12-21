@@ -45,8 +45,9 @@ Viga I postensada por etapas: `crear_seccion_viga_i` → `crear_tablero_vigas_i`
 - Si algo falla a mitad de una creación, el error dice qué quedó a medias. No hay herramienta de borrado: reabra la copia sin guardar.
 - El perfil de carga viva es obligatorio. `MOPC-U2` está **pendiente de confirmar con la DGRS** (vigencia y factor 1.6).
 - Los anchos de rueda (1.8 m) y de carga de carril (3.0 m) salen del perfil, salvo que se den otros.
-- `crear_caso_movil` **no** arma el 90 % de dos camiones más el 90 % del carril (Unidad II, Art. 69). El momento negativo sobre
-  pilas y la reacción de pilas interiores pueden quedar cortos; la respuesta lo avisa.
+- `crear_caso_movil` **no** arma el 90 % de dos camiones más el 90 % del carril (Unidad II, Art. 69). En dos luces de 25 m, el
+  momento negativo sobre la pila queda un 29 % corto y la reacción de la pila un 12 %; la respuesta lo avisa. La corrección
+  (`crear_vehiculo_dos_camiones`) está escrita, pero no está en el servidor hasta su prueba viva.
 
 - La fuerza de un tendón no es la del gato: descuente la fricción y lea el resto con `leer_fuerzas_por_viga`. Modelado como
   elemento, el cable pierde además del 4 al 10 % por acortamiento del hormigón.

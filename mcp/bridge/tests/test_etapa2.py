@@ -333,6 +333,60 @@ def test_caso_movil(armado):
         assert not b.crear_caso_movil("MOV2", "AASHTO", carriles)["ok"]
 
 
+def test_vehiculo_de_dos_camiones(armado):
+    """90 % de dos camiones a 15 m, ejes traseros a 4.3 m, mas el 90 % del carril; solo para apoyos."""
+    b, m = armado
+    r = b.crear_vehiculo_dos_camiones("MOPC-U2")
+    assert r["ok"], r
+    nombre, _u, _e, n, tipos, dmin, dmax, carril, _tf, _af, ejes, _te, _ae = m.argumentos("SetVerticalLoads")
+    assert (nombre, n, tipos) == ("MOPC-U2-DOS-CAMIONES", 7, [1, 3, 3, 4, 3, 3, 2])
+    assert dmin == [0.0, 4.3, 4.3, 15.0, 4.3, 4.3, 0.0] and dmax == [0.0] * 7
+    assert ejes == pytest.approx([0.9 * 1.33 * p for p in (56, 232, 232, 56, 232, 232, 0)])
+    assert carril == pytest.approx([13.5] * 7)
+    assert m.argumentos("SetUsage") == ("MOPC-U2-DOS-CAMIONES", True, True, False)
+    assert r["factor"] == 0.9 and "0.90" in m.argumentos("SetNotes")[1] and "ya existe" in \
+        b.crear_vehiculo_dos_camiones("MOPC-U2")["error"]
+
+
+def test_uso_del_vehiculo_que_no_se_guarda(armado):
+    b, m = armado
+    m.no_guarda = {"SetUsage"}
+    r = b.crear_vehiculo_dos_camiones("AASHTO")
+    assert "uso del vehiculo" in r["error"] and r["a_medias"] == ["vehiculo 'AASHTO-DOS-CAMIONES'"]
+
+
+def test_caso_movil_incluye_los_dos_camiones_si_existen(armado):
+    b, m = armado
+    for c in ("camion", "tandem"):
+        assert b.crear_vehiculo("AASHTO", c)["ok"]
+    sin = b.crear_caso_movil("SIN", "AASHTO", ["C1", "C2"])
+    assert not sin["regla_del_90_por_ciento"] and "dos camiones" in sin["aviso"] and len(sin["vehiculos"]) == 2
+    assert b.crear_vehiculo_dos_camiones("AASHTO")["ok"]
+    con = b.crear_caso_movil("CON", "AASHTO", ["C1", "C2"])
+    assert con["regla_del_90_por_ciento"] and con["aviso"] == "" and con["vehiculos"][2] == "AASHTO-DOS-CAMIONES"
+    assert m.argumentos("VehicleClass.AddNew")[2] == [1.0, 1.0, 1.0]
+    m.no_guarda = {"VehicleClass"}
+    assert "vehiculos de la clase" in b.crear_caso_movil("MAL", "AASHTO", ["C1"])["error"]
+
+
+def test_caso_movil_sobre_la_rigidez_de_las_etapas(armado):
+    b, m = armado
+    for c in ("camion", "tandem"):
+        assert b.crear_vehiculo("AASHTO", c)["ok"]
+    assert "no existe el caso" in b.crear_caso_movil_sobre_etapas("V", "AASHTO", ["C1"], "ETAPAS")["error"]
+    m.casos_de_patron.append("ETAPAS")
+    r = b.crear_caso_movil_sobre_etapas("V", "AASHTO", ["C1"], "ETAPAS")
+    assert r["ok"] and r["rigidez_de"] == "ETAPAS" and m.argumentos("SetInitialCase") == ("V", "ETAPAS")
+    assert b.crear_caso_movil("W", "AASHTO", ["C1"])["rigidez_de"] == "estructura sin cargar"
+    m.no_guarda = {"SetInitialCase"}
+    assert "caso inicial" in b.crear_caso_movil_sobre_etapas("X", "AASHTO", ["C1"], "ETAPAS")["error"]
+
+
+def test_las_herramientas_sin_prueba_viva_no_estan_en_el_servidor():
+    fuente = (DOCS.parent / "src" / "server.py").read_text(encoding="utf-8")
+    assert "crear_vehiculo_dos_camiones" not in fuente and "crear_caso_movil_sobre_etapas" not in fuente
+
+
 def test_carril_estaciones(armado):
     assert not armado[0].crear_carril("C3", "EJE", 50.0, 0.0, 0.0, 3.6)["ok"]
     assert not armado[0].crear_carril("C3", "NO", 0.0, 50.0, 0.0, 3.6)["ok"]

@@ -48,6 +48,33 @@ de carga de carril que se le dan al vehículo se leen igual de vuelta. El servid
 
 El guion 04 aisló el camión para entender una diferencia y se corrió contra la primera versión del 03. El 05 encontró la causa.
 
+## Regla del 90 % de dos camiones (Unidad II, Art. 69): calculado, sin prueba viva
+
+2026-12-21. El caso móvil de la tabla anterior lleva un camión o un tándem por carril. Los dos reglamentos piden además, para
+el momento negativo sobre pilas y la reacción de pilas interiores, el 90 % de dos camiones a 15 m o más, con el 90 % del carril.
+
+Dos cálculos independientes del mismo puente (2 × 25 m, dos carriles), que coinciden entre sí: `comprobacion_influencia.py`
+de esta carpeta y el verificador `puentes_hl93` del proyecto de puentes. kN·m y kN.
+
+| Perfil | Resultado | Un camión | Regla del 90 % | Lo que faltaba |
+|---|---|---|---|---|
+| MOPC-U2 | Momento sobre la pila | −5485.0 | −7714.7 | 29 % |
+| MOPC-U2 | Momento a 2.5 m de la pila | −4207.3 | −4782.0 | 12 % |
+| MOPC-U2 | Reacción de la pila | 2295.2 | 2606.8 | 12 % |
+| AASHTO | Momento sobre la pila | −3416.4 | −4811.1 | 29 % |
+| AASHTO | Reacción de la pila | 1429.8 | 1625.0 | 12 % |
+
+CSiBridge dio −5417.8 y −3374.5 kN·m sobre la pila con el caso de un camión: es el 70 % de lo que pide la regla.
+
+| Nivel | Estado | Nota |
+|---|---|---|
+| Vehículo de dos camiones (`crear_vehiculo_dos_camiones`) | **NO PROBADO** | Escrito con la codificación del HL-93S de la biblioteca de CSI; pruebas simuladas |
+| Caso móvil con la regla | **NO PROBADO** | `crear_caso_movil` lo incluye si el vehículo existe |
+| Caso móvil con la rigidez del final de las etapas | **NO PROBADO** | `crear_caso_movil_sobre_etapas` |
+
+La prueba viva está escrita y sin correr: `tests_vivos/test_humo_vivo.py::test_regla_del_90_por_ciento_de_dos_camiones`.
+Ninguna de las dos herramientas está en el servidor.
+
 ## Etapa 3: viga I prefabricada postensada
 
 Misma fecha y versión. Los resultados de esta tabla salen de `tests_vivos/test_humo_viga_i.py`, con datos inventados: una luz

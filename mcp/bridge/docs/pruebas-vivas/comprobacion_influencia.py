@@ -1,7 +1,7 @@
 """Comprobacion independiente: viga continua de 2 luces, EI constante, por lineas de influencia.
 
 No usa CSiBridge. Lee las cargas de mcp/bridge/src/cargas.py y barre el camion y el tandem sobre
-las lineas de influencia de momento. Uso: python comprobacion_influencia.py x1 x2 ... (m desde el inicio)
+las lineas de influencia de momento. dos_camiones aplica ademas la regla del 90 % (Unidad II, Art. 69). Uso: python comprobacion_influencia.py x1 x2 ... (m desde el inicio)
 """
 import sys
 from pathlib import Path
@@ -53,8 +53,36 @@ def envolvente(perfil: dict, x: float) -> tuple[float, float]:
     return f * (max(ejes) * im + carril[0]), f * (min(ejes) * im + carril[1])
 
 
+def dos_camiones(perfil: dict, x: float) -> float:
+    """Momento MINIMO en x por la regla del 90 %: dos camiones en el mismo sentido y carril, con los ejes traseros
+    a la separacion minima y al menos la distancia del perfil entre el ultimo eje de uno y el primero del otro,
+    mas el carril en las zonas que restan. Los ejes que alivian el efecto no cuentan. Ya lleva el 0.90 y el IM."""
+    regla, p = perfil["dos_camiones"], perfil["camion_kN"]
+    s1, (smin, _smax) = perfil["camion_sep_m"]
+    ejes = ((0.0, p[0]), (s1, p[1]), (s1 + smin, p[2]))
+    largo, margen = s1 + smin, s1 + smin + regla["separacion_min_m"]
+    n = int(round((2 * LUZ + 2 * margen) / PASO))
+    frentes = [-margen + i * PASO for i in range(n + 1)]
+    salto = int(round((largo + regla["separacion_min_m"]) / PASO))        # entre los frentes de los dos camiones
+    peor = 0.0
+    for sentido in (1, -1):
+        uno = [sum(min(0.0, w * influencia(x, f + sentido * d)) for d, w in ejes if 0 <= f + sentido * d <= 2 * LUZ)
+               for f in frentes]
+        mejor_detras = float("inf")                # minimo de los frentes que quedan a distancia suficiente
+        for i, efecto in enumerate(uno):
+            if i >= salto:
+                mejor_detras = min(mejor_detras, uno[i - salto])
+                peor = min(peor, efecto + mejor_detras)
+    xs = [i * PASO for i in range(int(round(2 * LUZ / PASO)) + 1)]
+    carril = sum(min(0.0, influencia(x, a)) for a in xs) * PASO * perfil["carril_kN_m"]
+    f = max(perfil["presencia_multiple"][k] * k for k in range(1, CARRILES + 1))
+    return f * regla["factor"] * (peor * (1 + perfil["IM"]) + carril)
+
+
 if __name__ == "__main__":
     for nombre, datos in PERFILES.items():
         for punto in map(float, sys.argv[1:] or ("10", "25")):
             mx, mn = envolvente(datos, punto)
-            print(f"{nombre:8s} x={punto:6.2f} m  Mmax={mx:8.1f}  Mmin={mn:8.1f} kN.m ({CARRILES} carriles)")
+            dos = dos_camiones(datos, punto)
+            print(f"{nombre:8s} x={punto:6.2f} m  Mmax={mx:8.1f}  Mmin={mn:8.1f}  Mmin con dos camiones al 90 %={dos:8.1f}"
+                  f" kN.m ({CARRILES} carriles)")

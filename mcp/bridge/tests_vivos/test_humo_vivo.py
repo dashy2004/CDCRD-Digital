@@ -90,3 +90,27 @@ def test_recorrido_completo(b):
     assert "bloqueado" in b.crear_estribo("OTRO")["error"]
     bien(b.desbloquear_modelo())
     assert "PTE" in bien(b.listar_puente())["puentes"]
+
+
+def test_regla_del_90_por_ciento_de_dos_camiones(b):
+    """ESCRITO SIN CORRER (2026-12-21): falta la prueba viva. Sigue al recorrido anterior, sobre el mismo modelo.
+
+    Comprueba que con el vehiculo de dos camiones el momento negativo sobre la pila sube al valor de la regla
+    (Unidad II, Art. 69) y que el momento positivo en el vano no cambia."""
+    from cargas import PERFILES
+    from comprobacion_influencia import dos_camiones, envolvente
+
+    for perfil in PERFILES:
+        v = bien(b.crear_vehiculo_dos_camiones(perfil))
+        assert v["factor"] == 0.9
+        assert bien(b.crear_caso_movil("A69-" + perfil, perfil, ["C1", "C2"]))["regla_del_90_por_ciento"]
+    casos = ["A69-" + p for p in PERFILES]
+    bien(b.analizar(os.path.join(CARPETA, "copias", "humo-%s-art69.bdb" % b.sello), casos))
+    for perfil, datos in PERFILES.items():
+        cortes = bien(b.leer_fuerzas_tablero("PTE", "A69-" + perfil))["cortes"]
+        en = lambda x, clave: next(c[clave] for c in cortes if c["estacion"] == x)      # noqa: E731
+        pila, regla, un_camion = en(25.0, "M_min"), dos_camiones(datos, 25.0), envolvente(datos, 25.0)[1]
+        print("%s pila M_min=%.1f; regla del 90 %%=%.1f; un camion=%.1f" % (perfil, pila, regla, un_camion))
+        assert regla < un_camion                                    # la regla manda sobre la pila
+        assert pila == pytest.approx(regla, rel=0.07)
+        assert en(10.0, "M_max") == pytest.approx(envolvente(datos, 10.0)[0], rel=0.07)   # el vano no cambia
