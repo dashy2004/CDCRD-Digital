@@ -222,6 +222,20 @@ Estas funciones no están en el manual de CSI. Lo comprobado:
 - El momento por viga se refiere al centro de gravedad de la sección compuesta.
 - En carga móvil cada viga tiene su envolvente; la suma no da el total.
 
+## Combinaciones
+
+| Estado | Firma |
+|---|---|
+| [H] | `RespCombo.Add(Name, ComboType)` con 0 (suma lineal), también con el modelo bloqueado |
+| [H] | `RespCombo.SetCaseList(Name, ref CNameType, CName, SF)` con 0 (caso) |
+| [H] | `RespCombo.GetCaseList(Name, ref NumberItems, ref CNameType, ref CName, ref SF)` |
+| [H] | `Results.Setup.SetComboSelectedForOutput(Name, Selected)` |
+| [H] | `Results.Setup.SetOptionMultiValuedCombo(Value)` con 2 (valores múltiples) |
+| [T] | Envolventes, SRSS y combinaciones de combinaciones |
+
+Una combinación de un caso por etapas y un caso móvil, leída con `SetOptionNLStatic(2)` y `SetOptionMultiValuedCombo(2)`, da
+dos valores por etapa. El último par es la suma del estado final y la carga viva, y coincide con la suma a mano.
+
 ## Análisis y resultados
 
 | Estado | Firma |
@@ -266,7 +280,10 @@ momentos coinciden con la estática.
 15. **Instancia compartida.** Si otra sesión llama al mismo CSiBridge durante un `File.Save`, este puede devolver 1 aunque guarde.
 16. **Fuerza del tendón.** Con el cable como elemento, la fuerza real es menor que la del gato menos la fricción.
 17. **Firmas engañosas.** `GetLaneFromLayoutLine` exige `Color` y `Notes` como entrada. `SetNotes` pide la nota por referencia.
-18. **PowerShell 5.1.** Hay que pasar todos los opcionales, los enumerados con `[Enum]::ToObject` y los arreglos con `[ref]`.
+18. **Combinación con etapas.** Leída como envolvente (opción por defecto), mezcla todas las etapas con la carga viva: en la
+    prueba dio 19 654 kPa de tracción en el fondo, que es la viga sola más la carga viva. Hay que leerla por pasos y quedarse
+    con el último. Además, las etiquetas «Max Step» y «Min Step» vienen cruzadas con los valores.
+19. **PowerShell 5.1.** Hay que pasar todos los opcionales, los enumerados con `[Enum]::ToObject` y los arreglos con `[ref]`.
 
 ## ¿Hace falta un plugin nativo?
 

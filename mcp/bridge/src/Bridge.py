@@ -11,8 +11,10 @@ import comtypes.client
 from carga_viva import CargaViva
 from cargas import obtener_perfil, PERFILES
 from cargas_puente import CargasPuente
+from combinaciones import Combinaciones
 from comthread import com_call as _com_call
 from comun import KN_M_C, ErrorApi, err as _err, igual, llamar, ok as _ok
+from diagnostico import Diagnostico
 from etapas import Etapas
 from modelador import Modelador
 from prefabricado import Prefabricado
@@ -33,7 +35,7 @@ def _en_carpeta(ruta):
     return os.path.realpath(ruta).lower().startswith(os.path.realpath(CARPETA_SEGURA).lower() + os.sep)
 
 
-class Bridge(Modelador, Prefabricado, Tendones, Etapas, CargasPuente, CargaViva, Resultados):
+class Bridge(Modelador, Prefabricado, Tendones, Etapas, CargasPuente, Combinaciones, Diagnostico, CargaViva, Resultados):
     def __init__(self, auto_start=False, exe_path="", prog_id="", helper_prog_id=""):
         self.auto_start = auto_start
         self.exe_path = exe_path

@@ -1,4 +1,4 @@
-# CSiBridge MCP (etapa 3, v0.4.0)
+# CSiBridge MCP (etapa 3, v0.5.0)
 
 Servidor MCP para CSiBridge 27 por COM. Se conecta al CSiBridge que ya esté abierto: no arranca otro ni lo cierra.
 
@@ -25,6 +25,7 @@ Las comillas de `'--'` hacen falta: sin ellas PowerShell puede tragarse el separ
 | Viga I prefabricada | `crear_seccion_viga_i`, `crear_tablero_vigas_i` |
 | Postensado | `crear_patron_pretensado`, `crear_tendon_parabolico`, `copiar_tendon_a_las_demas_vigas` |
 | Etapas | `crear_grupo_etapa`, `cargar_losa_fresca`, `crear_caso_por_etapas` |
+| Combinaciones y revisión | `crear_combinacion`, `diagnosticar_modelo` |
 | Resultados | `analizar`, `leer_reaccion_base`, `leer_fuerzas_tablero`, `leer_fuerzas_por_viga`, `leer_tensiones_viga`, `leer_reacciones_apoyo` |
 
 Orden habitual: definiciones → `crear_puente` → `agregar_diafragma` → `actualizar_puente` → carriles, vehículos y caso →
@@ -56,6 +57,9 @@ de `actualizar_puente` y se aplica en una etapa más; la carga viva va en un cas
 - Para reacciones con carga móvil use `leer_reacciones_apoyo`. Da cada nudo de apoyo por separado; sumar los máximos de
   varios nudos sobrestima el total (21 % en una pila de dos columnas). Una pila de una columna es exacta.
 - En el tendón, no declare la pérdida por acortamiento elástico: el análisis ya la calcula.
+- `crear_combinacion` no pone factores de ningún reglamento: los da quien llama. En una combinación con un caso por etapas, el
+  estado de servicio es el **último paso**; los anteriores suman la carga viva a etapas de construcción.
+- `diagnosticar_modelo` solo lee. Avisa de trampas conocidas; que no dé avisos no prueba que el modelo esté bien.
 
 - La fuerza de un tendón no es la del gato: descuente la fricción y lea el resto con `leer_fuerzas_por_viga`. Modelado como
   elemento, el cable pierde además del 4 al 10 % por acortamiento del hormigón.

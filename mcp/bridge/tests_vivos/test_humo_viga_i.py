@@ -143,3 +143,20 @@ def test_viga_i_postensada(b):
     print("VIVA M max por viga=%s" % [round(x["M_max"]) for x in sin["vigas"]])
     assert [x["M_max"] for x in con["vigas"]] == pytest.approx([x["M_max"] for x in sin["vigas"]], rel=1e-6)
     assert sin["vigas"][2]["M_max"] > 0 and not sin["suma_igual_al_total"]
+
+    # Combinacion de servicio: el ultimo paso es la suma de las etapas y la carga viva; los anteriores no cuentan.
+    bien(b.crear_combinacion("SERVICIO", [["ETAPAS", 1.0], ["VIVA-ETAPAS", 0.8]]))
+    viva = [p for p in bien(b.leer_tensiones_viga("P", "VIVA-ETAPAS", LUZ / 2, 3))["puntos"]
+            if p["parte"] == "viga" and p["borde"] == "BOTTOM"][1]["tension_max"]
+    combo = [p for p in bien(b.leer_tensiones_viga("P", "SERVICIO", LUZ / 2, 3))["puntos"]
+             if p["parte"] == "viga" and p["borde"] == "BOTTOM"][1]
+    print("SERVICIO fondo de la viga 3: max por paso=%s; suma a mano del ultimo=%.0f" % (
+        [round(x) for x in combo["tension_max_por_paso"]], fondo[4] + 0.8 * viva))
+    assert len(combo["tension_max_por_paso"]) == 5
+    assert combo["tension_max_por_paso"][-1] == pytest.approx(fondo[4] + 0.8 * viva, abs=2.0)
+    assert "es una combinacion" in b.leer_reaccion_base("SERVICIO")["error"]
+
+    # Diagnostico: este modelo no tiene ninguna de las trampas conocidas.
+    d = bien(b.diagnosticar_modelo())
+    print("diagnostico: %d avisos; tendones=%d; etapas=%s" % (len(d["avisos"]), d["tendones"], d["caso_por_etapas"]))
+    assert d["avisos"] == [] and d["tendones"] == VIGAS and d["caso_por_etapas"]

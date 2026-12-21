@@ -18,7 +18,7 @@
     "Los parametros terminados en & son de entrada y salida; el sentido real se comprueba en vivo.",
     "No incluye textos del manual de CSI, codigo, modelos ni datos de clientes."
   ],
-  "server_source_sha256": "f5ab023aa3a346248147355406c439673a1520877d7be4c826831b4e27c66381",
+  "server_source_sha256": "9c70805258c33d31d35068bcc09334f85bfb528cacd43648e956742ce756619e",
   "mcp_tools": [
     "abrir_modelo",
     "actualizar_puente",
@@ -33,6 +33,7 @@
     "crear_caso_movil",
     "crear_caso_movil_sobre_etapas",
     "crear_caso_por_etapas",
+    "crear_combinacion",
     "crear_diafragma",
     "crear_eje",
     "crear_estribo",
@@ -49,6 +50,7 @@
     "crear_vehiculo_dos_camiones",
     "desbloquear_modelo",
     "desconectar",
+    "diagnosticar_modelo",
     "get_frames",
     "get_model_info",
     "get_points",

@@ -272,6 +272,32 @@ class CasoPorEtapas(Objeto):
                 tuple(0.0 if o == 1 else f for o, f in zip(ops, factores)), 0]       # al agregar lee 0, como en vivo
 
 
+class Combos:
+    def __init__(self, mundo):
+        self.mundo, self.c = mundo, {}
+
+    def GetNameList(self):
+        return [len(self.c), tuple(self.c) or (None,), 0]
+
+    def Add(self, nombre, tipo):
+        self.mundo.llamadas.append(("RespCombo.Add", (nombre, tipo)))
+        self.c[nombre] = {"tipo": tipo, "casos": []}
+        return self.mundo.fallas.get("RespCombo.Add", 0)
+
+    def SetCaseList(self, nombre, tipo, caso, factor):
+        if "SetCaseList" not in self.mundo.no_guarda:
+            self.c[nombre]["casos"].append((tipo, caso, factor))
+        return [tipo, self.mundo.fallas.get("SetCaseList", 0)]
+
+    def GetTypeOAPI(self, nombre):
+        return [self.c[nombre]["tipo"], 0]
+
+    def GetCaseList(self, nombre):
+        filas = self.c[nombre]["casos"]
+        columnas = [tuple(x) for x in zip(*filas)] or [(), (), ()]
+        return [len(filas), *columnas, 0]
+
+
 class AsignacionesDeCarga:
     """LoadAssignArea o LoadAssignLine."""
 
@@ -342,7 +368,8 @@ class Mundo:
             GetAssignments=self._asignaciones)
         self.PointObj = SimpleNamespace(GetCoordCartesian=lambda p: [
             10.0 * int(p[1]) + (10.0 if p[0] == "j" else 0.0), float(p.split("@")[1]) + self.esviaje * (p[0] == "j"), 0.0, 0])
-        self.reacciones, self.ejes_de_nudo, self.coordenadas = {}, {}, {}
+        self.reacciones, self.ejes_de_nudo, self.coordenadas, self.opcion_combo = {}, {}, {}, 1
+        self.RespCombo = Combos(self)
         self.PointObj.GetLocalAxes = lambda n: [*self.ejes_de_nudo.get(n, (0.0, 0.0, 0.0)), False, 0]
         normal = self.PointObj.GetCoordCartesian
         self.PointObj.GetCoordCartesian = lambda p: [*self.coordenadas[p], 0] if p in self.coordenadas else normal(p)
@@ -371,6 +398,9 @@ class Mundo:
         self.Results = SimpleNamespace(
             Setup=SimpleNamespace(DeselectAllCasesAndCombosForOutput=lambda: 0,
                                   SetOptionNLStatic=self._opcion_pasos, GetOptionNLStatic=lambda: [self.opcion_pasos, 0],
+                                  SetComboSelectedForOutput=lambda *a: self._anotar("SeleccionCombo", a),
+                                  SetOptionMultiValuedCombo=self._opcion_combo,
+                                  GetOptionMultiValuedCombo=lambda: [self.opcion_combo, 0],
                                   SetCaseSelectedForOutput=lambda *a: self._anotar("Seleccion", a)),
             BaseReact=lambda: [len(self.base), ("C",) * len(self.base), *zip(*self.base), 0.0, 0.0, 0.0, 0]
             if self.base else [0] + [()] * 9 + [0.0] * 3 + [0],
@@ -399,6 +429,11 @@ class Mundo:
         col = lambda i: tuple(f[i] for f in filas)          # noqa: E731
         return [len(filas), col(0), col(0), ("C",) * len(filas), col(1), (0.0,) * len(filas), col(2), col(3), col(4),
                 (0.0,) * len(filas), (0.0,) * len(filas), (0.0,) * len(filas), 0]
+
+    def _opcion_combo(self, valor):
+        if "SetOptionMultiValuedCombo" not in self.no_guarda:
+            self.opcion_combo = valor
+        return 0
 
     def _por_etapas(self):
         return [k[1] for k in self.LoadCases.StaticNonlinearStaged.datos if k[0] == "Case"]

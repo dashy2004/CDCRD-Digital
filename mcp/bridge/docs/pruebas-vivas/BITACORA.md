@@ -97,6 +97,20 @@ interior, la tensión de esa etapa coincide con N/A + M·y/I de la sección comp
 El momento del tablero que da el corte queda un 6.3 % por debajo del total, tanto en carga posterior como en carga viva: es
 la parte que toman los tendones, que el corte no incluye.
 
+## Combinaciones de servicio y diagnóstico
+
+2026-12-21, en `tests_vivos/test_humo_viga_i.py` y sobre cinco modelos guardados.
+
+| Nivel | Estado | Valor leído |
+|---|---|---|
+| Combinación lineal de un caso por etapas y 0.8 de carga viva | PASA | fondo de la viga, último paso: 11 621 kPa; suma a mano 11 621 |
+| Definir una combinación con el modelo bloqueado | PASA | queda en memoria; no pide volver a analizar |
+| Leer la combinación con la opción por defecto (envolvente) | **FALLA** | mezcla la viga sola de la etapa 1 con la carga viva: valor sin sentido físico |
+| Etiquetas «Max Step» y «Min Step» de la combinación | **FALLA** | vienen cruzadas con los valores; se toma el mayor y el menor de cada par |
+| `diagnosticar_modelo` en el modelo de la etapa 2 | PASA | avisa de cabezales a −2.4384 m, vehículos HL-93 de biblioteca y casos sin la regla del 90 % |
+| `diagnosticar_modelo` en un modelo con tendones y sin etapas | PASA | avisa de pretensado sin caso por etapas |
+| `diagnosticar_modelo` en el modelo completo por etapas | PASA | sin avisos |
+
 ## Pérdidas del tendón
 
 2026-12-21, `07-perdidas-del-tendon.py` y su registro. Modelo de ensayo con el hormigón mil veces más rígido, para que el
@@ -143,6 +157,7 @@ llamadas por nombre (38 herramientas).
 
 ## NO PROBADO
 
+- Combinaciones que no sean suma lineal; combinaciones de combinaciones; factores de la Unidad II aplicados por el servidor.
 - La regla del 90 % en más de dos luces o con luces desiguales; reacción simultánea de un apoyo de varios nudos.
 - Tesado desde el final o desde los dos extremos; cuña que afecta a todo el cable.
 - Carga posterior en tableros de vigas T; cargas de superficie o de línea en solo una parte de la longitud.
