@@ -154,7 +154,19 @@ class Lector:
             etapas = tipo == 16 or (tipo == NO_LINEAL and sub == POR_ETAPAS)
             salida.append({"nombre": c, "tipo": tipo, "por_etapas": etapas,
                            "clase": "Por etapas constructivas" if etapas else CLASES.get(tipo, "Tipo %s" % tipo)})
+            if etapas:
+                salida[-1].update(self.intenta("Etapas de " + c, lambda: self.etapas(c), {}))
         return salida
+
+    def etapas(self, caso: str) -> dict:
+        """Nombres de las etapas y patrones de carga que el caso llega a aplicar."""
+        s = self.m.LoadCases.StaticNonlinearStaged
+        defs = llamar("GetStageDefinitions_2", s.GetStageDefinitions_2, caso)
+        patrones = []
+        for i in range(1, defs[0] + 1):
+            r = llamar("GetStageData_2", s.GetStageData_2, caso, i)
+            patrones += [n for tipo, n in zip(r[6] or (), r[7] or ()) if tipo == "Load"]
+        return {"etapas": list(defs[3]), "patrones": list(dict.fromkeys(patrones))}
 
     def combinaciones(self) -> dict:
         salida = {}
@@ -197,6 +209,9 @@ class Lector:
         medio = p["luces"][0] / 2
         interes = self.cfg.get("casos_resultados") or (
             [c["nombre"] for c in hechos if c["por_etapas"] or c["tipo"] == CASO_MOVIL] + list(combos))
+        fatiga = (self.cfg.get("casos") or {}).get("fatiga")
+        if fatiga and fatiga not in interes:
+            interes = interes + [fatiga]
         for caso in interes:
             if caso not in combos and estados.get(caso) != 4:
                 continue

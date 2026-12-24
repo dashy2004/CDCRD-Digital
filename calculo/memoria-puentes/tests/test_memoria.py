@@ -1,21 +1,22 @@
 """Sin CSiBridge ni red: calculo, veredictos y documento con datos inventados."""
-import copy
 import json
 import os
+import shutil
 import sys
 
 import pytest
 from docx import Document
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+EJEMPLO = os.path.join(BASE, "ejemplo")
 sys.path.insert(0, BASE)
 
-from calculos import COINCIDE, CUMPLE, NO_CUMPLE, REVISAR, Memoria, propiedades_viga_i  # noqa: E402
+from calculos import COINCIDE, REVISAR, Memoria, propiedades_viga_i  # noqa: E402
 import memoria_puente  # noqa: E402
 
 
 def cargar(nombre):
-    with open(os.path.join(BASE, "ejemplo", nombre), encoding="utf-8") as f:
+    with open(os.path.join(EJEMPLO, nombre), encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -27,6 +28,11 @@ def datos():
 @pytest.fixture
 def cfg():
     return {**memoria_puente.CFG_DEFECTO, **cargar("memoria_demo.json")}
+
+
+@pytest.fixture
+def archivo():
+    return cargar("limites_demo.json")
 
 
 def buscar(mem, texto):
@@ -57,32 +63,43 @@ def test_un_resultado_alterado_pide_revisar(datos, cfg):
     assert buscar(Memoria(datos, cfg).calcular(), "RODADURA")["veredicto"] == REVISAR
 
 
-def test_limites(datos, cfg):
-    mem = Memoria(datos, cfg).calcular()
-    assert [l["veredicto"] for l in mem.limites] == [CUMPLE, CUMPLE]
-    datos["resultados"]["tensiones"]["ETAPAS"]["2"]["viga_inf"]["por_paso"][-1] = 500.0
-    assert Memoria(datos, cfg).calcular().limites[1]["veredicto"] == NO_CUMPLE
-
-
-def test_limite_sin_origen_no_se_evalua(datos, cfg):
-    cfg = copy.deepcopy(cfg)
-    for l in cfg["limites"]:
-        l["fuente"] = ""
+def test_sin_archivo_de_limites_no_hay_veredictos(datos, cfg):
     mem = Memoria(datos, cfg).calcular()
     assert not mem.limites
-    assert any("no dice de dónde sale" in p for p in mem.pendientes)
+    assert any("archivo de límites" in p for p in mem.pendientes)
 
 
-def test_datos_incompletos_quedan_pendientes(datos, cfg):
+def test_datos_incompletos_quedan_pendientes(datos, cfg, archivo):
     del datos["materiales"]["H350"]["peso"]
     datos["puente"]["luces"] = [20.0, 20.0]
-    mem = Memoria(datos, cfg).calcular()
+    mem = Memoria(datos, cfg, archivo).calcular()
     assert mem.pendientes and not any(c["grupo"] == "Etapas" for c in mem.comprobaciones)
+    assert "luz" in mem.resistencia["motivo"]
+
+
+def texto_de(ruta):
+    d = Document(ruta)
+    celdas = [c.text for t in d.tables for f in t.rows for c in f.cells]
+    return "\n".join([p.text for p in d.paragraphs] + celdas)
 
 
 def test_documento_sin_csibridge(tmp_path):
-    assert memoria_puente.main(["--datos", os.path.join(BASE, "ejemplo", "datos_demo.json"), "--salida", str(tmp_path),
-                                "--config", os.path.join(BASE, "ejemplo", "memoria_demo.json"), "--sin-pdf"]) == 0
-    texto = "\n".join(p.text for p in Document(tmp_path / "memoria-puente.docx").paragraphs)
-    for titulo in ("Datos de entrada", "Cumple / no cumple", "Lo no comprobado"):
-        assert titulo in texto
+    assert memoria_puente.main(["--datos", os.path.join(EJEMPLO, "datos_demo.json"), "--salida", str(tmp_path),
+                                "--config", os.path.join(EJEMPLO, "memoria_demo.json"), "--sin-pdf"]) == 0
+    texto = texto_de(tmp_path / "memoria-puente.docx")
+    for esperado in ("Datos de diseño usados y su fuente", "Cumple / no cumple", "Resistencia última",
+                     "Mu contra φMn", "Lo no comprobado", "Qué cambia con otros datos de diseño",
+                     "RODADURA figuran en el modelo pero NO están en el caso por etapas",
+                     "al centro de gravedad de la sección compuesta de todo el tablero",
+                     "el medio del ancho del ala", "no descuentan los ductos", "todos los tendones a la vez"):
+        assert esperado in texto, esperado
+
+
+def test_config_sin_datos_de_diseno_no_genera(tmp_path, capsys):
+    for nombre in ("datos_demo.json", "limites_demo.json"):
+        shutil.copy(os.path.join(EJEMPLO, nombre), tmp_path)
+    (tmp_path / "memoria.json").write_text("{}", encoding="utf-8")
+    assert memoria_puente.main(["--datos", str(tmp_path / "datos_demo.json"), "--salida", str(tmp_path),
+                                "--sin-pdf"]) == 1
+    assert "fci_MPa" in capsys.readouterr().out
+    assert not (tmp_path / "memoria-puente.docx").exists()

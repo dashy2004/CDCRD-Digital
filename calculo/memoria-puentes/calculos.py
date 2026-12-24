@@ -6,39 +6,31 @@ queda en `pendientes` con su motivo: nunca se rellena con un valor supuesto.
 """
 from __future__ import annotations
 
-import math
+import cables
+import entradas as entradas_diseno
+from limites import Limites, cambios, validar_archivo
+from nucleo import COINCIDE, CUMPLE, NO_CUMPLE, REVISAR, num, propiedades_viga_i, valor, viga_interior
+from resistencia import Resistencia
 
-CUMPLE, NO_CUMPLE, COINCIDE, REVISAR = "CUMPLE", "NO CUMPLE", "COINCIDE", "REVISAR"
+__all__ = ["COINCIDE", "CUMPLE", "NO_CUMPLE", "REVISAR", "Memoria", "num", "propiedades_viga_i"]
 
-
-def num(x: float, nd: int = 1) -> str:
-    return f"{round(x, nd) + 0.0:,.{nd}f}".replace(",", " ")
-
-
-def propiedades_viga_i(v: dict) -> dict:
-    """Area, centro de gravedad desde el fondo e inercia por partes (mismo calculo que mcp/bridge)."""
-    canto, ala, t_ala = v["canto"], v["ancho_ala"], v["espesor_ala"]
-    cs, alma, bulbo = v["cartela_superior"], v["alma"], v["ancho_bulbo"]
-    tb, ci = v["espesor_bulbo"], v["cartela_inferior"]
-    v_sup, v_inf, h_alma = (ala - alma) / 2, (bulbo - alma) / 2, canto - t_ala - tb
-    partes = [
-        ("Ala superior", ala * t_ala, canto - t_ala / 2, ala * t_ala**3 / 12),
-        ("Cartelas superiores", v_sup * cs, canto - t_ala - cs / 3, 2 * v_sup * cs**3 / 36),
-        ("Alma", alma * h_alma, tb + h_alma / 2, alma * h_alma**3 / 12),
-        ("Cartelas inferiores", v_inf * ci, tb + ci / 3, 2 * v_inf * ci**3 / 36),
-        ("Bulbo", bulbo * tb, tb / 2, bulbo * tb**3 / 12),
-    ]
-    area = sum(p[1] for p in partes)
-    yb = sum(p[1] * p[2] for p in partes) / area
-    inercia = sum(p[3] + p[1] * (p[2] - yb) ** 2 for p in partes)
-    return {"area": area, "yb": yb, "inercia": inercia, "partes": partes}
+CASOS_DEFECTO = {"servicio_I": "SERVICIO-I", "servicio_III": "SERVICIO-III", "fatiga": None, "viva": None}
 
 
 class Memoria:
-    def __init__(self, datos: dict, cfg: dict):
+    def __init__(self, datos: dict, cfg: dict, archivo_limites: dict | None = None):
         self.d, self.cfg = datos, cfg
+        self.entradas = entradas_diseno.validar(cfg.get("datos_diseno"))
+        entradas_diseno.validar_config(cfg)
+        if archivo_limites is not None:
+            validar_archivo(archivo_limites)
+        self.archivo = archivo_limites or {}
         self.comprobaciones: list[dict] = []   # modelo contra calculo a mano
-        self.limites: list[dict] = []          # cumple / no cumple
+        self.limites: list[dict] = []          # limites de tension evaluados
+        self.minimos: list[dict] = []          # f'c declarado contra el minimo del archivo
+        self.alternativas: list[dict] = []     # que cambia con otros datos de diseno
+        self.resistencia: dict = {}
+        self.pretensado: dict = {}
         self.pendientes: list[str] = list(datos.get("no_leido", []))
         p = datos.get("puente") or {}
         self.tablero, self.viga = p.get("tablero") or {}, p.get("viga") or {}
@@ -53,12 +45,11 @@ class Memoria:
             self.pendientes.append("Seccion de viga sin geometria de viga I: no se calcula a mano.")
 
     # ---- utilidades -------------------------------------------------------
+    def casos(self) -> dict:
+        return {**CASOS_DEFECTO, **(self.cfg.get("casos") or {})}
+
     def peso(self, material: str):
         return (self.d.get("materiales", {}).get(material) or {}).get("peso")
-
-    def fc(self, material: str):
-        dado = (self.cfg.get("fc_kPa") or {}).get(material)
-        return dado or (self.d.get("materiales", {}).get(material) or {}).get("fc")
 
     def compara(self, grupo, que, formula, sustitucion, esperado, leido, unidad, tol=None):
         tol = tol if tol is not None else self.cfg.get("tolerancia_pct", 1.0)
@@ -67,10 +58,6 @@ class Memoria:
             grupo=grupo, que=que, formula=formula, sustitucion=sustitucion, esperado=esperado, leido=leido,
             unidad=unidad, tol=tol, dif=dif,
             veredicto=COINCIDE if dif is not None and abs(dif) <= tol else REVISAR))
-
-    def tributario(self, viga: int) -> float:
-        t = self.tablero
-        return t["voladizo"] + t["separacion"] / 2 if viga in (1, t["vigas"]) else t["separacion"]
 
     def tension(self, caso: str, viga: int, punto: str) -> dict | None:
         return (((self.d.get("resultados", {}).get("tensiones") or {}).get(caso) or {}).get(str(viga)) or {}).get(punto)
@@ -93,20 +80,38 @@ class Memoria:
                 return i
         return None
 
+    def patrones_en_etapas(self) -> tuple:
+        """(patrones del caso por etapas, de donde se saben) o (None, '')."""
+        caso = self.caso_por_etapas()
+        for c in self.d.get("casos", []):
+            if c["nombre"] == caso and c.get("patrones"):
+                return set(c["patrones"]), "leído del modelo"
+        dado = self.cfg.get("patrones_en_etapas")
+        if dado and dado.get("valor") and dado.get("fuente"):
+            return set(dado["valor"]), dado["fuente"]
+        return None, ""
+
+    def y_tablero(self):
+        """Centro de gravedad de la seccion compuesta de todo el tablero, desde el fondo de la viga."""
+        t, mats = self.tablero, self.d.get("materiales", {})
+        ev = (mats.get(self.viga.get("material")) or {}).get("E")
+        el = (mats.get(t.get("material_losa")) or {}).get("E")
+        if not (self.props and ev and el):
+            return None
+        vigas, losa = t["vigas"] * self.props["area"], el / ev * t["ancho"] * t["losa"]
+        return (vigas * self.props["yb"] + losa * (self.viga["canto"] + t["losa"] / 2)) / (vigas + losa)
+
     # ---- comprobaciones ---------------------------------------------------
     def calcular(self) -> "Memoria":
         for paso in (self._seccion, self._peso_propio, self._cargas, self._etapa_viga_sola,
-                     self._pretensado, self._limites_tension):
+                     self._pretensado, self._limites_tension, self._minimo_fc, self._resistencia,
+                     self._supuestos):
             try:
                 paso()
             except (KeyError, TypeError, IndexError, ZeroDivisionError) as e:
                 self.pendientes.append("%s: faltan datos (%s: %s)." % (paso.__name__.strip("_"),
                                                                        type(e).__name__, e))
-        for n, m in self.d.get("materiales", {}).items():
-            dado = (self.cfg.get("fc_kPa") or {}).get(n)
-            if dado and m.get("fc") and abs(dado / m["fc"] - 1) > 0.01:
-                self.pendientes.append("Material «%s»: el modelo tiene f'c = %s kPa y los límites usan %s kPa (memoria.json). "
-                                       "Hay que aclarar cuál es el correcto." % (n, num(m["fc"], 0), num(dado, 0)))
+        self._alternativas()
         return self
 
     def _seccion(self):
@@ -163,7 +168,7 @@ class Memoria:
             return
         p = self.props
         g = self.peso(self.viga["material"])
-        viga = (self.tablero["vigas"] + 1) // 2
+        viga = viga_interior(self.tablero["vigas"])
         s = self.tension(caso, viga, "viga_inf")
         if not (g and s and s.get("por_paso")):
             self.pendientes.append("Etapa de viga sola: sin tensión leída por paso.")
@@ -182,30 +187,28 @@ class Memoria:
         if not (self.L and self.props):
             self.pendientes.append("Pretensado: fórmulas solo para una luz con viga I.")
             return
-        viga = (self.tablero["vigas"] + 1) // 2
-        cables = [t for t in tendones if t["viga"] == viga]
-        p, L = self.props, self.L
-        total, suma_y = 0.0, 0.0
-        for t in cables:
-            if t.get("tesado") != "inicio" and t.get("tesado") != "fin":
-                self.pendientes.append("Tendón %s con tesado por ambos extremos: fricción no calculada." % t["nombre"])
-                return
-            f = t["y_anclaje"] - t["y_centro"]
-            alfa = 4 * f / L
-            x = L / 2
-            fuerza = t["tension_gato"] * t["area"] * math.exp(-(t["mu"] * alfa + t["k"] * x))
-            total += fuerza
-            suma_y += fuerza * t["y_centro"]
-        if not total:
+        viga = viga_interior(self.tablero["vigas"])
+        suyos = cables.utiles(tendones, viga)
+        if not suyos:
+            self.pendientes.append("Pretensado: la viga %d no tiene tendones con trazado y un solo extremo de "
+                                   "tesado; la fricción no se calcula." % viga)
             return
-        yc = suma_y / total
-        self.pretensado = {"viga": viga, "P_friccion": total, "y": yc, "e": p["yb"] - yc, "cables": len(cables)}
+        p, L = self.props, self.L
+        total = sum(cables.friccion(t, L / 2, L) for t in suyos)
+        yc = cables.centro(suyos, L / 2, L)
+        self.pretensado = {"viga": viga, "P_friccion": total, "y": yc, "e": p["yb"] - yc, "cables": len(suyos)}
         paso = self.paso_transferencia(caso, viga) if caso else None
         if paso is None:
             self.pendientes.append("Pretensado: no se identificó la etapa de tesado en el modelo.")
             return
         n = abs(self.d["resultados"]["fuerzas_viga"][caso][str(viga)]["N_por_paso"][paso])
-        self.pretensado.update(P_modelo=n, paso=paso + 1, perdida_pct=100 * (1 - n / total))
+        self.pretensado.update(P_modelo=n, paso=paso + 1, menos_pct=100 * (1 - n / total),
+                               mas_pct=100 * (total / n - 1))
+        ep = valor(self.entradas, "Ep_MPa")
+        ec = (self.d.get("materiales", {}).get(self.viga["material"]) or {}).get("E")
+        if ep and ec:
+            k = cables.acortamiento(suyos, L / 2, L, p, ep * 1000 / ec)
+            self.pretensado.update(k=k, P_propia=total / (1 + k))
         s = self.tension(caso, viga, "viga_inf")
         g = self.peso(self.viga["material"])
         if s and s.get("por_paso") and g:
@@ -217,50 +220,87 @@ class Memoria:
                          "P = %s kN (del modelo); e = %s m; M = %s kN·m" % (num(n), num(e, 4), num(m)),
                          calc, s["por_paso"][paso], "kPa", self.cfg.get("tolerancia_tension_pct", 3.0))
 
-    def _limite(self, que, valor, limite, formula, sentido, fuente, viga):
-        cumple = valor >= limite - 1e-6 if sentido == "compresion" else valor <= limite + 1.0
-        self.limites.append(dict(que=que, viga=viga, valor=valor, limite=limite, formula=formula, fuente=fuente,
-                                 veredicto=CUMPLE if cumple else NO_CUMPLE))
-
     def _limites_tension(self):
-        lim = self.cfg.get("limites") or []
-        if not lim:
-            self.pendientes.append("No se declararon límites de tensión: ninguna comprobación de cumple / no cumple.")
+        if not self.archivo.get("limites"):
+            self.pendientes.append("No se dio un archivo de límites de tensión (limites_archivo): ninguna "
+                                   "comprobación de cumple / no cumple.")
             return
+        self.limites = Limites(self, self.archivo).evaluar()
+
+    def _minimo_fc(self):
+        regla = self.archivo.get("minimo_fc") or {}
+        minimo = regla.get("valor_MPa")
+        if not minimo:
+            if regla:
+                self.pendientes.append("Mínimo de f'c sin evaluar: el archivo de límites no trae su número.")
+            return
+        for que, clave in (("f'c de la viga", "fc_viga_MPa"), ("f'c de la losa", "fc_losa_MPa")):
+            x = valor(self.entradas, clave)
+            if x is not None:
+                self.minimos.append(dict(que=que, valor=x, minimo=minimo, fuente=regla.get("fuente", ""),
+                                         veredicto=CUMPLE if x >= minimo else NO_CUMPLE))
+
+    def _resistencia(self):
+        r = self.resistencia = Resistencia(self, self.archivo).calcular()
+        if r.get("motivo"):
+            self.pendientes.append("Resistencia última a flexión y cortante y carga viva por viga: %s." % r["motivo"])
+            return
+        if r["cargas_fuera"]:
+            self.pendientes.append("Resistencia última: estas cargas del modelo no están en resistencia.cargas_DC ni "
+                                   "cargas_DW y no se suman: " + ", ".join(r["cargas_fuera"]) + ".")
+        if r["viva"]["fuera_de_rango"]:
+            self.pendientes.append("Fórmulas de reparto usadas FUERA DE SU RANGO (%s): revisar la flexión y el "
+                                   "cortante por otra vía." % ", ".join(r["viva"]["fuera_de_rango"]))
+        if r["viva"]["aviso_modelo"]:
+            self.pendientes.append("Reparto del modelo sin calcular: %s." % r["viva"]["aviso_modelo"])
+
+    def _supuestos(self):
+        """Lo que el modelo o el calculo dan por hecho y hay que leer junto a los veredictos."""
+        for clave, papel in (("fc_viga_MPa", self.viga.get("material")),
+                             ("fc_losa_MPa", self.tablero.get("material_losa"))):
+            dado = valor(self.entradas, clave)
+            modelo = (self.d.get("materiales", {}).get(papel) or {}).get("fc")
+            if dado and modelo and abs(dado * 1000 / modelo - 1) > 0.01:
+                self.pendientes.append("Material «%s»: el modelo tiene f'c = %s MPa y esta memoria usa %s MPa. Hay "
+                                       "que aclarar cuál es el correcto." % (papel, num(modelo / 1000, 1), num(dado, 1)))
+        tendones = self.d.get("tendones") or []
+        if tendones:
+            self.pendientes.append("Las propiedades de sección del cálculo a mano son brutas: no descuentan los "
+                                   "ductos ni suman el acero de pretensado.")
+            self.pendientes.append("Tesado: el modelo tensa todos los tendones a la vez. Tensando por orden la "
+                                   "pérdida elástica es menor, y con ella quedan más fuerza, más compresión al "
+                                   "transferir y más tensión en el cordón.")
+            if all(not t.get("cuna") for t in tendones):
+                self.pendientes.append("Penetración de cuña nula en el modelo.")
+            if all(not any(t.get("perdidas_diferidas") or []) for t in tendones):
+                self.pendientes.append("Pérdidas diferidas (fluencia, retracción, relajación) en cero en el modelo: "
+                                       "los veredictos de servicio son optimistas.")
+        self._traccion_intermedia()
+        tensiones = self.d.get("resultados", {}).get("tensiones") or {}
+        if tensiones:
+            leidas = sorted({int(v) for c in tensiones.values() for v in c})
+            total = self.tablero.get("vigas")
+            self.pendientes.append("Tensiones: solo el centro de la luz y un punto por borde, el medio del ancho "
+                                   "del ala (y de su franja de losa). No se mira la variación a lo ancho, ni otras "
+                                   "secciones.")
+            if total and leidas[-1] < total:
+                self.pendientes.append("Tensiones y límites: solo vigas %d a %d de %d; se supone simetría "
+                                       "transversal, que no se comprueba." % (leidas[0], leidas[-1], total))
+
+    def _traccion_intermedia(self):
+        """Las etapas intermedias solo se comparan a compresion: si hay traccion, se avisa."""
         caso = self.caso_por_etapas()
-        vigas = sorted({int(v) for c in (self.d.get("resultados", {}).get("tensiones") or {}).values() for v in c})
-        for l in lim:
-            origen = l.get("caso") or caso
-            fc = self.fc(l["material"]) if l["material"] != "@viga" else self.fc(self.viga["material"])
-            if l["material"] == "@losa":
-                fc = self.fc(self.tablero["material_losa"])
-            if not fc:
-                self.pendientes.append("Límite «%s»: sin f'c del material." % l["nombre"])
-                continue
-            if not l.get("fuente"):
-                self.pendientes.append("Límite «%s»: no dice de dónde sale; no se evalúa." % l["nombre"])
-                continue
-            hechas = 0
-            for v in vigas:
-                s = self.tension(origen, v, l["punto"]) if origen else None
-                if not s:
-                    continue
-                if l["estado"] == "transferencia":
-                    paso = self.paso_transferencia(origen, v)
-                    if paso is None or not s.get("por_paso"):
-                        continue
-                    valor = s["por_paso"][paso]
-                else:
-                    clave = "max_por_paso" if l["sentido"] == "traccion" else "min_por_paso"
-                    serie = s.get(clave) or s.get("por_paso")
-                    if not serie:
-                        continue
-                    valor = serie[-1]
-                limite = -l["factor_fc"] * fc if l["sentido"] == "compresion" else l.get("limite_kPa", 0.0)
-                formula = ("σ ≥ −%s·f'c = %s kPa" % (l["factor_fc"], num(limite, 0))
-                           if l["sentido"] == "compresion" else "σ ≤ %s kPa" % num(limite, 0))
-                self._limite(l["nombre"], valor, limite, formula, l["sentido"], l["fuente"], v)
-                hechas += 1
-            if not hechas:
-                self.pendientes.append("Límite «%s»: el modelo leído no tiene la tensión «%s» del caso %s."
-                                       % (l["nombre"], l["punto"], origen or "por etapas"))
+        for v, puntos in ((self.d.get("resultados", {}).get("tensiones") or {}).get(caso) or {}).items():
+            t = self.paso_transferencia(caso, int(v))
+            for punto in ("viga_inf", "viga_sup"):
+                serie = (puntos.get(punto) or {}).get("por_paso") or []
+                if t is not None and any(x > 1.0 for x in serie[t + 1:-1]):
+                    self.pendientes.append("Hay tracción en una etapa intermedia (viga %s, %s) y no se compara con "
+                                           "ningún límite." % (v, punto))
+
+    def _alternativas(self):
+        for alt in self.cfg.get("alternativas") or []:
+            otra = {**self.cfg, "datos_diseno": {**self.entradas, **alt["datos_diseno"]}, "alternativas": []}
+            m = Memoria(self.d, otra, self.archivo or None).calcular()
+            self.alternativas.append({"nombre": alt["nombre"], "cambios": cambios(self.limites, m.limites),
+                                      "memoria": m})

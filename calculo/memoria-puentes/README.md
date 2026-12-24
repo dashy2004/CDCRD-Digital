@@ -20,8 +20,9 @@ La carpeta de salida va **fuera del repositorio**: `datos.json`, capturas y memo
 
 ## Qué produce
 
-Datos de entrada, capturas, cálculo a mano con sustitución contrastado con el modelo, resultados, cumple /
-no cumple y la lista de lo no comprobado. Lo que no se puede leer o calcular se declara; no se supone.
+Datos de diseño con su fuente, datos del modelo, capturas, cálculo a mano contrastado con el modelo,
+resultados, límites de tensión (cumple / no cumple / no evaluado), carga viva por viga, flexión y cortante
+últimos y la lista de lo no comprobado. Lo que no se puede leer o calcular se declara; no se supone.
 
 El PDF necesita Microsoft Word (`word_pdf.ps1` de `memoria-diseno`). El DOCX no.
 
@@ -51,25 +52,64 @@ Con `--modelo`, el original debe estar fuera de `<salida>\trabajo` y la instanci
 
 ## memoria.json
 
-Se crea en la carpeta de salida la primera vez.
+Se crea en la carpeta de salida la primera vez, con los datos obligatorios en blanco: hay que completarlos.
+
+### Datos de diseño (`datos_diseno`)
+
+Cada uno es `{"valor": ..., "fuente": "de dónde sale"}`. Sin fuente, o sin un obligatorio, no se genera nada.
+`"valor": null` significa «sin decidir»: lo que depende de él sale **NO EVALUADO**.
+
+| Obligatorios | |
+|---|---|
+| `fc_viga_MPa`, `fc_losa_MPa` | f'c de diseño (puede no ser el del modelo; la memoria avisa) |
+| `fci_MPa` | f'ci al tensar; sin él se informa el mínimo que haría falta |
+| `exposicion` | `moderada` o `severa` |
+| `reparto_viva` | `formula` (fórmulas de reparto) o `modelo` (análisis del modelo, para la flexión) |
+
+Opcionales: `ductos_inyectados`, `phi_w`, `Ep_MPa`, `fpu_MPa`, `fpy_MPa`, `armadura_adherida_superior`,
+`sigma_cable_servicio_MPa`. Lo que no se declare y haga falta queda sin evaluar.
+
+### Límites (`limites_archivo`)
+
+Ningún límite va en el código. El archivo JSON trae `limites` (con `id`, `punto`, `sentido`, `coeficiente`,
+`base` = `fci`, `sqrt_fci`, `fc`, `phiw_fc`, `sqrt_fc`, `fpy`, `fpu` o `constante`, `tope_MPa`,
+`combinacion`, `expresion`, `fuente_U2`), `parametros` (`fpu_MPa`, `fpy_MPa`) y `minimo_fc.valor_MPa`.
+El generador solo sabe qué estado del modelo corresponde a cada `id` (`limites.py`, `USO`); ejemplo en
+`ejemplo\limites_demo.json`. Ruta absoluta o relativa a la carpeta de `memoria.json`. Una clave desconocida, un
+`sentido` o `punto` mal escrito o un `id` repetido rechazan el archivo entero. Si falta la tensión de alguna de
+las vigas que se leen, el límite no sale CUMPLE.
+
+### Resistencia (`resistencia`)
+
+`de_m` (eje de la viga exterior a la cara del bordillo), `cargas_DC` y `cargas_DW` (nombres de las cargas
+del modelo, además del peso de viga y losa), `fy_estribos_MPa`, `ducto_mm`, `fuente` y, opcional, `k_fps`.
+Las dos listas de cargas son obligatorias (`[]` si no hay) y las cargas del
+modelo que no estén en ninguna se avisan. Sin estos datos el capítulo dice qué falta.
+
+### Lo demás
 
 | Clave | Para qué |
 |---|---|
 | `titulo`, `subtitulo`, `elaboro`, `reviso`, `estado`, `marca`, `aviso` | portada |
 | `puente` | cuál, si el modelo tiene varios |
-| `limites` | criterios de cumple / no cumple: `estado` (`transferencia` o `servicio`), `punto` (`viga_inf`, `viga_sup`, `losa_sup`), `material` (`@viga`, `@losa` o nombre), `sentido`, `factor_fc` o `limite_kPa`, y `fuente`. Sin `fuente` no se evalúa. |
+| `alternativas` | `[{"nombre": ..., "datos_diseno": {...}}]`: qué veredictos de tensión cambian |
+| `casos` | nombres de `servicio_I`, `servicio_III`, `fatiga` y `viva` en el modelo; con varios casos móviles, sin `viva` no hay reparto del modelo |
+| `patrones_en_etapas` | `{"valor": [...], "fuente": ...}` si el `datos.json` es anterior a que se leyera |
 | `combinaciones` | `{"NOMBRE": [["caso", factor]]}`; se crean solo en la copia propia |
 | `casos_resultados` | casos o combinaciones a reportar; vacío = por etapas, móviles y combinaciones |
 | `paso_transferencia` | etapa del tesado si la detección automática no sirve |
 | `tolerancia_pct`, `tolerancia_tension_pct` | márgenes del contraste |
+| `no_comprobado_extra` | líneas propias del proyecto para el último capítulo |
 | `capturas` | `false` para no tomarlas |
-
-No hay límites normativos por defecto: los pone el ingeniero y dice de dónde salen.
 
 ## Alcance
 
 Un puente de una luz con vigas I prefabricadas. Con otra geometría se leen los datos, pero las fórmulas de
-luz simple no se aplican y queda dicho en el último capítulo.
+luz simple no se aplican y queda dicho en el último capítulo. El caso de fatiga, si se indica, debe traer
+solo la carga de fatiga ya mayorada; el generador le suma la mitad de las permanentes.
+
+No calcula: pérdidas diferidas, ductos sin inyectar en flexión y cortante, armadura mínima, cortante
+horizontal, torsión, anclajes ni flechas. El reparto de cortante sale siempre de las fórmulas.
 
 ## Pruebas
 

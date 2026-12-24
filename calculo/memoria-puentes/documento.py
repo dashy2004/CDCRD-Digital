@@ -13,7 +13,9 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
-from calculos import CUMPLE, NO_CUMPLE, REVISAR, Memoria, num
+import capitulos
+from calculos import NO_CUMPLE, REVISAR, Memoria, num
+from nucleo import NO_EVALUADO
 
 F_TXT, F_UI = "Cambria", "Segoe UI"
 TEAL, TINTA, GRIS = RGBColor(0x0F, 0x5C, 0x66), RGBColor(0x1F, 0x29, 0x33), RGBColor(0x5F, 0x6B, 0x76)
@@ -157,8 +159,29 @@ def _v(x, nd=2, unidad=""):
     return "—" if x is None else num(x, nd) + unidad
 
 
-def generar(datos: dict, cfg: dict, salida: str, carpeta_datos: str) -> Memoria:
-    mem = Memoria(datos, cfg).calcular()
+def _pendientes_del_documento(mem: Memoria, datos: dict, carpeta_datos: str) -> tuple:
+    """Anota lo que sabe el documento antes del resumen, para que su cuenta cuadre con el ultimo capitulo."""
+    en_etapas, de_donde = mem.patrones_en_etapas()
+    fuera = []
+    if datos.get("cargas"):
+        if en_etapas is None:
+            mem.pendientes.append("No se sabe qué cargas de la tabla entran en el caso por etapas.")
+        else:
+            fuera = sorted({c["patron"] for c in datos["cargas"] if c["valor"] and c["patron"] not in en_etapas})
+        if fuera:
+            mem.pendientes.append("Cargas del modelo que NO están en el caso por etapas y por tanto no entran "
+                                  "en sus tensiones ni en los Servicios que lo suman: " + ", ".join(fuera) + ".")
+    capturas = datos.get("capturas", [])
+    mem.pendientes += ["Falta la captura «%s»." % c["titulo"] for c in capturas
+                       if not os.path.isfile(os.path.join(carpeta_datos, c["archivo"]))]
+    if not capturas:
+        mem.pendientes.append("Sin capturas del modelo en esta corrida.")
+    return en_etapas, de_donde, fuera
+
+
+def generar(datos: dict, cfg: dict, salida: str, carpeta_datos: str, archivo_limites: dict | None = None) -> Memoria:
+    mem = Memoria(datos, cfg, archivo_limites).calcular()
+    en_etapas, de_donde, fuera = _pendientes_del_documento(mem, datos, carpeta_datos)
     marca = cfg.get("marca", "BORRADOR")
     d = Documento(marca)
     puente = datos.get("puente") or {}
@@ -178,22 +201,30 @@ def generar(datos: dict, cfg: dict, salida: str, carpeta_datos: str) -> Memoria:
         ["Elaboró", cfg.get("elaboro") or "(pendiente)"],
         ["Revisó", cfg.get("reviso") or "(pendiente)"],
         ["Estado", cfg.get("estado", "Borrador para revisión")]], [4, 13], pt=9, izq=(0, 1))
-    n_no = sum(1 for l in mem.limites if l["veredicto"] == NO_CUMPLE)
     n_rev = sum(1 for c in mem.comprobaciones if c["veredicto"] == REVISAR)
     d.h2("Resumen")
+    resistencia = capitulos.resumen_resistencia(mem)
+    mal_limites = not mem.limites or any(f["veredicto"] in (NO_CUMPLE, NO_EVALUADO) for f in mem.limites)
+    mal_resistencia = any(x in resistencia for x in ("NO CUMPLE", "INSUFICIENTE", "REVISAR", "sin contar",
+                                                     "no calculada"))
+    mal_minimos = any(m["veredicto"] == NO_CUMPLE for m in mem.minimos)
     d.tabla(None, ["Grupo", "Resultado"], [
         ["Contraste del modelo con el cálculo a mano",
          "%d de %d coinciden" % (len(mem.comprobaciones) - n_rev, len(mem.comprobaciones))],
-        ["Límites de tensión declarados",
-         "%d de %d cumplen; %d NO CUMPLEN" % (len(mem.limites) - n_no, len(mem.limites), n_no)
-         if mem.limites else "no evaluados"],
+        ["Límites de tensión", capitulos.resumen_limites(mem)],
+        ["Resistencia última", resistencia],
+        ["Resistencia mínima del hormigón", capitulos.resumen_minimos(mem)],
+        ["Datos de diseño sin decidir",
+         ", ".join(capitulos.NOMBRES[k] for k, v in mem.entradas.items() if v["valor"] is None) or "ninguno"],
         ["Puntos sin comprobar", "%d (último capítulo)" % (len(mem.pendientes) + len(FUERA))]],
-        [9, 8], warn=tuple(i for i, malo in ((0, n_rev), (1, n_no or not mem.limites)) if malo), pt=9, izq=(0, 1))
+        [6, 11], warn=tuple(i for i, malo in enumerate((n_rev, mal_limites, mal_resistencia, mal_minimos)) if malo),
+        pt=9, izq=(0, 1))
     d.nota("Documento generado por programa desde el modelo, sin asistente de IA. No sustituye la revisión ni la "
            "firma del ingeniero responsable. " + cfg.get("aviso", ""))
 
     # ---- 1. datos de entrada ---------------------------------------------------
     d.h1("Datos de entrada")
+    capitulos.datos_de_diseno(d, mem)
     d.h2("Geometría")
     d.tabla("Geometría del puente", ["Parámetro", "Valor"], [
         ["Luces", " + ".join(num(x, 2) for x in puente.get("luces", [])) + " m"],
@@ -209,7 +240,8 @@ def generar(datos: dict, cfg: dict, salida: str, carpeta_datos: str) -> Memoria:
                 [[num(viga[k], 3) for k in ("canto", "ancho_ala", "espesor_ala", "cartela_superior", "alma",
                                             "cartela_inferior", "ancho_bulbo", "espesor_bulbo")]], [1] * 8, izq=())
     d.h2("Materiales")
-    d.tabla("Materiales del modelo", ["Material", "f'c (kPa)", "E (kPa)", "Peso (kN/m³)"],
+    d.tabla("Materiales del modelo (su f'c puede no ser el de diseño)",
+            ["Material", "f'c (kPa)", "E (kPa)", "Peso (kN/m³)"],
             [[n, _v(m.get("fc"), 0), _v(m.get("E"), 0), _v(m.get("peso"), 2)]
              for n, m in datos.get("materiales", {}).items()], [5, 4, 4, 4])
     if datos.get("tendones"):
@@ -227,12 +259,20 @@ def generar(datos: dict, cfg: dict, salida: str, carpeta_datos: str) -> Memoria:
                 izq=())
     d.h2("Cargas, casos y vehículos")
     if datos.get("cargas"):
+        usadas = [c for c in datos["cargas"] if c["valor"]]
+        marca_etapa = lambda c: "no se sabe" if en_etapas is None else "sí" if c["patron"] in en_etapas else "NO"
         d.tabla("Cargas permanentes sobre el tablero", ["Patrón", "Tipo", "Definición", "Valor", "Ancho (m)",
-                                                        "Desde – hasta (m)"],
+                                                        "Desde – hasta (m)", "En el caso por etapas"],
                 [[c["patron"], c["tipo"], c.get("nombre", ""),
                   num(c["valor"], 3) + (" kN/m²" if c["tipo"] == "superficie" else " kN/m"),
-                  _v(c.get("ancho"), 2), "%s – %s" % (num(c["desde"], 2), num(c["hasta"], 2))]
-                 for c in datos["cargas"] if c["valor"]], [3, 2.4, 3.4, 3, 2, 3], izq=(0,))
+                  _v(c.get("ancho"), 2), "%s – %s" % (num(c["desde"], 2), num(c["hasta"], 2)), marca_etapa(c)]
+                 for c in usadas], [3, 2.1, 3.4, 2.6, 1.5, 2.3, 2], pt=8, izq=(0,),
+                warn=tuple(i for i, c in enumerate(usadas) if marca_etapa(c) != "sí"))
+        if en_etapas is not None:
+            d.nota("Qué entra en el caso por etapas: %s." % de_donde)
+            if fuera:
+                d.par("Los patrones %s figuran en el modelo pero NO están en el caso por etapas: sus efectos no están "
+                      "en las tensiones de esta memoria." % ", ".join(fuera), italic=True)
     ceros = sum(1 for c in datos.get("cargas", []) if not c["valor"])
     if ceros:
         d.par("Se omiten de la tabla %d cargas del modelo con valor cero." % ceros, italic=True)
@@ -256,11 +296,8 @@ def generar(datos: dict, cfg: dict, salida: str, carpeta_datos: str) -> Memoria:
     for ruta, titulo in capturas:
         if os.path.isfile(ruta):
             d.figura(ruta, titulo, 9.0)
-        else:
-            mem.pendientes.append("Falta la captura «%s»." % titulo)
     if not capturas:
         d.par("No hay capturas del modelo.", italic=True)
-        mem.pendientes.append("Sin capturas del modelo en esta corrida.")
     d.h2("Diagnóstico automático del modelo")
     if datos.get("diagnostico"):
         d.tabla("Avisos", ["Aviso", "Dónde", "Por qué"],
@@ -288,16 +325,23 @@ def generar(datos: dict, cfg: dict, salida: str, carpeta_datos: str) -> Memoria:
     pre = getattr(mem, "pretensado", None)
     if pre:
         d.h2("Fuerza de pretensado en el centro de la luz")
-        d.par("P(L/2) = Σ Aₚ·σ gato · e^−(μ·α + k·L/2), con α = 4·(y anclaje − y centro)/L", 9.5, after=2, keep=True)
+        d.par("P por fricción = Σ Aₚ·σ gato · e^−(μ·α + k·L/2), con α = 4·(y anclaje − y centro)/L. "
+              "Con acortamiento simultáneo: P = P fricción / (1 + k), k = n·(Aps/A)·(1 + e²·A/I).",
+              9.5, after=2, keep=True)
         filas = [["Viga", str(pre["viga"])], ["Cables", str(pre["cables"])],
                  ["P por fricción", num(pre["P_friccion"], 0) + " kN"],
                  ["Excentricidad del grupo, e = yb − y", num(pre["e"], 4) + " m"]]
         if "P_modelo" in pre:
             filas += [["P del modelo tras el tesado", num(pre["P_modelo"], 0) + " kN"],
-                      ["Diferencia (acortamiento elástico, cuña y lo que calcule el análisis)",
-                       num(pre["perdida_pct"], 1) + " %"]]
+                      ["El modelo da menos que la fricción (base: P por fricción)", num(pre["menos_pct"], 1) + " %"],
+                      ["La fricción da más que el modelo (base: P del modelo)", num(pre["mas_pct"], 1) + " %"]]
+        if "P_propia" in pre:
+            filas += [["k del acortamiento elástico", num(pre["k"], 4)],
+                      ["P a mano con acortamiento simultáneo", num(pre["P_propia"], 0) + " kN"]]
         d.tabla("Fuerza de los cables", ["Magnitud", "Valor"], filas, [11, 6])
-        d.nota("La diferencia de fuerza es informativa: no tiene límite declarado.")
+        d.nota("La pérdida frente a la fricción es el acortamiento elástico del hormigón al tensar a la vez; no "
+               "tiene límite declarado." if "P_propia" in pre else
+               "La diferencia de fuerza es informativa: no tiene límite declarado.")
 
     # ---- 4. resultados -------------------------------------------------------------
     d.h1("Resultados del análisis")
@@ -305,6 +349,12 @@ def generar(datos: dict, cfg: dict, salida: str, carpeta_datos: str) -> Memoria:
     if base:
         d.tabla("Reacción vertical total en la base", ["Caso", "FZ (kN)"],
                 [[c, num(v, 1)] for c, v in base.items()], [9, 8])
+    nombres_etapas = next((c["etapas"] for c in datos.get("casos", []) if c.get("etapas")), [])
+    if nombres_etapas:
+        d.par("Etapas, en el orden en que aparecen los valores: " +
+              "; ".join("%d = %s" % (i + 1, n) for i, n in enumerate(nombres_etapas)) + ".")
+    d.par("Se leen solo el centro de la luz (estación L/2) y un punto por borde: el medio del ancho del ala de la "
+          "viga (y de su franja de losa). La variación a lo ancho no se mira.", italic=True)
     for caso, por_viga in (res.get("tensiones") or {}).items():
         filas = []
         for v, puntos in sorted(por_viga.items(), key=lambda kv: int(kv[0])):
@@ -320,6 +370,7 @@ def generar(datos: dict, cfg: dict, salida: str, carpeta_datos: str) -> Memoria:
         d.tabla("Tensiones en el centro de la luz, caso «%s» (kPa%s)" % (caso, "; por etapa" if any(
             s.get("por_paso") for p in por_viga.values() for s in p.values()) else ""),
                 ["Viga", "Punto", "Tensión"], filas, [1.5, 3.5, 12], izq=(1,))
+    con_fuerzas = False
     for caso, por_viga in (res.get("fuerzas_viga") or {}).items():
         filas = []
         for v, f in sorted(por_viga.items(), key=lambda kv: int(kv[0])):
@@ -334,29 +385,18 @@ def generar(datos: dict, cfg: dict, salida: str, carpeta_datos: str) -> Memoria:
         por_etapa = any(f.get("M_por_paso") for f in por_viga.values())
         d.tabla("Fuerzas del hormigón por viga, caso «%s» (%s)" % (caso, "por etapa" if por_etapa else "máx / mín"),
                 ["Viga", "N (kN)", "M3 (kN·m)"], filas, [1.5, 7.5, 8], izq=())
+        con_fuerzas = True
+    if con_fuerzas:
+        y = mem.y_tablero()
+        d.nota("En las tablas de fuerzas, M3 y N por viga están referidos al centro de gravedad de la sección "
+               "compuesta de todo el tablero%s, no al de la viga: M3 no es el momento de la viga sola, tampoco en las "
+               "etapas sin losa." % ("" if y is None else " (y = %s m sobre el fondo de la viga)" % num(y, 3)))
 
-    # ---- 5. cumple / no cumple ----------------------------------------------------
-    d.h1("Cumple / no cumple")
-    if mem.limites:
-        d.tabla("Límites de tensión declarados",
-                ["Comprobación", "Viga", "σ (kPa)", "Criterio", "Veredicto"],
-                [[l["que"], str(l["viga"]), num(l["valor"], 0), l["formula"], l["veredicto"]] for l in mem.limites],
-                [6, 1.2, 2.2, 4.6, 2.6], warn=tuple(i for i, l in enumerate(mem.limites) if l["veredicto"] != CUMPLE))
-        d.h2("De dónde sale cada límite")
-        vistos = {}
-        for l in mem.limites:
-            vistos[l["que"]] = l["fuente"]
-        d.tabla("Origen de los límites", ["Comprobación", "Origen declarado"], [[k, v] for k, v in vistos.items()],
-                [6, 11], izq=(0, 1))
-    else:
-        d.par("No se evaluó ningún límite.", italic=True)
+    # ---- 5 y 6. criterios ---------------------------------------------------------
+    capitulos.cumple_no_cumple(d, mem)
+    capitulos.resistencia(d, mem)
 
-    # ---- 6. no comprobado -------------------------------------------------------------
-    leidas = [int(v) for por_viga in (res.get("tensiones") or {}).values() for v in por_viga]
-    total = (datos.get("puente") or {}).get("tablero", {}).get("vigas")
-    if leidas and total and max(leidas) < total:
-        mem.pendientes.append("Tensiones y límites: solo vigas 1 a %d de %d; se supone simetría transversal, "
-                              "que no se comprueba." % (max(leidas), total))
+    # ---- 7. no comprobado -------------------------------------------------------------
     d.h1("Lo no comprobado")
     d.par("Esta memoria no cubre lo siguiente. Hay que resolverlo por otra vía antes de usar el diseño.")
     for x in mem.pendientes + list(cfg.get("no_comprobado_extra", [])) + FUERA:
@@ -367,11 +407,10 @@ def generar(datos: dict, cfg: dict, salida: str, carpeta_datos: str) -> Memoria:
 
 
 FUERA = [
-    "Resistencia última a flexión y a cortante; armadura pasiva.",
-    "Secciones distintas del centro de la luz, zonas de anclaje y sección de apoyo.",
+    "Armadura mínima a flexión, armadura pasiva, cortante horizontal viga-losa, torsión y zonas de anclaje.",
+    "Secciones distintas del centro de la luz para las tensiones, y la sección de apoyo.",
     "Flechas y contraflechas contra un límite.",
-    "Pérdidas diferidas (fluencia, retracción, relajación) salvo las declaradas en el modelo.",
     "Apoyos, subestructura, cimentaciones, juntas y barandas.",
-    "Sismo, viento, temperatura, frenado y fatiga.",
+    "Sismo, viento, temperatura y frenado.",
     "Vigencia del reglamento y de la carga viva usados en el modelo.",
 ]

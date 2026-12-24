@@ -3,6 +3,9 @@
   python memoria_puente.py --modelo copia.bdb --salida carpeta    # CSiBridge abierto sin modelo
   python memoria_puente.py --salida carpeta                        # igual, sobre la instancia ya abierta
   python memoria_puente.py --datos carpeta\\datos.json --salida carpeta   # solo regenera el documento
+
+memoria.json debe declarar en `datos_diseno` los f'c, el f'ci, la exposicion y el reparto de carga viva,
+cada uno con su fuente (ver README). Los limites de tension salen del archivo `limites_archivo`.
 """
 from __future__ import annotations
 
@@ -19,6 +22,8 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
 
 from documento import generar          # noqa: E402
+from entradas import EntradaIncompleta, plantilla, validar, validar_config      # noqa: E402
+from limites import validar_archivo      # noqa: E402
 
 log = logging.getLogger("memoria_puente")
 
@@ -26,8 +31,9 @@ CFG_DEFECTO = {
     "titulo": "", "subtitulo": "", "elaboro": "", "reviso": "", "marca": "BORRADOR",
     "estado": "Borrador para revisión", "puente": "", "aviso": "",
     "tolerancia_pct": 1.0, "tolerancia_tension_pct": 3.0,
-    "fc_kPa": {}, "paso_transferencia": None, "casos_resultados": [], "combinaciones": {},
-    "limites": [], "no_comprobado_extra": [], "capturas": True,
+    "datos_diseno": plantilla(), "limites_archivo": "", "resistencia": {}, "alternativas": [], "casos": {},
+    "patrones_en_etapas": None, "paso_transferencia": None, "casos_resultados": [], "combinaciones": {},
+    "no_comprobado_extra": [], "capturas": True,
 }
 
 
@@ -39,6 +45,28 @@ def leer_json(ruta: str) -> dict:
 def escribir_json(ruta: str, dato: dict) -> None:
     with open(ruta, "w", encoding="utf-8") as f:
         json.dump(dato, f, ensure_ascii=False, indent=2)
+
+
+def preparar_config(ruta_cfg: str) -> tuple:
+    """(configuracion validada, archivo de limites o None). Falla antes de tocar CSiBridge."""
+    cfg = {**CFG_DEFECTO, **leer_json(ruta_cfg)}
+    for vieja in ("fc_kPa", "limites"):
+        if vieja in cfg:
+            raise EntradaIncompleta("«%s» ya no se usa: el f'c va en datos_diseno y los límites en limites_archivo"
+                                    % vieja)
+    validar(cfg["datos_diseno"])
+    validar_config(cfg)
+    for alt in cfg["alternativas"]:
+        validar({**cfg["datos_diseno"], **alt["datos_diseno"]})
+    archivo = None
+    if cfg["limites_archivo"]:
+        ruta = os.path.join(os.path.dirname(os.path.abspath(ruta_cfg)), cfg["limites_archivo"])
+        if not os.path.isfile(ruta):
+            raise EntradaIncompleta("no existe el archivo de límites %s" % ruta)
+        archivo = leer_json(ruta)
+        validar_archivo(archivo)
+        cfg["_limites_nombre"] = os.path.basename(ruta)
+    return cfg, archivo
 
 
 def copiar_modelo(origen: str, carpeta: str) -> str:
@@ -120,7 +148,11 @@ def main(argv=None) -> int:
     ruta_cfg = args.config or os.path.join(args.salida, "memoria.json")
     if not os.path.isfile(ruta_cfg):
         escribir_json(ruta_cfg, CFG_DEFECTO)
-    cfg = {**CFG_DEFECTO, **leer_json(ruta_cfg)}
+    try:
+        cfg, archivo = preparar_config(ruta_cfg)
+    except EntradaIncompleta as e:
+        sys.stdout.write("%s\nComplete %s y repita.\n" % (e, ruta_cfg))
+        return 1
 
     ruta_datos = args.datos or os.path.join(args.salida, "datos.json")
     if args.datos:
@@ -130,7 +162,7 @@ def main(argv=None) -> int:
         escribir_json(ruta_datos, datos)
 
     docx = os.path.join(args.salida, "memoria-puente.docx")
-    mem = generar(datos, cfg, docx, os.path.dirname(os.path.abspath(ruta_datos)))
+    mem = generar(datos, cfg, docx, os.path.dirname(os.path.abspath(ruta_datos)), archivo)
     sys.stdout.write("DOCX: %s\ncomprobaciones: %d, limites: %d, sin comprobar: %d\n"
                      % (docx, len(mem.comprobaciones), len(mem.limites), len(mem.pendientes)))
     if not args.sin_pdf:

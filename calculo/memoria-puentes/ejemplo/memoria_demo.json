@@ -1,9 +1,28 @@
 {
   "titulo": "Puente de demostración (datos inventados)",
-  "limites": [
-    {"nombre": "Compresión en el fondo, transferencia", "estado": "transferencia", "punto": "viga_inf",
-     "material": "@viga", "sentido": "compresion", "factor_fc": 0.6, "fuente": "Valor de ejemplo"},
-    {"nombre": "Tracción nula en el fondo, servicio", "estado": "servicio", "punto": "viga_inf",
-     "material": "@viga", "sentido": "traccion", "limite_kPa": 0.0, "fuente": "Valor de ejemplo"}
+  "datos_diseno": {
+    "fc_viga_MPa": {"valor": 35.0, "fuente": "dato inventado para el ejemplo"},
+    "fc_losa_MPa": {"valor": 28.0, "fuente": "dato inventado para el ejemplo"},
+    "fci_MPa": {"valor": 28.0, "fuente": "dato inventado para el ejemplo"},
+    "exposicion": {"valor": "moderada", "fuente": "dato inventado para el ejemplo"},
+    "reparto_viva": {"valor": "formula", "fuente": "dato inventado para el ejemplo"},
+    "ductos_inyectados": {"valor": true, "fuente": "dato inventado para el ejemplo"},
+    "phi_w": {"valor": 1.0, "fuente": "dato inventado para el ejemplo"},
+    "Ep_MPa": {"valor": 197000.0, "fuente": "dato inventado para el ejemplo"}
+  },
+  "limites_archivo": "limites_demo.json",
+  "resistencia": {
+    "de_m": 0.5,
+    "cargas_DC": [],
+    "cargas_DW": ["CARPETA"],
+    "fy_estribos_MPa": 420.0,
+    "ducto_mm": 60.0,
+    "fuente": "datos inventados para el ejemplo"
+  },
+  "alternativas": [
+    {
+      "nombre": "f'ci sin decidir",
+      "datos_diseno": {"fci_MPa": {"valor": null, "fuente": "sin decidir"}}
+    }
   ]
 }
