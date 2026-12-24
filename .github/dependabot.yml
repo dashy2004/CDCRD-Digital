@@ -24,6 +24,11 @@ updates:
     labels: ["dependencias"]
     commit-message:
       prefix: "chore(deps)"
+    # El SDK mcp 2.x elimina mcp.server.fastmcp, que importan los servidores.
+    # Quitar esta regla solo al migrarlos.
+    ignore:
+      - dependency-name: "mcp"
+        versions: [">=2"]
     groups:
       python-menores:
         update-types: ["minor", "patch"]
