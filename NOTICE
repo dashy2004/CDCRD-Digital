@@ -6,11 +6,20 @@ este repositorio se distribuyen bajo la Licencia Apache 2.0 (archivo LICENSE).
 
 Esa licencia NO cubre el texto normativo:
 
-  El Código de Construcción de la República Dominicana (CDCRD) y sus reglamentos
-  son obra del MIVHED (Ministerio de la Vivienda, Habitat y Edificaciones). Este
-  repositorio reproduce su texto citando la fuente, conforme al artículo 41 de la
+  - Código de Construcción de la República Dominicana (CDCRD): obra del MIVHED
+    (Ministerio de la Vivienda, Habitat y Edificaciones).
+  - Reglamentos R-001, R-002, R-008, R-012 (portada M-012), R-013, R-014, R-024, R-026 y
+    R-033, y el documento de referencia sobre el túnel Ortega y Gasset-UASD: MOPC
+    (Ministerio de Obras Públicas y Comunicaciones), varios emitidos por la antigua SEOPC
+    (Secretaría de Estado de Obras Públicas y Comunicaciones).
+  - Reglamento técnico hidrosanitario DIG-PO-001 (2018): INAPA (Instituto Nacional de
+    Aguas Potables y Alcantarillados).
+  - Decreto 42-05, aguas para consumo humano: Poder Ejecutivo.
+
+  Este repositorio reproduce esos textos citando la fuente, conforme al artículo 41 de la
   Ley 65-00 sobre Derecho de Autor, con fines de consulta y trazabilidad. No es un
-  documento oficial: ante cualquier diferencia, manda el PDF publicado por el MIVHED.
+  documento oficial: ante cualquier diferencia, manda el documento publicado por la
+  institución que lo emitió.
 
 Las carpetas con contenido normativo (datos/, md/, corpus-reglamentos/,
-verificacion-vols/) conservan esa condición aunque se redistribuyan junto al código.
+corpus-inapa/, verificacion-vols/) conservan esa condición aunque se redistribuyan junto al código.

@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: >-
   Si usa este repositorio en un trabajo académico o profesional, cite el proyecto
-  con los datos siguientes. El texto normativo pertenece al MIVHED y debe citarse
-  por su fuente oficial (véase NOTICE).
+  con los datos siguientes. Los textos normativos pertenecen a las instituciones que
+  los emitieron y deben citarse por su fuente oficial (véase NOTICE).
 type: software
 title: "CDCRD-Digital: Código de Construcción de la República Dominicana con fuentes trazables y herramientas BIM"
 authors:
@@ -12,8 +12,8 @@ authors:
 repository-code: "https://github.com/dashy2004/CDCRD-Digital"
 url: "https://github.com/dashy2004/CDCRD-Digital"
 license: Apache-2.0
-version: 0.1.0
-date-released: "2026-10-31"
+version: 0.2.0
+date-released: "2026-12-24"
 keywords:
   - building-codes
   - dominican-republic
@@ -35,3 +35,13 @@ references:
     authors:
       - name: "Ministerio de la Vivienda, Habitat y Edificaciones (MIVHED)"
     notes: "Fuente oficial del texto normativo reproducido en este repositorio."
+  - type: standard
+    title: "Reglamentos R-001, R-002, R-008, R-012, R-013, R-014, R-024, R-026 y R-033"
+    authors:
+      - name: "Ministerio de Obras Públicas y Comunicaciones (MOPC)"
+    notes: "Texto por página en corpus-reglamentos/; vigencia no evaluada."
+  - type: standard
+    title: "Reglamento técnico para diseño de obras e instalaciones hidro-sanitarias (DIG-PO-001)"
+    authors:
+      - name: "Instituto Nacional de Aguas Potables y Alcantarillados (INAPA)"
+    notes: "Texto por página en corpus-inapa/."

@@ -4,7 +4,9 @@ El [README](../README.md) conecta normativa trazable, herramientas y ejemplos re
 La documentación pública explica capacidades y límites mediante datos sintéticos. Los
 expedientes BIM que se están desarrollando se mantienen en sus proyectos privados.
 
-## Ejemplos de la portada
+## Ejemplos publicados
+
+Desde la 0.2.0 la portada lleva solo el banner; galerías y pruebas están en [EJEMPLOS.md](EJEMPLOS.md).
 
 | Ejemplo | Contenido |
 |---|---|
