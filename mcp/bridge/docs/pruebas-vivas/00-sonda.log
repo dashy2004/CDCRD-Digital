@@ -1,0 +1,8 @@
+﻿== 00-sonda  2026-12-17T09:25:57
+S1 modelo PASA  version 27.1.0 archivo=etapa2-01-tablero.bdb bloqueado=False unidades=kN_m_C
+S2 BridgeModeler_1 PASA  tipo CSiBridge1.wBridgeModeler_1
+S3 conteos PASA  ejes=1 tableros=1 estribos=1 pilas=1 apoyos=2 diafragmas=1 puentes=1 carriles=0 vehiculos=0
+S4 interfaz anterior BridgeObj PASA  BridgeObj nulo=False Count=1
+S5 materiales y secciones PASA  materiales=A709Gr50,4000Psi,A615Gr60,C35 secciones=V80x160,CAB100x120,PILA120,FSEC1
+S6 regiones y normas de vehiculos PASA  United States[AASHTO; AASHTO Rating; AREMA; Caltrans; PennDOT] | Great Britain[BD 37/01] | China[JTG 2015; JTG 2018; CJJ 011-2011; CJJ 77-98; TB; ZK] | Canada[CAN/CSA-S6] | Europe[EN 1991-2] | India[IRC] | New Zealand[NZTA BM - Design; NZTA BM - Evaluation] | South Korea[LSD 2015] | International[UIC]
+== FIN fallas=0

@@ -214,6 +214,7 @@ def main(argv):
     except ErrorDeFuentes as e:
         sys.stderr.write("ERROR: %s\n" % e)
         return 1
+    os.makedirs(os.path.dirname(os.path.abspath(argv[2])), exist_ok=True)
     with open(argv[2], "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
     for nv in data["niveles"]:

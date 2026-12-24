@@ -30,6 +30,12 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
   `-ReemplazarDesarrollo` lo cambia por la instalada.
 - Pruebas: `instalacion/pruebas/probar-registro-ia.ps1`.
 
+### Memoria de cálculo
+
+- `calculo/memoria-diseno/sin-internet/empaquetar.ps1` arma un zip con la pantalla de
+  MemoriaPlus, el motor, un Python propio y el ejemplo, para usarlo en un equipo sin internet.
+- `armar_datos.py` crea la carpeta de salida si no existe.
+
 ### Estructura del repositorio
 
 - Las carpetas se agrupan por función: `mcp/` (servidores: `etabs`, `safe`, `civil3d`,
