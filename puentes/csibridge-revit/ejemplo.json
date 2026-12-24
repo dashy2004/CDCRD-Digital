@@ -1,0 +1,22 @@
+{
+  "nombre": "PUENTE-EJEMPLO",
+  "salida": "C:/Temp/puente-ejemplo/puente-ejemplo.rvt",
+  "luces_m": [30.0],
+  "vigas": {
+    "n": 6,
+    "separacion_m": 1.80,
+    "holgura_extremo_m": 0.05,
+    "seccion": {"canto": 1.50, "ala_sup": 1.00, "t_ala_sup": 0.12, "cartela_sup": 0.08, "alma": 0.20, "cartela_inf": 0.20, "bulbo": 0.60, "t_bulbo": 0.20}
+  },
+  "losa": {"espesor_m": 0.20, "ancho_m": 11.00},
+  "apoyo": {"largo_m": 0.40, "ancho_m": 0.45, "alto_m": 0.08},
+  "cables": [
+    {"nombre": "CABLE-1", "cordones": 7, "centro_m": 0.10, "anclaje_m": 0.30},
+    {"nombre": "CABLE-2", "cordones": 7, "centro_m": 0.20, "anclaje_m": 0.80},
+    {"nombre": "CABLE-3", "cordones": 7, "centro_m": 0.30, "anclaje_m": 1.20}
+  ],
+  "area_cordon_m2": 0.00014,
+  "baranda": {"ancho_m": 0.30, "alto_m": 1.00},
+  "estribo": {"cuerpo_m": 1.00, "altura_m": 3.50, "espaldar_m": 0.30, "zapata_largo_m": 3.00, "zapata_alto_m": 0.80, "sobreancho_m": 0.40},
+  "pila": {"diametro_m": 1.00, "columnas": 2, "separacion_m": 6.0, "cabezal_alto_m": 1.20, "cabezal_ancho_m": 1.20, "altura_m": 4.00, "zapata_lado_m": 2.5, "zapata_alto_m": 0.80}
+}
