@@ -72,3 +72,21 @@ async def _dos_clientes(tmp_path) -> None:
 
 def test_dos_clientes_a_la_vez(tmp_path):
     asyncio.run(asyncio.wait_for(_dos_clientes(tmp_path), 120))
+
+
+async def _servidor_real(tmp_path) -> None:
+    """server.py tal como lo arranca Claude: que no muera al montar el recurso y las herramientas."""
+    real = str(Path(__file__).resolve().parents[1] / "src" / "server.py")
+    entorno = {**os.environ, "CSIBRIDGE_TURNO_DIR": str(tmp_path / "turno"), "CSIBRIDGE_LOCK_MANUAL": ""}
+    async with stdio_client(StdioServerParameters(command=sys.executable, args=[real], env=entorno)) as (lee, escribe):
+        async with ClientSession(lee, escribe) as c:
+            await c.initialize()
+            nombres = {h.name for h in (await c.list_tools()).tools}
+            assert {"tomar_turno", "soltar_turno", "estado_turno", "exportar_puente_json", "exportar_tablas",
+                    "get_model_info", "analizar"} <= nombres and len(nombres) == 51
+            recurso = await c.read_resource("config://app")
+            assert json.loads(recurso.contents[0].text)["server"]["version"] == "0.6.0"
+
+
+def test_el_servidor_real_arranca_con_sus_herramientas(tmp_path):
+    asyncio.run(asyncio.wait_for(_servidor_real(tmp_path), 120))

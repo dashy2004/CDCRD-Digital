@@ -243,3 +243,58 @@ def test_procesos_de_windows():
     inicio = inicio_de(yo)
     assert inicio > 0 and proceso_vivo(yo, inicio) and not proceso_vivo(yo, inicio + 1)
     assert not proceso_vivo(0, 0)
+
+
+def test_un_fallo_al_escribir_la_cola_no_deja_el_turno_tomado(mesa, monkeypatch):
+    a, b, c = mesa(), mesa(), mesa()
+    a.pedir("A", "x")
+    b.pedir("B", "x")                                     # B queda en la cola: al tomar el turno hay que reescribirla
+    a.soltar()
+    real = b._escribir_json
+
+    def disco_lleno(ruta, dato):
+        if ruta == b.ruta_cola:
+            raise OSError("disco lleno")
+        real(ruta, dato)
+    monkeypatch.setattr(b, "_escribir_json", disco_lleno)
+    with pytest.raises(OSError, match="disco lleno"):
+        b.pedir("B", "x")
+    monkeypatch.undo()
+    assert not b.estado()["mio"] and b._temporizador is None
+    with pytest.raises(ErrorTurno, match="se soltó por un fallo al tomarlo"):
+        b.exigir()
+    assert b.pedir("B", "x")["concedido"]                 # sigue primero en la cola y el mutex quedo libre
+    b.soltar()
+    assert c.pedir("C", "x")["concedido"]
+
+
+def test_renovar_vuelve_a_armar_la_caducidad_con_el_plazo_nuevo(mesa):
+    a = mesa()
+    a.pedir("A", "x", 120)
+    assert a._temporizador.interval == 7200.0
+    a.pedir("A", "x", 1)
+    assert a._temporizador.interval == 60.0
+    mesa.reloj[0] += 61
+    assert a.revisar_caducidad()
+
+
+def test_una_llamada_cuenta_antes_de_que_pueda_caducar(mesa, monkeypatch):
+    a = mesa()
+    a.pedir("A", "x", 5)
+    mesa.reloj[0] += 600                                  # plazo vencido, el temporizador aun no ha saltado
+    real, visto = a.exigir, []
+
+    def exigir_y_dejar_pasar_al_temporizador():
+        visto.append(a.revisar_caducidad())               # el temporizador salta justo aqui, con la llamada ya contada
+        return real()
+    monkeypatch.setattr(a, "exigir", exigir_y_dejar_pasar_al_temporizador)
+    with a.llamada() as reg:
+        assert reg["dueno"] == "A" and visto == [False]
+    monkeypatch.undo()
+    assert a.estado()["mio"]                              # la llamada renovo el uso
+    mesa.reloj[0] += 301
+    assert a.revisar_caducidad()
+    with pytest.raises(ErrorTurno, match="caducó"):
+        with a.llamada():
+            pytest.fail("no debe entrar con el turno caducado")
+    assert a._en_curso == 0

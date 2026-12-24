@@ -288,6 +288,7 @@ class Turno:
                 renovado = dict(self._reg)
         if renovado is not None:
             self._escribir_manual(renovado)
+            self._armar(minutos * 60.0)          # el plazo puede haber cambiado
             return {"concedido": True, "renovado": True, "registro": renovado,
                     "mensaje": "El turno ya era suyo; renovado."}
         visto = {}
@@ -322,7 +323,12 @@ class Turno:
                 raise
             return [e for e in cola if e["ficha"] != self.ficha]
 
-        cola = self._con_cola(cambio)
+        try:
+            cola = self._con_cola(cambio)
+        except BaseException:
+            # El mutex pudo quedar tomado y la cola sin escribir: sin esto el turno seguiria tomado y sin caducidad.
+            self._soltar("se soltó por un fallo al tomarlo")
+            raise
         if "reg" not in visto:
             mensaje = self._texto_ocupado(visto["ocupante"], visto["manual"], cola)
             self._anotar("RECHAZADO", dueno=dueno, para=para, ocupante=(visto["ocupante"] or {}).get("dueno"),
@@ -342,11 +348,21 @@ class Turno:
 
     def _soltar(self, motivo: str) -> dict:
         with self._candado:
-            reg, self._reg = self._reg, None
-            if reg is None:
-                return {"tenia": False}
-            if motivo != "soltado":
-                self._aviso = "Su turno %s a las %s." % (motivo, _hora(self._reloj()))
+            reg = self._quitar_reg(motivo)
+        return self._liberar(reg, motivo)
+
+    def _quitar_reg(self, motivo: str) -> dict | None:
+        """Deja de tener el turno EN MEMORIA. Llamar con _candado tomado: desde aqui exigir() ya falla."""
+        reg, self._reg = self._reg, None
+        if reg is not None and motivo != "soltado":
+            self._aviso = "Su turno %s a las %s." % (motivo, _hora(self._reloj()))
+        return reg
+
+    def _liberar(self, reg: dict | None, motivo: str) -> dict:
+        """Borra el lock y suelta el mutex de un turno ya quitado con _quitar_reg."""
+        if reg is None:
+            return {"tenia": False}
+        with self._candado:
             temporizador, self._temporizador = self._temporizador, None
         if temporizador is not None:
             temporizador.cancel()
@@ -358,9 +374,12 @@ class Turno:
             return [e for e in cola if e["ficha"] != self.ficha]
         try:
             self._con_cola(cambio)
-        except ErrorTurno:                      # la cola no respondio: se suelta igual
-            self._borrar_lo_mio()
-            self._mutex.soltar()
+        except Exception as e:                  # la cola no respondio o no se pudo escribir: se suelta igual
+            logger.warning("Al soltar el turno fallo la cola (%s); se suelta de todos modos", e)
+            with contextlib.suppress(OSError):
+                self._borrar_lo_mio()
+            with contextlib.suppress(OSError):  # si cambio() ya lo solto, este hilo ya no lo tiene
+                self._mutex.soltar()
         minutos = round((self._reloj() - reg["desde"]) / 60.0, 1)
         self._anotar("SOLTADO", dueno=reg["dueno"], motivo=motivo, minutos=minutos)
         return {"tenia": True, "dueno": reg["dueno"], "minutos": minutos, "motivo": motivo}
@@ -411,11 +430,14 @@ class Turno:
                 return False
             minutos = self._reg["caduca_sin_uso_min"]
             resto = self._ultimo_uso + minutos * 60.0 - self._reloj()
-            en_curso = self._en_curso
-        if resto > 0 or en_curso > 0:
+            sigue = resto > 0 or self._en_curso > 0
+            motivo = "caducó tras %d min sin uso" % minutos
+            # Decidir y dejar de tenerlo es un solo paso: una llamada que llegue ahora o renueva antes, o falla.
+            reg = None if sigue else self._quitar_reg(motivo)
+        if sigue:
             self._armar(max(resto, 5.0))
             return False
-        self._soltar("caducó tras %d min sin uso" % minutos)
+        self._liberar(reg, motivo)
         return True
 
     # ---- comprobacion en cada llamada -----------------------------------------
@@ -439,11 +461,15 @@ class Turno:
     @contextlib.contextmanager
     def llamada(self) -> Iterator[dict]:
         """Envuelve una llamada: exige el turno y evita que caduque mientras dura."""
-        reg = self.exigir()
-        with self._candado:
-            self._en_curso += 1
+        with self._candado:                     # comprobar y contar en un solo paso: la caducidad no cabe en medio
+            tengo = self._reg is not None
+            if tengo:
+                self._en_curso += 1
+        if not tengo:
+            self.exigir()                       # lanza ErrorTurno diciendo quien lo tiene
+            raise ErrorTurno("Este servidor no tiene el turno de CSiBridge.")
         try:
-            yield reg
+            yield self.exigir()
         finally:
             with self._candado:
                 self._en_curso -= 1

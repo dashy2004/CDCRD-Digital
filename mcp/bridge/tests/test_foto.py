@@ -206,7 +206,8 @@ def test_la_foto_solo_lee(mesa):
     b, m = mesa()
     exportar(b, mesa.tmp)
     escrituras = {r.rsplit(".", 1)[-1] for r in m.llamadas if not r.rsplit(".", 1)[-1].startswith(("Get", "Count"))}
-    # Lo unico que no es lectura: elegir el caso de salida y la opcion de pasos, que no cambian el modelo guardado.
+    # Lo unico que no es lectura: elegir el caso de salida y la opcion de pasos. No cambian el modelo ni el archivo,
+    # pero si lo que CSiBridge deja seleccionado para la salida de resultados (lo dice la herramienta).
     assert escrituras == {"DeselectAllCasesAndCombosForOutput", "SetCaseSelectedForOutput", "SetOptionNLStatic",
                           "BaseReact", "BridgeSuperCutForces", "BridgeSuperCutForcesGirder",
                           "BridgeSuperCutLongitStressGirder"}

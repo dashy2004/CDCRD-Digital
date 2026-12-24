@@ -1,6 +1,7 @@
-# CSiBridge MCP (etapa 3, v0.5.0)
+# CSiBridge MCP (etapa 3, v0.6.0)
 
 Servidor MCP para CSiBridge 27 por COM. Se conecta al CSiBridge que ya esté abierto: no arranca otro ni lo cierra.
+CSiBridge admite una sola instancia y un solo modelo abierto, así que **toda herramienta exige el turno** (ver Turno).
 
 ## Registrar
 
@@ -16,6 +17,8 @@ Las comillas de `'--'` hacen falta: sin ellas PowerShell puede tragarse el separ
 
 | Grupo | Herramientas |
 |---|---|
+| Turno | `estado_turno`, `tomar_turno`, `soltar_turno` |
+| Foto para trabajar sin CSiBridge | `exportar_puente_json`, `exportar_tablas` |
 | Modelo | `get_model_info`, `get_units`, `set_units`, `guardar_copia`, `abrir_modelo`, `desbloquear_modelo`, `desconectar` |
 | Lectura | `get_points`, `get_frames`, `list_tables`, `get_table_data`, `listar_puente`, `perfil_carga` |
 | Definiciones | `crear_eje`, `crear_tablero_vigas_t`, `crear_apoyo`, `crear_estribo`, `crear_pila`, `crear_diafragma` |
@@ -36,6 +39,38 @@ Viga I postensada por etapas: `crear_seccion_viga_i` → `crear_tablero_vigas_i`
 `crear_grupo_etapa` (vigas con apoyos, tendones, losa) → `actualizar_puente` → `cargar_losa_fresca` →
 `crear_caso_por_etapas` → `analizar` → `leer_tensiones_viga`, que da un valor por etapa. La carga posterior se define antes
 de `actualizar_puente` y se aplica en una etapa más; la carga viva va en un caso móvil aparte.
+
+## Turno
+
+Cada sesión arranca su propio proceso de este servidor y todos se enganchan a la misma instancia de CSiBridge. Para que
+dos sesiones no se pisen, el servidor hace cumplir un turno en cada llamada:
+
+- **Antes de nada:** `tomar_turno(sesion, para, minutos_sin_uso=20, modelo_esperado="")`. **Al terminar:** `soltar_turno()`.
+  `estado_turno()` dice quién lo tiene, quién espera y cuántas instancias hay, sin necesitar turno ni tocar CSiBridge.
+- Sin turno, cualquier otra herramienta, también de lectura, responde «ocupado por X desde hh:mm» y no llega a CSiBridge.
+- El turno es un mutex de Windows con nombre: no se puede fingir ni olvidar. Si el proceso muere, Windows lo suelta.
+- El dueño, el PID de CSiBridge, el modelo y el último uso quedan en `C:\Documentos\AIQ-CSiBridge\_turno\csibridge.lock.json`.
+  Ese archivo solo vale con el mutex tomado. `turno.log` guarda quién lo tomó, lo soltó o fue rechazado.
+- Hay cola por orden de llegada: quien pide con el turno ocupado queda apuntado y debe volver a llamar; el puesto se pierde
+  a los 10 minutos sin pedir. **Nadie roba un turno:** caduca solo, cuando su dueño pasa `minutos_sin_uso` sin llamadas y
+  sin ninguna en curso.
+- Cada llamada comprueba además que la instancia viva es la del turno (PID y hora de arranque), que es la única y que el
+  modelo abierto es el del turno. Si alguien cambió el modelo por fuera, la llamada se niega y lo dice. Abrir, guardar copia
+  o analizar con este servidor actualiza el modelo del turno.
+- El servidor se engancha por PID y **nunca arranca una segunda instancia**. Con `auto_start` solo arranca una si no hay
+  ninguna y tiene el turno; ese camino no está probado en vivo.
+- Si se fija la variable de entorno `CSIBRIDGE_LOCK_MANUAL` con la ruta de un lock de texto, el servidor lo respeta
+  mientras exista (no toma el turno) y, cuando el turno es suyo, lo escribe y lo borra él.
+- Un guion que use `Bridge` directamente pasa por las mismas comprobaciones. Sin servidor: `python src\turno.py estado`.
+- Límite: un programa que hable con CSiBridge por COM **sin** este código no pasa por el turno. No se puede impedir desde
+  aquí; sí se detecta: la siguiente llamada con turno verá otro modelo u otra instancia y se negará.
+
+## Foto del modelo
+
+`exportar_puente_json(puente, ruta)` escribe un `puente.json` ([contrato](../../puentes/contrato-puente/README.md)) para que
+planos, Revit, memoria y cómputos trabajen sin CSiBridge abierto. Solo lee; lo que no puede leer va en `null` y en
+`no_leido`; no escribe una foto que no cumpla el contrato. `exportar_tablas(carpeta)` vuelca las tablas de definición del
+modelo a CSV con un índice y la huella del archivo. Las dos escriben solo rutas nuevas dentro de la carpeta segura.
 
 ## Reglas
 
@@ -87,6 +122,7 @@ python -m pytest mcp/bridge/tests_vivos -m vivo -s
 - [`docs/OAPI-BRIDGE-real.md`](docs/OAPI-BRIDGE-real.md): la API por áreas, qué funciona y qué no.
 - [`docs/pruebas-vivas/BITACORA.md`](docs/pruebas-vivas/BITACORA.md): resultados PASA, FALLA y NO PROBADO.
 - [`docs/BACKLOG-HERRAMIENTAS.md`](docs/BACKLOG-HERRAMIENTAS.md): lo que falta, por prioridad.
+- [`docs/HUECOS-VINCULACION.md`](docs/HUECOS-VINCULACION.md): qué pide la vinculación con Civil 3D, AutoCAD y Revit, qué da la API y qué herramienta propia lo cubre.
 - `docs/oapi-catalog.json`: 4832 firmas de la API instalada.
 - `src/cargas_std.py`: cargas HS20-44 y HS25-44, todavía sin herramienta.
 

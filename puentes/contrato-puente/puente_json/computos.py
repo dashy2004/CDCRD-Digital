@@ -30,6 +30,10 @@ def _superestructura(puente: dict, partidas: list, no_computado: list) -> None:
     for luz in puente["luces"]:
         t, largo = tableros[luz["tablero"]], luz["longitud"]
         donde = "%s (%g m)" % (luz["nombre"], largo)
+        if luz.get("seccion_variable"):
+            no_computado.append({"elemento": "losa y vigas de " + luz["nombre"],
+                                 "motivo": "el tablero varia a lo largo de la luz y la foto solo trae el de partida"})
+            continue
         if None in (t["ancho_total"], t["espesor_losa"]):
             no_computado.append({"elemento": "losa de " + luz["nombre"], "motivo": "el tablero no trae ancho o espesor de losa"})
         else:

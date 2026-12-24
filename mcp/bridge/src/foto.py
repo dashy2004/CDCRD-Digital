@@ -246,17 +246,7 @@ class Lector:
         pf = self.m.PropFrame
         g = self.intenta("secciones.vigas[%s]" % nombre, lambda: llamar("GetPrecastI_1", pf.GetPrecastI_1, nombre))
         p = self.intenta("secciones.vigas[%s].propiedades" % nombre, lambda: llamar("GetSectProps", pf.GetSectProps, nombre))
-        medidas = None
-        if g:
-            b, d, t = list(g[2]), list(g[3]), list(g[4])
-            # Codificacion comprobada: B = [ala, bulbo, vuelo del ala, 0]; D = [canto, ala, 0, cartela sup, cartela inf,
-            # bulbo, 0]; T = [alma, alma]. Con otro reparto las medidas significan otra cosa: no se interpretan.
-            if b[3] == 0 and d[2] == 0 and d[6] == 0 and t[0] == t[1] and abs(b[2] - (b[0] - t[0]) / 2) < 1e-9:
-                medidas = {"canto": d[0], "ancho_ala": b[0], "espesor_ala": d[1], "cartela_superior": d[3],
-                           "espesor_alma": t[0], "cartela_inferior": d[4], "ancho_bulbo": b[1], "espesor_bulbo": d[5]}
-            else:
-                self.falta("secciones.vigas[%s].medidas" % nombre,
-                           "viga I con un reparto de medidas no comprobado: B=%s D=%s T=%s" % (b, d, t))
+        medidas = self.intenta("secciones.vigas[%s].medidas" % nombre, lambda: self._medidas_viga_i(nombre, g)) if g else None
         fila = self.intenta("secciones.vigas[%s].modulos" % nombre, lambda: next(
             f for f in self.tabla("Frame Section Properties 01 - General") if f["SectionName"] == nombre), {})
         return {"nombre": nombre, "forma": "viga-i-prefabricada" if g else "otra", "material": g[1] if g else None,
@@ -264,6 +254,15 @@ class Lector:
                 "propiedades": {"area": p[0], "inercia_33": p[5], "inercia_22": p[4], "torsion": p[3],
                                 "modulo_superior": _num(fila.get("S33Top")),
                                 "modulo_inferior": _num(fila.get("S33Bot"))} if p else None}
+
+    def _medidas_viga_i(self, nombre: str, g: list) -> dict | None:
+        b, d, t = list(g[2]), list(g[3]), list(g[4])
+        # Codificacion comprobada: B = [ala, bulbo, vuelo del ala, 0]; D = [canto, ala, 0, cartela sup, cartela inf,
+        # bulbo, 0]; T = [alma, alma]. Con otro reparto las medidas significan otra cosa: no se interpretan.
+        if b[3] == 0 and d[2] == 0 and d[6] == 0 and t[0] == t[1] and abs(b[2] - (b[0] - t[0]) / 2) < 1e-9:
+            return {"canto": d[0], "ancho_ala": b[0], "espesor_ala": d[1], "cartela_superior": d[3],
+                    "espesor_alma": t[0], "cartela_inferior": d[4], "ancho_bulbo": b[1], "espesor_bulbo": d[5]}
+        raise ErrorApi("viga I con un reparto de medidas no comprobado: B=%s D=%s T=%s" % (b, d, t))
 
     def marcos(self, pilas: list) -> list:
         """Secciones de cabezales y columnas de las pilas. [sin prueba viva: el modelo de prueba no tiene pilas]"""
@@ -290,11 +289,16 @@ class Lector:
         n, nombres = llamar("GetNameList", br.GetNameList)[:2]
         apoyos = []
         for nombre in _lista(nombres, n):
-            g = self.intenta("apoyos[%s]" % nombre, lambda: llamar("GetBearingUser", br.GetBearingUser, nombre))
-            if g:
-                apoyos.append({"nombre": nombre, "rigideces": list(g[1]),
-                               "grados": {k: GRADO[c] for k, c in zip(("U1", "U2", "U3", "R1", "R2", "R3"), g[0])}})
+            apoyo = self.intenta("apoyos[%s]" % nombre, lambda: self._apoyo(br, nombre))
+            if apoyo:
+                apoyos.append(apoyo)
         return apoyos
+
+    @staticmethod
+    def _apoyo(br, nombre: str) -> dict:
+        g = llamar("GetBearingUser", br.GetBearingUser, nombre)
+        return {"nombre": nombre, "rigideces": list(g[1]),
+                "grados": {k: GRADO[c] for k, c in zip(("U1", "U2", "U3", "R1", "R2", "R3"), g[0])}}
 
     def estribos(self, luces: list) -> list:
         aa = self.bo.AbutmentAssign
@@ -499,7 +503,9 @@ class Foto:
         con_resultados y el modelo analizado, tambien reacciones de base, fuerzas del tablero por corte y tensiones
         y fuerzas por viga en el centro de cada luz. tablas_crudas: claves de tablas (list_tables) que se copian
         tal cual en extra.tablas_csibridge, para contrastar lo interpretado. Lo que no se pudo leer va en null y
-        se lista en no_leido. El modelo debe estar en kN, m. Valida la foto contra el contrato antes de escribirla."""
+        se lista en no_leido. El modelo debe estar en kN, m. Valida la foto contra el contrato antes de escribirla.
+        No cambia el modelo ni el archivo; con con_resultados si cambia que caso queda seleccionado para la salida
+        de resultados (queda el ultimo leido) y la opcion de salida por pasos."""
         pj = contrato()
         ruta = self._ruta_nueva(ruta, ".json")
         m = self._modelo()
@@ -553,12 +559,13 @@ class Foto:
                        "huella": lec.intenta("origen.huella", lambda: pj.huella_de(archivo)) if en_disco else None,
                        "extraido": time.strftime("%Y-%m-%dT%H:%M:%S"), "extractor": EXTRACTOR, "puente": puente,
                        "bloqueado": bool(m.GetModelIsLocked())},
-            "eje": eje, "luces": luces, "materiales": lec.materiales(),
+            "eje": eje, "luces": luces, "materiales": lec.intenta("materiales", lec.materiales, []),
             "secciones": {"vigas": vigas, "tableros": tableros, "marcos": lec.intenta("secciones.marcos", lambda: lec.marcos(pilas), [])},
-            "apoyos": lec.apoyos(), "estribos": lec.estribos(luces), "pilas": pilas,
+            "apoyos": lec.intenta("apoyos", lec.apoyos, []),
+            "estribos": lec.intenta("estribos", lambda: lec.estribos(luces), []), "pilas": pilas,
             "diafragmas": lec.intenta("diafragmas", lambda: lec.diafragmas(luces), []),
             "tendones": lec.intenta("tendones", lambda: lec.tendones(eje), []),
-            "patrones": lec.patrones(),
+            "patrones": lec.intenta("patrones", lec.patrones, []),
             "cargas": lec.intenta("cargas", lambda: lec.cargas(tableros[0]["ancho_total"]), []),
             "carga_viva": lec.intenta("carga_viva", lec.carga_viva),
             "casos": lec.casos(), "combinaciones": lec.intenta("combinaciones", lec.combinaciones, []),

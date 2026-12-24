@@ -65,10 +65,19 @@ def registrar(servidor: FastMCP, b: Bridge) -> None:
         servidor.tool()(con_turno(b, f))
 
 
-if __name__ == "__main__":
+def construir() -> FastMCP:
+    """El servidor completo: configuracion, recurso y herramientas tras el turno."""
     config = Config()
-    mcp = FastMCP(config.serverName, dependencies=["comtypes"])
-    mcp.resource("config://app")(lambda: json.dumps(config.data, indent=2, ensure_ascii=False))
-    registrar(mcp, Bridge(auto_start=config.autoStart, exe_path=config.exePath,
-                          prog_id=config.progId, helper_prog_id=config.helperProgId))
-    mcp.run()
+    servidor = FastMCP(config.serverName, dependencies=["comtypes"])
+
+    @servidor.resource("config://app")
+    def get_config() -> str:
+        return json.dumps(config.data, indent=2, ensure_ascii=False)
+
+    registrar(servidor, Bridge(auto_start=config.autoStart, exe_path=config.exePath,
+                               prog_id=config.progId, helper_prog_id=config.helperProgId))
+    return servidor
+
+
+if __name__ == "__main__":
+    construir().run()

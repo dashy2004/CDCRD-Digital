@@ -236,3 +236,11 @@ def test_linea_de_comandos(puente, tmp_path, capsys):
     assert main(["al-dia", str(bueno)]) == 1 and main([]) == 2 and main(["otra", "x"]) == 2
     r = subprocess.run([sys.executable, "-m", "puente_json", "validar", str(bueno)], cwd=str(RAIZ), capture_output=True, text=True)
     assert r.returncode == 0 and "VALIDO" in r.stdout
+
+
+def test_un_tablero_variable_no_se_computa(puente):
+    puente["luces"][0]["seccion_variable"] = True
+    c = computar(puente)
+    assert c["resumen"]["hormigon_m3"] == 0 and c["resumen"]["tendones_m"] > 60
+    assert c["no_computado"][0] == {"elemento": "losa y vigas de LUZ-1",
+                                    "motivo": "el tablero varia a lo largo de la luz y la foto solo trae el de partida"}
