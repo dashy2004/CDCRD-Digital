@@ -87,6 +87,8 @@ def validar(puente: Any) -> Resultado:
     _tendones(puente, errores, avisos)
     _cargas_y_casos(puente, luces, errores)
     _resultados(puente, errores)
+    _eje_de_civil3d(puente, errores)
+    _terreno(puente, errores)
     if puente["origen"]["programa"] == "CSiBridge" and puente["origen"]["huella"] is None:
         errores.append("origen.huella: una foto de CSiBridge debe traer la huella del modelo")
     for n in puente["no_leido"]:
@@ -235,6 +237,45 @@ def _cargas_y_casos(p: dict, luces: dict, errores: list) -> None:
             if t["nombre"] not in (combos if t["es_combinacion"] else casos):
                 errores.append("combinaciones[%d] '%s': '%s' no es %s definido" % (
                     i, c["nombre"], t["nombre"], "una combinacion" if t["es_combinacion"] else "un caso"))
+
+
+def _eje_de_civil3d(p: dict, errores: list) -> None:
+    """eje.eje_puente trae su propio esquema; aqui solo que sea ese formato y que cuadre con la foto."""
+    doc = p["eje"].get("eje_puente")
+    if doc is None:
+        return
+    if doc.get("formato") != "eje-puente" or doc.get("version") != "1.0":
+        errores.append("eje.eje_puente: no es un documento eje-puente 1.0")
+        return
+    inicio = (doc.get("planta") or {}).get("estacion_inicial")
+    if isinstance(inicio, (int, float)) and abs(inicio - p["eje"]["estacion_inicial"]) > TOL:
+        errores.append("eje.eje_puente: su planta empieza en %g y el eje de la foto en %g" % (inicio, p["eje"]["estacion_inicial"]))
+    apoyos = [a.get("estacion") for a in doc.get("apoyos") or ()]
+    if apoyos:
+        de_la_foto = [p["luces"][0]["estacion_inicial"]] + [luz["estacion_final"] for luz in p["luces"]]
+        if len(apoyos) != len(de_la_foto) or any(abs(a - b) > TOL for a, b in zip(apoyos, de_la_foto)):
+            errores.append("eje.eje_puente: sus apoyos estan en %s y las luces de la foto dan %s" % (apoyos, de_la_foto))
+
+
+def _terreno(p: dict, errores: list) -> None:
+    t = p.get("terreno")
+    if t is None:
+        return
+    estaciones = [q["estacion"] for q in t["perfil_eje"]]
+    if any(b <= a for a, b in zip(estaciones, estaciones[1:])):
+        errores.append("terreno.perfil_eje: las estaciones no crecen")
+    nombres = _nombres(t["cortes"])
+    repetidos = sorted({n for n in nombres if nombres.count(n) > 1})
+    if repetidos:
+        errores.append("terreno.cortes: nombres repetidos: %s" % ", ".join(repetidos))
+    eje = p["eje"]
+    for i, c in enumerate(t["cortes"]):
+        if not eje["estacion_inicial"] - TOL <= c["estacion"] <= eje["estacion_final"] + TOL:
+            errores.append("terreno.cortes[%d] '%s': esta en %g y el eje va de %g a %g" % (
+                i, c["nombre"], c["estacion"], eje["estacion_inicial"], eje["estacion_final"]))
+        us = [q["u"] for q in c["puntos"]]
+        if any(b <= a for a, b in zip(us, us[1:])):
+            errores.append("terreno.cortes[%d] '%s': los puntos no van de izquierda a derecha" % (i, c["nombre"]))
 
 
 def _resultados(p: dict, errores: list) -> None:
