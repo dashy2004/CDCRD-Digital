@@ -1,0 +1,19 @@
+{
+  "formato": "puente-obra", "version": "1.0", "id": "obra-inventada-curva",
+  "tablero": {
+    "tipo": "vigas-t", "ancho_total": 9.0, "espesor_losa": 0.2, "canto_total": 1.5,
+    "alma": {"exterior": 0.4, "interior": 0.35},
+    "voladizo_izquierdo": 1.0, "voladizo_derecho": 1.0, "separaciones": [2.2, 2.2, 2.2],
+    "vigas_en_planta": "paralelas-al-eje"
+  },
+  "apoyos": [
+    {"nombre": "E-1", "esviaje_deg": 12, "estribo": {"largo": 10.5, "espesor": 1.4, "cota_superior": 58.6, "cota_base": 54}},
+    {"nombre": "P-1", "esviaje_deg": 8, "pila": {
+      "cabezal": {"largo": 9.6, "ancho": 1.4, "canto": 1.1, "cota_superior": 59.0},
+      "columnas": [{"distancia": 2.3, "altura": 7, "diametro": 1.1}, {"distancia": 7.3, "altura": 7, "diametro": 1.1}]}},
+    {"nombre": "P-2", "esviaje_deg": 0, "desfase": 0.2, "pila": {
+      "cabezal": {"largo": 9.2, "ancho": 1.4, "canto": 1.1, "cota_superior": 58.9},
+      "columnas": [{"distancia": 4.6, "altura": 7.5, "ancho": 2.4, "fondo": 1.0}]}},
+    {"nombre": "E-2", "esviaje_deg": -6, "estribo": {"largo": 10.0, "espesor": 1.4, "cota_superior": 58.4, "cota_base": 54}}
+  ]
+}

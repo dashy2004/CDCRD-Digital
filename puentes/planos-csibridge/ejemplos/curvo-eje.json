@@ -1,0 +1,33 @@
+{
+  "formato": "eje-puente", "version": "1.0", "id": "eje-inventado-curvo",
+  "unidades": {"longitud": "m", "angulo": "grados", "pendiente": "m/m"},
+  "planta": {
+    "estacion_inicial": 980, "punto_inicial": {"este": 350000, "norte": 2050000}, "acimut_inicial_deg": 285,
+    "elementos": [
+      {"tipo": "tangente", "longitud": 30},
+      {"tipo": "espiral", "longitud": 40, "radio_inicial": null, "radio_final": 160, "sentido": "izquierda"},
+      {"tipo": "arco", "longitud": 60, "radio": 160, "sentido": "izquierda"}
+    ]
+  },
+  "rasante": {"pvis": [
+    {"estacion": 980, "cota": 60, "longitud_curva": 0},
+    {"estacion": 1040, "cota": 61.8, "longitud_curva": 50},
+    {"estacion": 1110, "cota": 60.4, "longitud_curva": 0}
+  ]},
+  "peraltes": [
+    {"estacion": 980, "izquierda": -0.02, "derecha": -0.02},
+    {"estacion": 1010, "izquierda": -0.02, "derecha": -0.02},
+    {"estacion": 1050, "izquierda": -0.05, "derecha": 0.05},
+    {"estacion": 1110, "izquierda": -0.05, "derecha": 0.05}
+  ],
+  "seccion": {"ancho_calzada": 7.0, "ancho_tablero": 9.0, "carriles": [
+    {"nombre": "A", "desfase": -1.75, "ancho": 3.5}, {"nombre": "B", "desfase": 1.75, "ancho": 3.5}
+  ]},
+  "apoyos": [
+    {"nombre": "E-1", "estacion": 1000, "tipo": "estribo"},
+    {"nombre": "P-1", "estacion": 1025, "tipo": "pila"},
+    {"nombre": "P-2", "estacion": 1055, "tipo": "pila"},
+    {"nombre": "E-2", "estacion": 1080, "tipo": "estribo"}
+  ],
+  "luces": [25, 30, 25]
+}

@@ -1,6 +1,8 @@
 """Capas, estilos y trazos basicos. El dibujo va en metros a tamano real; el papel, en milimetros."""
 from __future__ import annotations
 
+import math
+
 import ezdxf
 from ezdxf.enums import TextEntityAlignment as Alinea
 
@@ -14,6 +16,10 @@ CAPAS = {
     "P-EJE": (1, "CENTER", 13),
     "P-APOYO": (6, "CONTINUOUS", 35),
     "P-CABLE": (5, "CONTINUOUS", 35),
+    "P-PILA": (30, "CONTINUOUS", 50),
+    "P-PILA-OCULTA": (30, "DASHED", 25),
+    "P-CALZADA": (9, "CONTINUOUS", 18),
+    "P-CARRIL": (9, "DASHED", 13),
     "P-SOMBREADO": (254, "CONTINUOUS", 0),
     "P-COTA": (2, "CONTINUOUS", 13),
     "P-TEXTO": (7, "CONTINUOUS", 25),
@@ -120,6 +126,7 @@ class Lienzo:
             h.rgb = GRIS
             h.paths.add_polyline_path(pts, is_closed=True)
         e = self.msp.add_lwpolyline(pts, close=cerrada, dxfattribs=self._trazo(capa))
+        e.dxf.flags |= 128              # el trazo sigue de un vertice a otro; si no, AutoCAD dibuja continuas las curvas
         if clave:
             marcar(e, clave)
         return e
@@ -165,14 +172,21 @@ class Lienzo:
         for a, b, clave in zip(ys, ys[1:], claves, strict=False):
             self.cota_v(a, b, x, sep, clave)
 
+    def cota_entre(self, a, b, clave: str):
+        """Cota paralela a la recta entre dos puntos, sobre ella."""
+        a, b = self.pt(*a), self.pt(*b)
+        return self._cierra(self.msp.add_aligned_dim(
+            p1=a, p2=b, distance=0, dimstyle=_estilo_cota(self.doc, self.escala, decimales(math.dist(a, b)), 1.0),
+            dxfattribs={"layer": "P-COTA"}), clave)
+
     def altura(self, x, y, y_base, sep: float, clave: str):
         """Cota por ordenada: altura del punto sobre y_base, escrita a `sep` mm."""
         return self._cierra(self.msp.add_ordinate_y_dim(
             feature_location=self.pt(x, y), offset=(self.mm(sep), 0), origin=self.pt(0, y_base),
             dimstyle=_estilo_cota(self.doc, self.escala, 3, 1 / self.ampliar), dxfattribs={"layer": "P-COTA"}), clave)
 
-    def nivel(self, x, z, sep: float, etiqueta: str, clave: str):
-        """Marca de cota de nivel con su triangulo."""
+    def nivel(self, x, z, sep: float, etiqueta: str, clave: str, absoluta: bool = False):
+        """Marca de nivel con su triangulo. Una cota absoluta se escribe con tres decimales y sin signo de mas."""
         px, py = self.pt(x, z)
         s, d = self.mm(1.6), self.mm(sep)
         attr = {"layer": "P-COTA"}
@@ -180,5 +194,41 @@ class Lienzo:
         cx = px + d * 0.8
         self.msp.add_lwpolyline([(cx, py), (cx - s, py + 1.6 * s), (cx + s, py + 1.6 * s)], close=True, dxfattribs=attr)
         lado = 1 if sep > 0 else -1
-        self.texto(f"{etiqueta}{'+' if z >= 0 else ''}{cifra(z)}", (x, z), dx=sep + lado, dy=0,
+        valor = f"{z:.3f}" if absoluta else f"{'+' if z >= 0 else ''}{cifra(z)}"
+        self.texto(f"{etiqueta}{valor}", (x, z), dx=sep + lado, dy=0,
                    alinea=Alinea.MIDDLE_LEFT if lado > 0 else Alinea.MIDDLE_RIGHT, clave=clave)
+
+
+class LienzoGirado(Lienzo):
+    """Dibuja en coordenadas reales; la ventana gira la vista para que el puente quede acostado.
+
+    `giro` son los grados del puente respecto al este. Los textos se escriben con ese angulo y los
+    corrimientos en milimetros se dan como se veran en el papel.
+    """
+
+    def __init__(self, doc, escala: int, giro: float):
+        super().__init__(doc, (0.0, 0.0), escala)
+        self.giro, self.vistos = giro, []
+
+    def girar(self, x: float, y: float, sentido: int = 1) -> tuple[float, float]:
+        """Del papel al terreno (sentido 1) o del terreno al papel (-1)."""
+        c, s = math.cos(math.radians(self.giro)), sentido * math.sin(math.radians(self.giro))
+        return x * c - y * s, x * s + y * c
+
+    def pt(self, x: float, y: float) -> tuple[float, float]:
+        self.vistos.append(self.girar(x, y, -1))
+        return x, y
+
+    def corrido(self, p, dx: float, dy: float) -> tuple[float, float]:
+        """El punto p movido (dx, dy) milimetros de papel."""
+        x, y = self.girar(self.mm(dx), self.mm(dy))
+        return p[0] + x, p[1] + y
+
+    def texto(self, t: str, p, alto=TXT, alinea=Alinea.MIDDLE_CENTER, giro=0.0, dx=0.0, dy=0.0, capa="P-TEXTO", clave=""):
+        return super().texto(t, self.corrido(p, dx, dy), alto, alinea, self.giro + giro, 0.0, 0.0, capa, clave)
+
+    @property
+    def rango(self) -> tuple[float, float, float, float]:
+        """Rectangulo, en el dibujo ya girado, que encierra todo lo trazado."""
+        xs, ys = zip(*self.vistos)
+        return min(xs), min(ys), max(xs), max(ys)

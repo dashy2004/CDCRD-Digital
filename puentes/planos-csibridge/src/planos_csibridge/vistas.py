@@ -15,7 +15,8 @@ class Vista:
     titulo: str
     escala: str                                 # rotulo
     n: int                                      # denominador de la ventana
-    caja: tuple[float, float, float, float]     # x0, y0, x1, y1 en el espacio modelo
+    caja: tuple[float, float, float, float]     # x0, y0, x1, y1 en el espacio modelo, ya girado
+    giro: float = 0.0                           # grados que la ventana gira el dibujo
 
     @property
     def papel(self) -> tuple[float, float]:

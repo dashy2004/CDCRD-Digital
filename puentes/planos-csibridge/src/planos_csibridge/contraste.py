@@ -68,6 +68,8 @@ def _numero(texto: str) -> float:
 
 def texto_de_cota(cota) -> float:
     """Numero escrito en la cota (no el que se podria recalcular)."""
+    if cota.dxf.text not in ("", "<>"):
+        return _numero(cota.dxf.text)                       # un texto forzado: es lo que mostrara al regenerar
     for e in cota.get_geometry_block() or []:
         if e.dxftype() in ("MTEXT", "TEXT"):
             return _numero(e.plain_text())
@@ -387,8 +389,8 @@ def _cortes(e: dict, r: dict, m: Modelo, de, indice) -> list[Medida]:
             _peor("Rótulo de cable, trazado", perfil, 0, AJENA)]
 
 
-def _ventanas(doc, e: dict, m: Modelo) -> list[Medida]:
-    """Escala exacta de cada ventana contra su rotulo, y que las cotas se vean en alguna."""
+def ventanas(doc) -> tuple[list[Medida], list[tuple]]:
+    """Escala exacta de cada ventana contra su rotulo, y lo que encuadra cada una: (giro, x0, y0, x1, y1)."""
     salida, cajas = [], []
     for hoja in doc.layouts:
         if hoja.is_modelspace:
@@ -401,22 +403,37 @@ def _ventanas(doc, e: dict, m: Modelo) -> list[Medida]:
             dens = [int(n) for n in re.findall(r"1:(\d+)", rotulo)]
             real = v.dxf.view_height * 1000 / v.dxf.height
             salida.append(Medida(f"{hoja.name}, ventana {i}: escala 1:N", real, dens[0], 0.001, "rótulo de la vista"))
-            if len(dens) == 2:
-                ampliada = _caja(e["perfil:viga"])[1] / float(m.viga["D1"])
-                salida.append(Medida(f"{hoja.name}, ventana {i}: escala vertical 1:N", real / ampliada, dens[1], 0.01, "rótulo de la vista"))
             cx, cy = v.dxf.view_center_point.x, v.dxf.view_center_point.y
             alto = v.dxf.view_height / 2
             ancho = alto * v.dxf.width / v.dxf.height
-            cajas.append((cx - ancho, cy - alto, cx + ancho, cy + alto))
+            cajas.append((v.dxf.view_twist_angle, cx - ancho, cy - alto, cx + ancho, cy + alto))
+    return salida, cajas
+
+
+def se_ven(puntos, caja) -> bool:
+    """Todos los puntos del espacio modelo caen dentro de lo que encuadra una ventana."""
+    giro, x0, y0, x1, y1 = caja
+    c, s = math.cos(math.radians(giro)), math.sin(math.radians(giro))
+    return all(x0 <= x * c - y * s <= x1 and y0 <= x * s + y * c <= y1 for x, y, *_ in puntos)
+
+
+def _encuadre(doc, e: dict, m: Modelo) -> list[Medida]:
+    """Las ventanas, la vertical ampliada del trazado y que cada cota se vea en una sola ventana."""
+    salida, cajas = ventanas(doc)
+    for hoja in doc.layouts:
+        for rotulo in [t for t in (x.plain_text() for x in hoja.query("MTEXT")) if t.startswith("ESCALA H ")]:
+            horizontal, vertical = (int(n) for n in re.findall(r"1:(\d+)", rotulo))
+            ampliada = _caja(e["perfil:viga"])[1] / float(m.viga["D1"])
+            salida.append(Medida(f"{hoja.name}: escala vertical 1:N", horizontal / ampliada, vertical, 0.01, "rótulo de la vista"))
     centros = [c.dxf.text_midpoint for c in doc.modelspace().query("DIMENSION")]
-    fuera = sum(1 for q in centros if sum(a <= q[0] <= c and b <= q[1] <= d for a, b, c, d in cajas) != 1)
+    fuera = sum(1 for q in centros if sum(se_ven([q], c) for c in cajas) != 1)
     return [*salida, Medida("Cotas que no se ven en una sola ventana", fuera, 0, 0, "encuadre de las ventanas")]
 
 
 def comparar(doc, datos: dict) -> list[Medida]:
     m = Modelo(datos["tablas"], desde_tablas(datos))
     e = _por_clave(x for x in doc.modelspace() if x.dxftype() == "LWPOLYLINE")
-    return _cotas(doc, m) + _geometria(e, m) + _curvas(e, m) + _rotulos(doc, e, m) + _tablas(doc, m) + _ventanas(doc, e, m)
+    return _cotas(doc, m) + _geometria(e, m) + _curvas(e, m) + _rotulos(doc, e, m) + _tablas(doc, m) + _encuadre(doc, e, m)
 
 
 def informe(medidas: list[Medida]) -> str:

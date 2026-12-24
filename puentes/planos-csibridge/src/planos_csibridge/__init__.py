@@ -1,2 +1,2 @@
-"""Planos DXF/DWG acotados y a escala desde un modelo de CSiBridge."""
-__version__ = "0.1.0"
+"""Planos DXF y DWG de puentes, acotados y a escala, desde CSiBridge o desde el eje de la carretera."""
+__version__ = "0.2.0"
