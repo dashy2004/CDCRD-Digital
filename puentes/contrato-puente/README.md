@@ -25,7 +25,7 @@ el turno, un minuto.
 
 | Bloque | Qué trae |
 |---|---|
-| `origen` | Programa, versión, nivel de licencia, archivo, huella, fecha, objeto de puente, si estaba analizado |
+| `origen` | Programa (`CSiBridge`, `Civil 3D` o `sintetico`), versión, nivel de licencia, archivo, huella, fecha, objeto de puente, si estaba analizado |
 | `proyecto` | Opcional; lo pone una persona (nombre, norma, perfil de carga viva). Nada de esto sale del modelo |
 | `eje` | Inicio, rumbo y acimut, tramos de planta y de rasante, peraltes, y el documento `eje-puente 1.0` si vino de Civil 3D |
 | `luces` | Estaciones, longitud y tablero de cada luz |
@@ -38,10 +38,22 @@ el turno, un minuto.
 | `patrones`, `cargas`, `carga_viva` | Patrones, cargas del objeto de puente, carriles y vehículos con sus tramos |
 | `casos`, `combinaciones` | Tipo, si está analizado, etapas con sus operaciones, términos y factores |
 | `resultados` | Reacciones de base, cortes, fuerzas del tablero por corte, fuerzas y tensiones por viga en el centro de luz |
+| `terreno` | Opcional: perfil del terreno por el eje, cortes por la línea de cada apoyo y por el centro de cada vano, y sección de la vía |
 | `no_leido` | Lo que el extractor no pudo leer o no sabe interpretar |
 
 Fuera del modelo y, por tanto, fuera de la foto: medidas de aparatos de apoyo, cuerpo y zapata de estribos, barandas y
 extremos físicos de viga. Quien los necesite los añade como complemento propio.
+
+## Un puente que viene de Civil 3D
+
+Con `origen.programa = "Civil 3D"` la foto describe un puente cuyo eje y terreno salen del dibujo y que todavía no pasó
+por el programa de análisis. No lleva huella. `eje.planta` y `eje.rasante` van en `null` (son tramos con códigos de
+CSiBridge) y la geometría completa va en `eje.eje_puente`, el documento `eje-puente 1.0`, con sus espirales, rasante y
+peraltes. Ese documento se valida con su propio esquema; aquí se comprueba que es de ese formato, que empieza donde el
+eje de la foto y que sus apoyos caen en los extremos de las luces. Lo que solo da el análisis va en `null` y en `no_leido`.
+
+`terreno` es opcional: `perfil_eje` (quiebres por el eje, recto entre ellos), `cortes` (por una recta que cruza el eje,
+con su giro respecto a la normal; `u` en metros desde el eje, positivo a la derecha) y `via` (puntos del corredor).
 
 ## Uso
 
@@ -77,7 +89,8 @@ computo = puente_json.computar(puente)  # partidas, por_material, resumen, no_co
 Forma contra el esquema y, además: luces consecutivas y dentro del eje; tableros y secciones que existen; separaciones y
 voladizos que suman el ancho; estribos en los extremos; una pila por apoyo intermedio; cotas de cabezal por debajo del
 apoyo; diafragmas dentro de su luz; perfil de cada tendón creciente y de la longitud declarada; patrones, casos y
-combinaciones que existen; resultados solo de casos analizados y cortes coherentes. El área por partes de la viga se
+combinaciones que existen; resultados solo de casos analizados y cortes coherentes; terreno con estaciones crecientes y
+cortes dentro del eje. El área por partes de la viga se
 contrasta con la del programa y, si difiere más del 0.5 %, avisa.
 
 El validador entiende solo las palabras clave que usa el esquema. Una nueva en el esquema hace fallar la carga: no se

@@ -97,8 +97,10 @@
     "programa": {
      "enum": [
       "CSiBridge",
+      "Civil 3D",
       "sintetico"
-     ]
+     ],
+     "description": "De donde sale la foto. 'Civil 3D': el eje y el terreno vienen del dibujo y el puente aun no paso por el programa de analisis; lo que solo da el analisis va en null y en no_leido."
     },
     "version": {
      "type": [
@@ -339,7 +341,7 @@
       "object",
       "null"
      ],
-     "description": "Documento eje-puente 1.0 completo (puentes/eje-csibridge), si el eje vino de Civil 3D. Se valida con su propio esquema."
+     "description": "Documento eje-puente 1.0 completo (puentes/eje-csibridge), si el eje vino de Civil 3D. Su forma se valida con su propio esquema; aqui solo se comprueba que es de ese formato y que cuadra con el eje y las luces de la foto."
     }
    }
   },
@@ -1971,6 +1973,185 @@
   "extra": {
    "type": "object",
    "description": "Datos fuera del contrato, que no se validan. El extractor pone aqui diagnostico (avisos de trampas conocidas del modelo) y tablas_csibridge ({nombre de tabla: [filas]}, crudas, leidas en el mismo turno) si se piden."
+  },
+  "terreno": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "description": "Terreno bajo el puente, leido de la superficie del dibujo. Opcional. Estaciones sobre el eje, cotas en Z global.",
+   "additionalProperties": false,
+   "required": [
+    "origen",
+    "perfil_eje",
+    "cortes"
+   ],
+   "properties": {
+    "origen": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "tipo"
+     ],
+     "properties": {
+      "tipo": {
+       "type": "string",
+       "minLength": 1
+      },
+      "superficie": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "alineamiento": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "leido": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "Fecha y hora de la lectura, ISO 8601."
+      }
+     }
+    },
+    "perfil_eje": {
+     "type": "array",
+     "description": "Quiebres del terreno por el eje, en orden de estacion; entre quiebres es recto.",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "estacion",
+       "cota"
+      ],
+      "properties": {
+       "estacion": {
+        "type": "number"
+       },
+       "cota": {
+        "type": "number"
+       }
+      }
+     }
+    },
+    "cortes": {
+     "type": "array",
+     "description": "Cortes del terreno por una recta que cruza el eje: por la linea de cada apoyo, con su esviaje, y por el centro de cada vano.",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "nombre",
+       "estacion",
+       "giro_deg",
+       "puntos"
+      ],
+      "properties": {
+       "nombre": {
+        "type": "string",
+        "minLength": 1
+       },
+       "estacion": {
+        "type": "number"
+       },
+       "giro_deg": {
+        "type": "number",
+        "description": "Giro de la recta de corte respecto a la normal al eje, positivo horario visto desde arriba."
+       },
+       "puntos": {
+        "type": "array",
+        "minItems": 2,
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "u",
+          "cota"
+         ],
+         "properties": {
+          "u": {
+           "type": "number",
+           "description": "m sobre la recta de corte desde el eje, positivo a la derecha del avance."
+          },
+          "cota": {
+           "type": "number"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "via": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "description": "Seccion de la via en una estacion: puntos del corredor (corona, bordes de calzada).",
+     "additionalProperties": false,
+     "required": [
+      "estacion",
+      "puntos"
+     ],
+     "properties": {
+      "estacion": {
+       "type": "number"
+      },
+      "bombeo": {
+       "type": [
+        "object",
+        "null"
+       ],
+       "additionalProperties": false,
+       "required": [
+        "izquierda",
+        "derecha"
+       ],
+       "properties": {
+        "izquierda": {
+         "type": "number"
+        },
+        "derecha": {
+         "type": "number"
+        }
+       }
+      },
+      "puntos": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "codigos",
+         "desfase",
+         "desnivel"
+        ],
+        "properties": {
+         "codigos": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "desfase": {
+          "type": "number",
+          "description": "m desde el eje, positivo a la derecha."
+         },
+         "desnivel": {
+          "type": "number",
+          "description": "m respecto a la rasante en esa estacion."
+         }
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "$defs": {

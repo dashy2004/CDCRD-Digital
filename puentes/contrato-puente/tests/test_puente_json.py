@@ -244,3 +244,63 @@ def test_un_tablero_variable_no_se_computa(puente):
     assert c["resumen"]["hormigon_m3"] == 0 and c["resumen"]["tendones_m"] > 60
     assert c["no_computado"][0] == {"elemento": "losa y vigas de LUZ-1",
                                     "motivo": "el tablero varia a lo largo de la luz y la foto solo trae el de partida"}
+
+
+def _terreno() -> dict:
+    return {"origen": {"tipo": "civil3d-mcp", "superficie": "TERRENO-EJEMPLO", "alineamiento": "EJE", "leido": "2026-12-24T14:00:00"},
+            "perfil_eje": [{"estacion": 0.0, "cota": -6.0}, {"estacion": 15.0, "cota": -9.5}, {"estacion": 30.0, "cota": -5.0}],
+            "cortes": [{"nombre": "E-1", "estacion": 0.0, "giro_deg": 10.0,
+                        "puntos": [{"u": -8.0, "cota": -6.2}, {"u": 0.0, "cota": -6.0}, {"u": 8.0, "cota": -5.7}]},
+                       {"nombre": "centro LUZ-1", "estacion": 15.0, "giro_deg": 0.0,
+                        "puntos": [{"u": -8.0, "cota": -9.0}, {"u": 8.0, "cota": -9.9}]}],
+            "via": {"estacion": 0.0, "bombeo": {"izquierda": -0.02, "derecha": -0.02},
+                    "puntos": [{"codigos": ["Crown"], "desfase": 0.0, "desnivel": 0.0},
+                               {"codigos": ["ETW"], "desfase": 3.65, "desnivel": -0.073}]}}
+
+
+def test_un_puente_que_viene_de_civil3d_no_necesita_huella_y_puede_traer_terreno(puente):
+    jsonschema = pytest.importorskip("jsonschema")
+    puente["origen"].update(programa="Civil 3D", extractor="civil3d-puente", bloqueado=False)
+    puente["terreno"] = _terreno()
+    assert validar(puente).valido
+    jsonschema.Draft202012Validator(puente_json.cargar_esquema()).validate(puente)
+    puente["terreno"] = None
+    assert validar(puente).valido
+    puente["origen"]["programa"] = "Revit"
+    assert "no es uno de" in errores(puente)
+
+
+def test_coherencia_del_terreno(puente):
+    puente["terreno"] = _terreno()
+    t = puente["terreno"]
+    t["perfil_eje"][2]["estacion"] = 15.0
+    assert "terreno.perfil_eje: las estaciones no crecen" in errores(puente)
+    t["perfil_eje"][2]["estacion"] = 30.0
+    t["cortes"][1].update(nombre="E-1", estacion=45.0)
+    t["cortes"][0]["puntos"][2]["u"] = -1.0
+    e = errores(puente)
+    assert "terreno.cortes: nombres repetidos: E-1" in e and "terreno.cortes[1] 'E-1': esta en 45 y el eje va de 0 a 30" in e
+    assert "terreno.cortes[0] 'E-1': los puntos no van de izquierda a derecha" in e
+    puente["terreno"] = _terreno()
+    puente["terreno"]["cortes"][0]["puntos"] = [{"u": 0.0, "cota": 1.0}]
+    assert "hacen falta al menos 2 elementos" in errores(puente)
+    puente["terreno"] = {**_terreno(), "pendiente_media": 0.1}
+    assert "terreno: 'pendiente_media' no esta en el contrato" in errores(puente)
+    puente["terreno"] = _terreno()
+    puente["terreno"]["via"] = None                      # la via es opcional
+    assert validar(puente).valido
+
+
+def test_el_eje_de_civil3d_debe_cuadrar_con_la_foto(puente):
+    doc = {"formato": "eje-puente", "version": "1.0", "id": "eje-inventado",
+           "planta": {"estacion_inicial": 0.0, "elementos": []},
+           "apoyos": [{"nombre": "E-1", "estacion": 0.0, "tipo": "estribo"}, {"nombre": "E-2", "estacion": 30.0, "tipo": "estribo"}]}
+    puente["eje"]["eje_puente"] = doc
+    assert validar(puente).valido                        # su forma se valida con su propio esquema, no aqui
+    doc["apoyos"][1]["estacion"] = 32.0
+    assert "eje.eje_puente: sus apoyos estan en [0.0, 32.0] y las luces de la foto dan [0.0, 30.0]" in errores(puente)
+    doc["apoyos"] = []
+    doc["planta"]["estacion_inicial"] = 100.0
+    assert "eje.eje_puente: su planta empieza en 100 y el eje de la foto en 0" in errores(puente)
+    doc.update(formato="otro")
+    assert errores(puente) == "eje.eje_puente: no es un documento eje-puente 1.0"
