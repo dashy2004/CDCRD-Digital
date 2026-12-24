@@ -28,6 +28,16 @@ def no_com_thread():
         yield
 
 
+@pytest.fixture(autouse=True)
+def sin_ventana_real(monkeypatch):
+    """Ningun test envia clics a un CSiBridge de verdad: la ventana real queda prohibida."""
+    import ventana
+
+    def prohibida(*a, **k):
+        raise AssertionError('Este test intento tocar la ventana real de CSiBridge')
+    monkeypatch.setattr(ventana.Ventana, '__init__', prohibida)      # sin ventana no hay a quien enviar clics
+
+
 @pytest.fixture
 def puente():
     m = MagicMock(name='SapModel')

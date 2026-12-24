@@ -11,4 +11,5 @@ comtypes>=1.4.0
 
 pydantic>=2.7
 
-# pywin32 NO es requerido por este codigo.
+# Solo para exportar_ifc y exportar_dxf (menu de CSiBridge): se importan al usarlas, no al arrancar.
+# pywin32, pywinauto; y para leer lo exportado, ifcopenshell y ezdxf. El resto del servidor no los necesita.

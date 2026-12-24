@@ -27,8 +27,8 @@ biblioteca de tipos, sin probar · **[—]** sin empezar.
 | 8 | Cómputos de hormigón y de acero de tendones | Nada | 4 | `python -m puente_json computos` | [H] el peso de vigas y losa da la reacción de peso propio del modelo |
 | 9 | Saber qué cambió entre dos versiones de un modelo | Nada | 4 | `python -m puente_json comparar`; para tablas, dos carpetas de `exportar_tablas` | fotos: probado con datos inventados; tablas: [—] |
 | 10 | Saber si la foto sigue al día | Nada | 4 | Huella sha256 del `.bdb` en la foto; `python -m puente_json al-dia` | probado con archivos |
-| 11 | Exportar DXF del modelo | `cFile.ExportFile` solo admite tablas y texto | 3 o 4 | Por menú (*File > Export > AutoCAD .dxf*), o planos acotados con `ezdxf` desde la foto | en curso, en otras ramas |
-| 12 | Exportar IFC | No | 3 o 4 | Por menú, o `ifcopenshell` desde la foto | [—] |
+| 11 | Exportar DXF del modelo | `cFile.ExportFile` solo admite tablas y texto | 3 o 4 | `exportar_dxf`, por menú y bajo el turno; para planos acotados, `ezdxf` desde la foto (otra rama) | por menú: probado en vivo por su autor antes de entrar aquí; bajo el turno, [S] |
+| 12 | Exportar IFC | No | 3 o 4 | `exportar_ifc`, por menú y bajo el turno | por menú: probado en vivo por su autor antes de entrar aquí; bajo el turno, [S] |
 | 13 | Vistas y capturas | Solo `RefreshView` y `RefreshWindow` | 3 | Captura de la ventana por Win32 | en curso, en otra rama |
 | 14 | Gráfico de una sección | `cBridgeDesignCallBack.ExportSectionDesignerGraphics` | 1 | Probarla; si no sirve, dibujar desde `contornos` | [T] |
 | 15 | Eje curvo, rasante y peralte desde Civil 3D | `SetHorizontalLayoutData`, `SetVerticalLayoutData`, `cBMSuperelevationAssign` | 1 | Conversor `eje-puente` (otra rama); la foto ya devuelve los tramos tal como quedan | [T] en curva; recto [H] |

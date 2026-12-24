@@ -17,6 +17,7 @@ from comun import KN_M_C, ErrorApi, err as _err, igual, llamar, ok as _ok
 from diagnostico import Diagnostico
 from etapas import Etapas
 from foto import Foto
+from menu import ExportarPorMenu
 from modelador import Modelador
 from prefabricado import Prefabricado
 from resultados import Resultados
@@ -47,7 +48,7 @@ def _en_carpeta(ruta):
 
 
 class Bridge(Modelador, Prefabricado, Tendones, Etapas, CargasPuente, Combinaciones, Diagnostico, CargaViva, Resultados,
-             Foto):
+             Foto, ExportarPorMenu):
     def __init__(self, auto_start=False, exe_path="", prog_id="", helper_prog_id="", turno=TURNO_REAL):
         self.auto_start = auto_start
         self.exe_path = exe_path

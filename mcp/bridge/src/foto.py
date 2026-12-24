@@ -20,7 +20,7 @@ from comun import KN_M_C, ErrorApi, herramienta, llamar, ok
 
 logger = logging.getLogger('bridge_mcp_server')
 
-EXTRACTOR = "csibridge-mcp 0.6.0"
+EXTRACTOR = "csibridge-mcp 0.7.0"
 TIPO_MATERIAL = {1: "acero", 2: "hormigon", 6: "armadura", 7: "toron"}        # eMatType
 TIPO_TABLERO = {7: "vigas-t", 11: "vigas-i-prefabricadas"}
 GRADO = {1: "libre", 2: "fijo", 3: "resorte"}

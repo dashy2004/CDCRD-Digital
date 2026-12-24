@@ -1,4 +1,4 @@
-# CSiBridge MCP (etapa 3, v0.6.0)
+# CSiBridge MCP (etapa 3, v0.7.0)
 
 Servidor MCP para CSiBridge 27 por COM. Se conecta al CSiBridge que ya esté abierto: no arranca otro ni lo cierra.
 CSiBridge admite una sola instancia y un solo modelo abierto, así que **toda herramienta exige el turno** (ver Turno).
@@ -19,6 +19,7 @@ Las comillas de `'--'` hacen falta: sin ellas PowerShell puede tragarse el separ
 |---|---|
 | Turno | `estado_turno`, `tomar_turno`, `soltar_turno` |
 | Foto para trabajar sin CSiBridge | `exportar_puente_json`, `exportar_tablas` |
+| Exportar por el menú (controlan la pantalla) | `exportar_ifc`, `exportar_dxf` |
 | Modelo | `get_model_info`, `get_units`, `set_units`, `guardar_copia`, `abrir_modelo`, `desbloquear_modelo`, `desconectar` |
 | Lectura | `get_points`, `get_frames`, `list_tables`, `get_table_data`, `listar_puente`, `perfil_carga` |
 | Definiciones | `crear_eje`, `crear_tablero_vigas_t`, `crear_apoyo`, `crear_estribo`, `crear_pila`, `crear_diafragma` |
@@ -71,6 +72,31 @@ dos sesiones no se pisen, el servidor hace cumplir un turno en cada llamada:
 planos, Revit, memoria y cómputos trabajen sin CSiBridge abierto. Solo lee; lo que no puede leer va en `null` y en
 `no_leido`; no escribe una foto que no cumpla el contrato. `exportar_tablas(carpeta)` vuelca las tablas de definición del
 modelo a CSV con un índice y la huella del archivo. Las dos escriben solo rutas nuevas dentro de la carpeta segura.
+
+## Exportar IFC y DXF por el menú
+
+La API no exporta ninguno de los dos: `cFile.ExportFile` solo da tablas y texto. `exportar_ifc(ruta)` y
+`exportar_dxf(ruta, vista)` lo hacen por *File > Export*, enviando clics a la ventana de CSiBridge y contestando sus
+diálogos (`exportar_menu.py`, `ventana.py`). **Controlan la pantalla: úselas solo con el permiso de la persona.**
+
+- Piden lo mismo que cualquier herramienta, **antes del primer clic**: el turno, la instancia del turno (la ventana debe
+  ser de ese PID) y el modelo del turno. Además el modelo debe ser una copia de la carpeta segura y la salida, una ruta
+  nueva dentro de ella.
+- Esperan a que nadie use el teclado, porque los diálogos modales lo toman.
+- DXF: contestan «No» a tomar capas de otro archivo y aceptan las capas propuestas. IFC: modelo entero, IFC 4.
+- Nunca sobrescriben. Un aviso inesperado se cancela («No» o «Cancel», nunca «Yes» ni «OK»), se anota en `dialogos` y la
+  herramienta se detiene. Terminar con un diálogo abierto es un fallo.
+- No guardan el modelo, y lo comprueban: la huella del archivo debe ser la misma antes y después.
+- Las posiciones de menú son las de CSiBridge 27 a 96 ppp (100 %). En otra versión, idioma o escala se detienen en vez
+  de pulsar a ciegas.
+- El DXF es geometría de análisis (los cables salen rectos): no sustituye a un plano.
+- Necesitan `pywin32` y `pywinauto`; para leer lo exportado, `ifcopenshell` y `ezdxf`. Se importan al usarlas.
+
+Por línea de comandos pasan por el mismo turno:
+
+```powershell
+python mcp\bridge\src\exportar_menu.py dxf --salida C:\Documentos\AIQ-CSiBridge\exportar\puente.dxf --sesion "quien lo pide"
+```
 
 ## Reglas
 

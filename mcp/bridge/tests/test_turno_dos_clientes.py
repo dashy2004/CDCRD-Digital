@@ -82,10 +82,10 @@ async def _servidor_real(tmp_path) -> None:
         async with ClientSession(lee, escribe) as c:
             await c.initialize()
             nombres = {h.name for h in (await c.list_tools()).tools}
-            assert {"tomar_turno", "soltar_turno", "estado_turno", "exportar_puente_json", "exportar_tablas",
-                    "get_model_info", "analizar"} <= nombres and len(nombres) == 51
+            assert {"tomar_turno", "soltar_turno", "estado_turno", "exportar_puente_json", "exportar_tablas", "exportar_ifc", "exportar_dxf",
+                    "get_model_info", "analizar"} <= nombres and len(nombres) == 53
             recurso = await c.read_resource("config://app")
-            assert json.loads(recurso.contents[0].text)["server"]["version"] == "0.6.0"
+            assert json.loads(recurso.contents[0].text)["server"]["version"] == "0.7.0"
 
 
 def test_el_servidor_real_arranca_con_sus_herramientas(tmp_path):
