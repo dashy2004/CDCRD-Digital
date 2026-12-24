@@ -125,14 +125,37 @@ class Ventana:
         win32gui.PostMessage(h, win32con.WM_MOUSEMOVE, 0, win32api.MAKELONG(cx, cy))
         time.sleep(1)
 
-    def abrir_menu(self, punto, ventana=None) -> int:
-        """Clic que despliega un menu; devuelve su ventana (la menor de las nuevas; la mayor es la sombra)."""
+    def abrir_menu(self, punto, ventana=None, reintento: bool = False) -> int:
+        """Clic que despliega un menu; devuelve su ventana (la menor de las nuevas; la mayor es la sombra).
+
+        En la ventana principal no pulsa si esta deshabilitada (dialogo modal abierto, o CSiBridge ocupado).
+        Si el menu no aparece espera un poco mas, por si CSiBridge iba lento, y con `reintento` repite el clic
+        UNA vez, y solo si sigue sin haber ninguna ventana nueva: un segundo clic sobre un menu abierto lo cerraria.
+        """
+        if ventana is None and not self.habilitada():
+            raise RuntimeError("la ventana de CSiBridge no acepta clics: tiene un dialogo abierto o esta ocupada")
         antes = {e[0] for e in self.emergentes()}
+
+        def nuevas() -> list:
+            return [(a * b, h) for h, _t, a, b in self.emergentes() if h not in antes]
+
         self.clic(punto, ventana=ventana)
-        nuevas = [(a * b, h) for h, _t, a, b in self.emergentes() if h not in antes]
-        if not nuevas:
+        halladas = nuevas()
+        if not halladas:
+            time.sleep(3)
+            halladas = nuevas()
+        if not halladas and reintento:
+            self.anotar("menu", "reintento", "no se desplego al pulsar en %s" % (punto,))
+            self.clic(punto, ventana=ventana, espera=3.0)
+            halladas = nuevas()
+        if not halladas:
             raise RuntimeError("no se abrio el menu al pulsar en %s" % (punto,))
-        return min(nuevas)[1]
+        return min(halladas)[1]
+
+    def habilitada(self) -> bool:
+        import win32gui
+
+        return bool(win32gui.IsWindowEnabled(self.h)) and not win32gui.IsIconic(self.h)
 
     def esperar_dialogo(self, titulo: str, limite: float = 20.0) -> int:
         fin = time.time() + limite

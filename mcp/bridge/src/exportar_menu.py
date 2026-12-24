@@ -40,7 +40,7 @@ def _tamano(v: Ventana, h) -> tuple:
 
 
 def _menu_exportar(v: Ventana, item: tuple) -> None:
-    archivo = v.abrir_menu(BOTON_ARCHIVO)
+    archivo = v.abrir_menu(BOTON_ARCHIVO, reintento=True)
     if _tamano(v, archivo) != MENU_ARCHIVO_TAMANO:
         raise RuntimeError("el menu File no mide lo esperado: version o idioma distinto, no se pulsa a ciegas")
     sub = v.abrir_menu(MENU_EXPORTAR, ventana=archivo)

@@ -58,3 +58,49 @@ def test_solo_se_contestan_los_dos_avisos_conocidos_del_ifc():
     assert ex._es_aviso_del_ifc(["OK", r"C:\otra\cosa.ifc written out."], ruta) == ""       # de otro archivo: no se contesta
     assert ex._es_aviso_del_ifc(["Yes", "No", "Do you want to save the model?"], ruta) == ""
     assert ex._es_aviso_del_ifc([], ruta) == ""
+
+
+def _ventana_falsa(monkeypatch, aparece_tras, habilitada=True):
+    """Ventana sin Windows: el menu (ventana 9) aparece cuando se han hecho `aparece_tras` consultas."""
+    v = object.__new__(ventana.Ventana)
+    v.__dict__.update(h=1, pid=4242, registro=[], clics=[], consultas=0)
+
+    def emergentes():
+        v.consultas += 1
+        return [(9, "", 100, 200), (8, "", 110, 210)] if v.consultas > aparece_tras else []
+    monkeypatch.setattr(v, "emergentes", emergentes, raising=False)
+    monkeypatch.setattr(v, "clic", lambda punto, ventana=None, espera=2.0: v.clics.append(punto), raising=False)
+    monkeypatch.setattr(v, "habilitada", lambda: habilitada, raising=False)
+    monkeypatch.setattr(ventana.time, "sleep", lambda s: None)
+    return v
+
+
+def test_el_menu_que_se_abre_a_la_primera_no_se_vuelve_a_pulsar(monkeypatch):
+    v = _ventana_falsa(monkeypatch, aparece_tras=1)
+    assert v.abrir_menu((33, 65), reintento=True) == 9 and v.clics == [(33, 65)] and v.registro == []
+
+
+def test_un_menu_lento_se_espera_sin_repetir_el_clic(monkeypatch):
+    v = _ventana_falsa(monkeypatch, aparece_tras=2)        # no esta tras el clic; si tras la espera
+    assert v.abrir_menu((33, 65), reintento=True) == 9 and v.clics == [(33, 65)]
+
+
+def test_si_no_se_despliega_se_reintenta_una_sola_vez(monkeypatch):
+    v = _ventana_falsa(monkeypatch, aparece_tras=3)        # aparece tras el segundo clic
+    assert v.abrir_menu((33, 65), reintento=True) == 9 and v.clics == [(33, 65), (33, 65)]
+    assert v.registro == [{"dialogo": "menu", "respuesta": "reintento", "texto": "no se desplego al pulsar en (33, 65)"}]
+    v = _ventana_falsa(monkeypatch, aparece_tras=99)
+    with pytest.raises(RuntimeError, match="no se abrio el menu"):
+        v.abrir_menu((33, 65), reintento=True)
+    assert v.clics == [(33, 65), (33, 65)]                 # nunca un tercero
+    v = _ventana_falsa(monkeypatch, aparece_tras=99)
+    with pytest.raises(RuntimeError, match="no se abrio el menu"):
+        v.abrir_menu((70, 263), ventana=9)                 # un submenu no se reintenta
+    assert v.clics == [(70, 263)]
+
+
+def test_con_la_ventana_deshabilitada_no_se_pulsa(monkeypatch):
+    v = _ventana_falsa(monkeypatch, aparece_tras=1, habilitada=False)
+    with pytest.raises(RuntimeError, match="no acepta clics"):
+        v.abrir_menu((33, 65), reintento=True)
+    assert v.clics == []
