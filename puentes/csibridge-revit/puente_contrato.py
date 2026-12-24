@@ -5,8 +5,13 @@ La foto trae la geometria del analisis; lo que el analisis no modela (medidas de
 estribos, pilas, barandas, holgura de viga, ruta de salida) llega en `complementos`.
 Se supone que el eje del puente va por la cara superior de la losa. Compatible con
 IronPython 3.4 (sin f-strings).
+
+Uso sin Revit: python puente_contrato.py foto.puente.json complementos.json datos.json
 """
 import copy
+import io
+import json
+import sys
 
 COMPLEMENTOS = ("salida", "apoyo", "estribo", "baranda", "area_cordon_m2")
 MEDIDAS = (("canto", "canto"), ("ancho_ala", "ala_sup"), ("espesor_ala", "t_ala_sup"),
@@ -116,3 +121,31 @@ def desde_contrato(doc, complementos):
         "cables": cables,
     })
     return datos, avisos
+
+
+def _lee_json(ruta):
+    with io.open(ruta, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def main(argumentos):
+    """foto, complementos y ruta de salida; escribe los datos del generador e imprime los avisos."""
+    if len(argumentos) != 3:
+        print("uso: python puente_contrato.py foto.puente.json complementos.json datos.json")
+        return 2
+    foto, complementos, salida = argumentos
+    try:
+        datos, avisos = desde_contrato(_lee_json(foto), _lee_json(complementos))
+    except (IOError, ValueError, KeyError) as error:
+        print("error: %s" % error)
+        return 1
+    with io.open(salida, "w", encoding="utf-8") as f:
+        f.write(json.dumps(datos, ensure_ascii=False, indent=1))
+    for aviso in avisos:
+        print("aviso: %s" % aviso)
+    print("escrito %s" % salida)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

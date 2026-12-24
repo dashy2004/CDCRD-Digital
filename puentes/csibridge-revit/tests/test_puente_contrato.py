@@ -1,4 +1,5 @@
 """Adaptador del contrato puente 1.0 a los datos del generador (datos inventados)."""
+import json
 import os
 import sys
 
@@ -141,3 +142,18 @@ def test_rechaza_un_tablero_desfasado_del_eje():
 
     with pytest.raises(ValueError, match="desfasado"):
         puente_contrato.desde_contrato(foto, _complementos())
+
+
+def test_la_linea_de_comandos_escribe_los_datos_del_generador(tmp_path, capsys):
+    rutas = [str(tmp_path / n) for n in ("foto.json", "complementos.json", "datos.json")]
+    for ruta, contenido in zip(rutas, (_foto(), _complementos())):
+        with open(ruta, "w", encoding="utf-8") as f:
+            json.dump(contenido, f)
+
+    assert puente_contrato.main(rutas) == 0
+
+    with open(rutas[2], encoding="utf-8") as f:
+        datos = json.load(f)
+    assert puente_datos.validar(datos) == []
+    assert datos["luces_m"] == [30.0]
+    assert "datos.json" in capsys.readouterr().out

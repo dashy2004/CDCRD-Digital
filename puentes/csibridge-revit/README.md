@@ -54,7 +54,11 @@ mirando hacia estaciones crecientes), como en el contrato `puente.json`.
 `(datos, avisos)`. `complementos` trae lo que el modelo de análisis no tiene: `salida`, `apoyo`, `estribo`,
 `baranda`, `area_cordon_m2` y, si hay, `pila` y `holgura_extremo_m`. Rechaza planta curva, rasante inclinada,
 tableros que no sean de vigas I, separación desigual y voladizos distintos. El eje se supone en la cara superior
-de la losa. Probado solo con datos inventados, no con una foto real.
+de la losa. Probado con una foto real (una luz): reproduce los datos escritos a mano, sin avisos.
+
+```powershell
+python puente_contrato.py foto.puente.json complementos.json datos.json
+```
 
 ## Pruebas
 
