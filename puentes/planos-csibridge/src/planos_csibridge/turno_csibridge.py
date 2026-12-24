@@ -14,6 +14,7 @@ from typing import Any, Callable
 from .lectura import ErrorLectura
 
 VARIABLE = "CSIBRIDGE_SERVIDOR"
+LOCK_TEXTO = "CSIBRIDGE_LOCK_MANUAL"      # la lee el servidor al crear su turno
 RELATIVA = Path("mcp", "bridge", "src")
 
 
@@ -26,6 +27,15 @@ def carpeta_servidor(indicada: Path | None = None) -> Path:
             return c
     raise ErrorLectura("no encuentro el servidor de CSiBridge con turno (mcp/bridge/src con Bridge.py y turno.py). "
                        f"Indique su carpeta con --servidor o con {VARIABLE}, o dibuje desde una foto `puente`")
+
+
+def exigir_lock_de_texto() -> None:
+    """El servidor solo respeta el lock escrito a mano si conoce su ruta: sin ella pisaria a quien lo tenga."""
+    ruta = os.environ.get(LOCK_TEXTO)
+    if ruta is None:
+        raise ErrorLectura(f"defina {LOCK_TEXTO} con la ruta del lock de texto de CSiBridge, o vacia si ya nadie lo usa")
+    if ruta and not Path(ruta).parent.is_dir():
+        raise ErrorLectura(f"{LOCK_TEXTO}: no existe la carpeta de {ruta}")
 
 
 def cargar(carpeta: Path) -> tuple[Any, Callable]:
@@ -52,6 +62,7 @@ def leer_con_turno(leer: Callable[[Any], dict], sesion: str, modelo: str, carpet
     """Toma el turno, ejecuta `leer(modelo)` y suelta el turno pase lo que pase. No espera: si esta ocupado, falla."""
     if not sesion.strip() or not modelo.strip():
         raise ErrorLectura("diga quien lee (--sesion) y que modelo debe estar abierto (--modelo)")
+    exigir_lock_de_texto()
     servidor, en_hilo_com = cargar(carpeta_servidor(carpeta))
     r = servidor.tomar_turno(sesion, "leer las tablas para los planos", modelo_esperado=modelo)
     if not r["ok"]:

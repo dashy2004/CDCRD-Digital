@@ -99,7 +99,12 @@ planos-csibridge dibujar puente.json puente.dxf --dwg --png
 planos-csibridge contrastar puente.json puente.dwg
 ```
 
-Para leer en vivo:
+Para leer en vivo, indique antes dónde está el lock de texto de CSiBridge. Sin esa variable
+la orden no se conecta, y si el lock existe termina diciendo de quién es:
+
+```powershell
+$env:CSIBRIDGE_LOCK_MANUAL = "C:\ruta\csibridge.lock"
+```
 
 ```powershell
 planos-csibridge leer datos.json --modelo viga.bdb --sesion "quien lee"
