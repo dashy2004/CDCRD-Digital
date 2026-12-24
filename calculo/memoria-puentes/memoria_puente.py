@@ -95,6 +95,16 @@ def extraer(args, cfg: dict) -> dict:
     def trabajo() -> dict:
         prestada = False
         b = Bridge()
+        # El servidor de CSiBridge exige el turno en cada llamada: se toma aqui y se suelta al terminar.
+        turno = b.tomar_turno("memoria de puentes (memoria_puente.py)", "leer el modelo y tomar capturas")
+        if not turno["ok"]:
+            raise RuntimeError(turno["error"])
+        try:
+            return con_turno(b, prestada)
+        finally:
+            b.soltar_turno()
+
+    def con_turno(b, prestada: bool) -> dict:
         if args.modelo:
             # CSiBridge admite una sola instancia: nunca se arranca otra; se usa la abierta si no tiene modelo.
             if not procesos_csibridge():
@@ -108,6 +118,7 @@ def extraer(args, cfg: dict) -> dict:
             if args.modelo:
                 copia = copiar_modelo(args.modelo, os.path.join(args.salida, "trabajo"))
                 llamar("File.OpenFile", m.File.OpenFile, copia)
+                b._refijar_modelo()                 # el modelo del turno pasa a ser la copia recien abierta
                 llamar("SetPresentUnits", m.SetPresentUnits, KN_M_C)
                 existentes = nombres(m.RespCombo)
                 for nombre, miembros in cfg["combinaciones"].items():
