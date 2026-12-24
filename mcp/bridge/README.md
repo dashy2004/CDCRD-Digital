@@ -1,0 +1,101 @@
+# CSiBridge MCP (etapa 3, v0.5.0)
+
+Servidor MCP para CSiBridge 27 por COM. Se conecta al CSiBridge que ya esté abierto: no arranca otro ni lo cierra.
+
+## Registrar
+
+Desde la raíz del repositorio, en PowerShell, una sola vez:
+
+```powershell
+claude mcp add --scope user csibridge '--' python (Resolve-Path mcp\bridge\src\server.py).Path
+```
+
+Las comillas de `'--'` hacen falta: sin ellas PowerShell puede tragarse el separador. Dependencias en `requirements.txt`.
+
+## Qué hace
+
+| Grupo | Herramientas |
+|---|---|
+| Modelo | `get_model_info`, `get_units`, `set_units`, `guardar_copia`, `abrir_modelo`, `desbloquear_modelo`, `desconectar` |
+| Lectura | `get_points`, `get_frames`, `list_tables`, `get_table_data`, `listar_puente`, `perfil_carga` |
+| Definiciones | `crear_eje`, `crear_tablero_vigas_t`, `crear_apoyo`, `crear_estribo`, `crear_pila`, `crear_diafragma` |
+| Puente | `crear_puente`, `agregar_diafragma`, `actualizar_puente` |
+| Carga viva | `crear_carril`, `crear_vehiculo`, `crear_vehiculo_dos_camiones`, `crear_caso_movil`, `crear_caso_movil_sobre_etapas` |
+| Carga permanente | `crear_patron_carga_permanente`, `cargar_tablero_superficie`, `cargar_tablero_linea` |
+| Viga I prefabricada | `crear_seccion_viga_i`, `crear_tablero_vigas_i` |
+| Postensado | `crear_patron_pretensado`, `crear_tendon_parabolico`, `copiar_tendon_a_las_demas_vigas` |
+| Etapas | `crear_grupo_etapa`, `cargar_losa_fresca`, `crear_caso_por_etapas` |
+| Combinaciones y revisión | `crear_combinacion`, `diagnosticar_modelo` |
+| Resultados | `analizar`, `leer_reaccion_base`, `leer_fuerzas_tablero`, `leer_fuerzas_por_viga`, `leer_tensiones_viga`, `leer_reacciones_apoyo` |
+
+Orden habitual: definiciones → `crear_puente` → `agregar_diafragma` → `actualizar_puente` → carriles, vehículos y caso →
+`analizar` → resultados. Materiales y secciones de barra deben existir ya en el modelo.
+
+Viga I postensada por etapas: `crear_seccion_viga_i` → `crear_tablero_vigas_i` → eje, apoyos, estribo y `crear_puente` →
+`crear_patron_pretensado` → un `crear_tendon_parabolico` por cable y `copiar_tendon_a_las_demas_vigas` →
+`crear_grupo_etapa` (vigas con apoyos, tendones, losa) → `actualizar_puente` → `cargar_losa_fresca` →
+`crear_caso_por_etapas` → `analizar` → `leer_tensiones_viga`, que da un valor por etapa. La carga posterior se define antes
+de `actualizar_puente` y se aplica en una etapa más; la carga viva va en un caso móvil aparte.
+
+## Reglas
+
+- Solo escribe si el modelo abierto está en `C:\Documentos\AIQ-CSiBridge\`, sin bloquear y en kN, m.
+- Nunca sobrescribe un archivo ni una definición. `analizar` pide siempre una ruta nueva.
+- `abrir_modelo` cambia el modelo que está en pantalla y pierde lo no guardado. Si ese modelo no es de la carpeta segura, se niega
+  salvo con `reemplazar=True`.
+- `desbloquear_modelo` borra los resultados del archivo abierto.
+- Toda escritura comprueba el código de retorno y casi todas leen el dato de vuelta.
+- Si algo falla a mitad de una creación, el error dice qué quedó a medias. No hay herramienta de borrado: reabra la copia sin guardar.
+- El perfil de carga viva es obligatorio. `MOPC-U2` está **pendiente de confirmar con la DGRS** (vigencia y factor 1.6).
+- Los anchos de rueda (1.8 m) y de carga de carril (3.0 m) salen del perfil, salvo que se den otros.
+- En puentes continuos, cree `crear_vehiculo_dos_camiones` **antes** que el caso móvil: es el 90 % de dos camiones más el 90 %
+  del carril (Unidad II, Art. 69). Sin él, en dos luces de 25 m el momento negativo sobre la pila queda un 29 % corto y la
+  reacción de la pila un 12 %; `crear_caso_movil` lo incluye si existe y avisa si falta.
+- La carga posterior entra como carga del objeto de puente: después de `cargar_tablero_superficie` o `cargar_tablero_linea`
+  hay que llamar a `actualizar_puente`. En un caso por etapas se carga sobre el grupo de la losa, en una etapa posterior a ella.
+- El reparto de la carga entre vigas lo hace el modelo: no es el reparto uniforme de un cálculo a mano.
+- Para reacciones con carga móvil use `leer_reacciones_apoyo`. Da cada nudo de apoyo por separado; sumar los máximos de
+  varios nudos sobrestima el total (21 % en una pila de dos columnas). Una pila de una columna es exacta.
+- En el tendón, no declare la pérdida por acortamiento elástico: el análisis ya la calcula.
+- `crear_combinacion` no pone factores de ningún reglamento: los da quien llama. En una combinación con un caso por etapas, el
+  estado de servicio es el **último paso**; los anteriores suman la carga viva a etapas de construcción.
+- `diagnosticar_modelo` solo lee. Avisa de trampas conocidas; que no dé avisos no prueba que el modelo esté bien.
+
+- La fuerza de un tendón no es la del gato: descuente la fricción y lea el resto con `leer_fuerzas_por_viga`. Modelado como
+  elemento, el cable pierde además del 4 al 10 % por acortamiento del hormigón.
+- μ, K y el hundimiento de cuña del tendón son obligatorios: los valores por defecto de CSiBridge no son los de ninguna memoria.
+- `cargar_losa_fresca` escribe en el modelo enlazado: después de `actualizar_puente` hay que repetirla.
+- Sin etapas, CSiBridge aplica todo a la sección compuesta y reparte mal las tensiones entre viga y losa.
+- Límites de las herramientas de viga I: una luz para los tendones, eje horizontal y según X, tablero constante, sin cartela
+  entre viga y losa. Fuera de eso se niegan.
+
+## Pruebas
+
+```powershell
+python -m pytest mcp/bridge/tests
+```
+
+Usan COM simulado y no equivalen a una verificación viva. El recorrido vivo es opcional y cambia el modelo abierto durante
+medio minuto (lo reabre al terminar). Hay dos: el puente de vigas T con carga móvil y la viga I postensada por etapas.
+
+```powershell
+python -m pytest mcp/bridge/tests_vivos -m vivo -s
+```
+
+## Documentos
+
+- [`docs/OAPI-BRIDGE-real.md`](docs/OAPI-BRIDGE-real.md): la API por áreas, qué funciona y qué no.
+- [`docs/pruebas-vivas/BITACORA.md`](docs/pruebas-vivas/BITACORA.md): resultados PASA, FALLA y NO PROBADO.
+- [`docs/BACKLOG-HERRAMIENTAS.md`](docs/BACKLOG-HERRAMIENTAS.md): lo que falta, por prioridad.
+- `docs/oapi-catalog.json`: 4832 firmas de la API instalada.
+- `src/cargas_std.py`: cargas HS20-44 y HS25-44, todavía sin herramienta.
+
+Regenerar el catálogo (PowerShell 7):
+
+```powershell
+pwsh mcp\bridge\tools\exportar_firmas.ps1 -Dll "C:\Program Files\Computers and Structures\CSiBridge 27\CSiAPIv1.dll" -Salida firmas.json
+```
+
+```powershell
+python mcp\bridge\tools\build_bridge_catalog.py firmas.json mcp\bridge\src\server.py mcp\bridge\docs\oapi-catalog.json
+```
