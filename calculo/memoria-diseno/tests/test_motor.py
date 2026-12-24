@@ -227,3 +227,12 @@ def test_la_marca_de_agua_se_puede_quitar_desde_memoria_json(tmp_path):
     assert r.returncode == 0, r.stderr
     assert "BORRADOR" in con
     assert "BORRADOR" not in sin
+
+
+def test_armar_datos_crea_la_carpeta_de_salida_si_no_existe(tmp_path):
+    salida = tmp_path / "no" / "existe" / "data.json"
+
+    corrida = correr(RAIZ / "armar_datos.py", EJEMPLO / "fuentes.json", salida)
+
+    assert corrida.returncode == 0, corrida.stderr
+    assert salida.is_file()
