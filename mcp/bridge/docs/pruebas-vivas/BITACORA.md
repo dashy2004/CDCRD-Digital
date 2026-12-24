@@ -213,3 +213,24 @@ cuenta a mano. Quien use `fuerzas_tablero` para un momento total tiene que sumar
 
 No probado en vivo: dos clientes MCP reales contra CSiBridge (se probó con el modelo simulado), `auto_start`, la foto de
 un puente con pila, diafragmas, vigas T, peralte, eje curvo o combinaciones.
+
+## Exportar IFC y DXF por el menú, bajo el turno (2026-12-24)
+
+CSiBridge 27.1.0 a 96 ppp, con permiso de la persona para controlar la pantalla. Dos copias de trabajo (fuera de este
+repositorio): una viga I postensada ya analizada y un puente de vigas T sin analizar. Las herramientas corren dentro del
+hilo COM del servidor. Nada se guardó: la huella del archivo del modelo es la misma antes y después de cada corrida.
+
+| Corrida | Estado | Qué enseña |
+|---|---|---|
+| IFC, primera vez | **FALLA, de forma segura** | el archivo se escribe, pero CSiBridge termina con un cuadro «<ruta> written out.» que no se conocía y deja abierto el diálogo de exportar. La herramienta canceló, lo anotó, no dejó nada abierto y la API siguió respondiendo |
+| IFC, con ese aviso ya conocido | PASA | IFC 4 legible con `ifcopenshell`; trae vigas y losas, **no** los cables ni los apoyos |
+| DXF inmediatamente después de un IFC | **FALLA, de forma segura** | «no se abrió el menú»: ningún diálogo abierto. En ese momento otra sesión empezó a usar la misma instancia sin pasar por el turno (servidor antiguo) y la ventana quedó minimizada; la causa exacta no se pudo separar |
+| DXF sola, con la ventana minimizada al empezar | PASA | la restaura sin activarla; contesta «No» a tomar capas de otro DXF y acepta las propuestas; solo salen las capas esperadas |
+| IFC y DXF seguidos en el mismo proceso | PASA | sin reintento del menú; en este modelo el IFC terminó sin el cuadro «written out.» |
+
+- `pywinauto` avisa «Revert to STA COM threading mode» por la salida de errores al cargarse dentro del hilo COM, y funciona.
+- La exportación espera a que el teclado esté quieto: con la persona escribiendo, una corrida tardó casi tres minutos.
+- El reintento del menú *File* y la negativa con la ventana deshabilitada no llegaron a ejercitarse en vivo: solo simulados.
+- El turno hizo su trabajo dos veces más: negó la entrada mientras otra sesión tenía un lock de texto, y exportó del
+  modelo que estaba abierto sin cambiarlo.
+
