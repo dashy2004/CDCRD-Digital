@@ -1,0 +1,38 @@
+{
+  "modelo": {"archivo": "demo-inventado.bdb", "version": "(datos inventados)", "fecha": "2000-01-01 00:00"},
+  "puente": {
+    "nombre": "DEMO",
+    "luces": [20.0],
+    "tablero": {"nombre": "TAB", "vigas": 4, "separacion": 2.0, "voladizo": 1.0, "ancho": 8.0, "losa": 0.2,
+                "material_losa": "H250"},
+    "viga": {"seccion": "VI120", "material": "H350", "canto": 1.2, "ancho_ala": 0.6, "espesor_ala": 0.15,
+             "cartela_superior": 0.1, "alma": 0.2, "ancho_bulbo": 0.5, "espesor_bulbo": 0.2,
+             "cartela_inferior": 0.1, "A_modelo": 0.395, "I_modelo": 0.066111},
+    "cota_fondo_viga": -1.4
+  },
+  "materiales": {"H350": {"fc": 34323.0, "E": 28000000.0, "peso": 24.0},
+                 "H250": {"fc": 24517.0, "E": 23500000.0, "peso": 24.0}},
+  "tendones": [
+    {"nombre": "T1-1", "viga": 1, "tesado": "inicio", "material": "A416", "area": 0.0015, "mu": 0.2, "k": 0.001,
+     "cuna": 0.006, "tension_gato": 1300000.0, "y_centro": 0.12, "y_anclaje": 0.6},
+    {"nombre": "T2-1", "viga": 2, "tesado": "inicio", "material": "A416", "area": 0.0015, "mu": 0.2, "k": 0.001,
+     "cuna": 0.006, "tension_gato": 1300000.0, "y_centro": 0.12, "y_anclaje": 0.6}
+  ],
+  "cargas": [{"patron": "RODADURA", "tipo": "superficie", "nombre": "CARPETA", "valor": 1.1, "ancho": 7.0,
+              "desde": 0.0, "hasta": 20.0}],
+  "casos": [{"nombre": "DEAD", "clase": "Estático lineal", "tipo": 1, "por_etapas": false},
+            {"nombre": "RODADURA", "clase": "Estático lineal", "tipo": 1, "por_etapas": false},
+            {"nombre": "ETAPAS", "clase": "Por etapas constructivas", "tipo": 2, "por_etapas": true}],
+  "combinaciones": {},
+  "vehiculos": [{"nombre": "CAMION-DEMO", "ejes": [40.0, 160.0, 160.0], "separaciones": [4.3, 4.3], "carril": [9.3]}],
+  "resultados": {
+    "reacciones_base": {"DEAD": 1526.4, "RODADURA": 154.0},
+    "tensiones": {"ETAPAS": {"2": {"viga_inf": {"por_paso": [4380.5, -7283.3, -3100.0]},
+                                   "viga_sup": {"por_paso": [-4600.0, -900.0, -5200.0]},
+                                   "losa_sup": {"por_paso": [0.0, 0.0, -300.0]}}}},
+    "fuerzas_viga": {"ETAPAS": {"2": {"N_por_paso": [0.0, -1650.0, -1650.0], "M_por_paso": [474.0, -120.0, 480.0]}}}
+  },
+  "diagnostico": [],
+  "no_leido": [],
+  "capturas": []
+}

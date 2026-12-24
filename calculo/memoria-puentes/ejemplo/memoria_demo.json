@@ -1,0 +1,9 @@
+{
+  "titulo": "Puente de demostración (datos inventados)",
+  "limites": [
+    {"nombre": "Compresión en el fondo, transferencia", "estado": "transferencia", "punto": "viga_inf",
+     "material": "@viga", "sentido": "compresion", "factor_fc": 0.6, "fuente": "Valor de ejemplo"},
+    {"nombre": "Tracción nula en el fondo, servicio", "estado": "servicio", "punto": "viga_inf",
+     "material": "@viga", "sentido": "traccion", "limite_kPa": 0.0, "fuente": "Valor de ejemplo"}
+  ]
+}
