@@ -352,6 +352,11 @@ def generar(datos: dict, cfg: dict, salida: str, carpeta_datos: str) -> Memoria:
         d.par("No se evaluó ningún límite.", italic=True)
 
     # ---- 6. no comprobado -------------------------------------------------------------
+    leidas = [int(v) for por_viga in (res.get("tensiones") or {}).values() for v in por_viga]
+    total = (datos.get("puente") or {}).get("tablero", {}).get("vigas")
+    if leidas and total and max(leidas) < total:
+        mem.pendientes.append("Tensiones y límites: solo vigas 1 a %d de %d; se supone simetría transversal, "
+                              "que no se comprueba." % (max(leidas), total))
     d.h1("Lo no comprobado")
     d.par("Esta memoria no cubre lo siguiente. Hay que resolverlo por otra vía antes de usar el diseño.")
     for x in mem.pendientes + list(cfg.get("no_comprobado_extra", [])) + FUERA:
