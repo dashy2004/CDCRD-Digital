@@ -10,6 +10,7 @@ llamada dure poco. Variables globales que espera:
   LIB    (opcional) carpeta de la libreria de familias de Revit
 Cada etapa anota su avance en la carpeta 'salida', junto al .rvt (archivo *-progreso.log).
 """
+import math
 import os
 import time
 import clr
@@ -71,12 +72,15 @@ def transaccion(doc, nombre, fn):
     opc = t.GetFailureHandlingOptions()
     opc.SetFailuresPreprocessor(Silencio())
     opc.SetForcedModalHandling(False)
+    opc.SetClearAfterRollback(True)
     t.SetFailureHandlingOptions(opc)
     try:
         r = fn()
         log("%s: cuerpo listo, confirmando" % nombre)
         estado = t.Commit()
         log("%s: %s" % (nombre, estado))
+        if estado != DB.TransactionStatus.Committed:
+            raise Exception("%s no se confirmo (%s): %s" % (nombre, estado, AVISOS[-3:]))
         return r
     except Exception as e:
         if t.HasStarted() and not t.HasEnded():
@@ -306,29 +310,33 @@ def familia_apoyo():
     destino = os.path.join(carpeta, "APOYO-%dx%d.rfa" % (round(a["largo_m"] * 100), round(a["ancho_m"] * 100)))
     log("familia de apoyo: documento nuevo")
     fdoc = APP.NewFamilyDocument(BASE + r"\Family Templates\English\Metric Generic Model.rft")
-    t = DB.Transaction(fdoc, "apoyo")
-    t.Start()
+
+    def f():
+        try:
+            cat = fdoc.Settings.Categories.get_Item(DB.BuiltInCategory.OST_BridgeBearings)
+            fdoc.OwnerFamily.FamilyCategory = cat
+            log("categoria de la familia: %s" % cat.Name)
+        except Exception as e:
+            log("categoria de puente no admitida: %s" % str(e)[:150])
+        plano = DB.SketchPlane.Create(fdoc, DB.Plane.CreateByNormalAndOrigin(DB.XYZ.BasisZ, DB.XYZ.Zero))
+        lx, ly = a["largo_m"] / 2, a["ancho_m"] / 2
+        esq = [(-lx, -ly), (lx, -ly), (lx, ly), (-lx, ly)]
+        lazo = DB.CurveArray()
+        for i in range(4):
+            p, q = esq[i], esq[(i + 1) % 4]
+            lazo.Append(DB.Line.CreateBound(P(p[0], p[1], 0), P(q[0], q[1], 0)))
+        perfil = DB.CurveArrArray()
+        perfil.Append(lazo)
+        fdoc.FamilyCreate.NewExtrusion(True, perfil, plano, a["alto_m"] * M)
+
+    # solo se cierra el documento de familia que esta funcion acaba de crear
     try:
-        cat = fdoc.Settings.Categories.get_Item(DB.BuiltInCategory.OST_BridgeBearings)
-        fdoc.OwnerFamily.FamilyCategory = cat
-        log("categoria de la familia: %s" % cat.Name)
-    except Exception as e:
-        log("categoria de puente no admitida: %s" % str(e)[:150])
-    plano = DB.SketchPlane.Create(fdoc, DB.Plane.CreateByNormalAndOrigin(DB.XYZ.BasisZ, DB.XYZ.Zero))
-    lx, ly = a["largo_m"] / 2, a["ancho_m"] / 2
-    esq = [(-lx, -ly), (lx, -ly), (lx, ly), (-lx, ly)]
-    lazo = DB.CurveArray()
-    for i in range(4):
-        p, q = esq[i], esq[(i + 1) % 4]
-        lazo.Append(DB.Line.CreateBound(P(p[0], p[1], 0), P(q[0], q[1], 0)))
-    perfil = DB.CurveArrArray()
-    perfil.Append(lazo)
-    fdoc.FamilyCreate.NewExtrusion(True, perfil, plano, a["alto_m"] * M)
-    t.Commit()
-    so = DB.SaveAsOptions()
-    so.OverwriteExistingFile = True
-    fdoc.SaveAs(destino, so)
-    fdoc.Close(False)
+        transaccion(fdoc, "familia de apoyo", f)
+        so = DB.SaveAsOptions()
+        so.OverwriteExistingFile = True
+        fdoc.SaveAs(destino, so)
+    finally:
+        fdoc.Close(False)
     log("familia de apoyo guardada %s" % destino)
     return destino
 
@@ -438,7 +446,7 @@ def cable_solido(j, y_eje, cab):
     perfil.Append(DB.Arc.Create(c, r, math.pi, 2 * math.pi, lat, arr))
     ruta = DB.CurveLoop()
     ruta.Append(camino)
-    return DB.GeometryCreationUtilities.CreateSweptGeometry(seq(DB.CurveLoop, [perfil]), 0, camino.GetEndParameter(0), ruta)
+    return DB.GeometryCreationUtilities.CreateSweptGeometry(ruta, 0, camino.GetEndParameter(0), seq(DB.CurveLoop, [perfil]))
 
 
 def e_cables(doc):
