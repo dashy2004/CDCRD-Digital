@@ -12,19 +12,19 @@ Cada etapa anota su avance en la carpeta 'salida', junto al .rvt (archivo *-prog
 """
 import math
 import os
-import time
 import clr
 clr.AddReference("RevitAPI")
-import Autodesk.Revit.DB as DB
 from System.Collections.Generic import List
 
 import sys
 sys.path.insert(0, CODIGO)
 import puente_datos
 
-M = 1.0 / 0.3048
-T0 = time.time()
-LOG, AVISOS = [], []
+sys.modules.pop("revit_comun", None)  # registro y avisos nuevos en cada llamada
+import revit_comun
+from revit_comun import (DB, M, LOG, AVISOS, P, seq, log, transaccion, tipos, nombre_de, cargar_familia, comentar, marcar,
+                         marca, tipo_vista, seccion, vista, nota)
+
 D = puente_datos.cargar(DATOS)
 PU = puente_datos.Puente(D)
 SALIDA = D["salida"].replace("/", "\\")
@@ -32,82 +32,11 @@ CARPETA = os.path.join(os.path.dirname(SALIDA), "salida")
 BASE_NOM = os.path.splitext(os.path.basename(SALIDA))[0]
 if not os.path.isdir(CARPETA):
     os.makedirs(CARPETA)
+revit_comun.iniciar(CARPETA, BASE_NOM)
 APP = __revit__.Application
 BASE = r"C:\ProgramData\Autodesk\RVT %s" % APP.VersionNumber
 LIB = globals().get("LIB") or BASE + r"\Libraries\English\US"
-
-def log(msg):
-    linea = "[%5.1fs] %s" % (time.time() - T0, msg)
-    LOG.append(linea)
-    with open(os.path.join(CARPETA, BASE_NOM + "-progreso.log"), "a", encoding="utf-8") as f:
-        f.write(time.strftime("%H:%M:%S ") + linea + "\n")
-
-
-def P(x, y, z):
-    return DB.XYZ(x * M, y * M, z * M)
-
-
-def seq(tipo, items):
-    lst = List[tipo]()
-    for i in items:
-        lst.Add(i)
-    return lst
-
-
-class Silencio(DB.IFailuresPreprocessor):
-    def PreprocessFailures(self, fa):
-        for f in list(fa.GetFailureMessages()):
-            if f.GetSeverity() == DB.FailureSeverity.Warning:
-                AVISOS.append(f.GetDescriptionText())
-                fa.DeleteWarning(f)
-            else:
-                AVISOS.append("ERROR: " + f.GetDescriptionText())
-                return DB.FailureProcessingResult.ProceedWithRollBack
-        return DB.FailureProcessingResult.Continue
-
-
-def transaccion(doc, nombre, fn):
-    t = DB.Transaction(doc, nombre)
-    t.Start()
-    opc = t.GetFailureHandlingOptions()
-    opc.SetFailuresPreprocessor(Silencio())
-    opc.SetForcedModalHandling(False)
-    opc.SetClearAfterRollback(True)
-    t.SetFailureHandlingOptions(opc)
-    try:
-        r = fn()
-        log("%s: cuerpo listo, confirmando" % nombre)
-        estado = t.Commit()
-        log("%s: %s" % (nombre, estado))
-        if estado != DB.TransactionStatus.Committed:
-            raise Exception("%s no se confirmo (%s): %s" % (nombre, estado, AVISOS[-3:]))
-        return r
-    except Exception as e:
-        if t.HasStarted() and not t.HasEnded():
-            t.RollBack()
-        log("%s: FALLO %s" % (nombre, str(e)[:300]))
-        raise
-
-
-def tipos(doc, clase):
-    return list(DB.FilteredElementCollector(doc).OfClass(clase).ToElements())
-
-
-def nombre_de(e):
-    p = e.get_Parameter(DB.BuiltInParameter.SYMBOL_NAME_PARAM)
-    return p.AsString() if p else DB.Element.Name.__get__(e)
-
-
-def cargar_familia(doc, ruta):
-    nom = os.path.splitext(os.path.basename(ruta))[0]
-    ya = [f for f in tipos(doc, DB.Family) if f.Name == nom]
-    if ya:
-        return ya[0]
-    ref = clr.Reference[DB.Family]()
-    doc.LoadFamily(ruta, ref)
-    if ref.Value is None:
-        raise Exception("no se cargo la familia " + ruta)
-    return ref.Value
+SUPUESTOS = D.get("supuestos", ["estribos", "zapatas", "apoyos", "barandas"] + (["pilas"] if len(D["luces_m"]) > 1 else []))
 
 
 def simbolo(doc, fam, nombre, params):
@@ -153,23 +82,6 @@ def muro_basico(t):
 
 def losa_fundacion(t):
     return t.IsFoundationSlab and t.GetCompoundStructure() is not None
-
-
-def comentar(e, texto):
-    p = e.get_Parameter(DB.BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)
-    if p and not p.IsReadOnly:
-        p.Set(texto)
-
-
-def marcar(e, texto):
-    p = e.get_Parameter(DB.BuiltInParameter.ALL_MODEL_MARK)
-    if p and not p.IsReadOnly:
-        p.Set(texto)
-
-
-def marca(e):
-    p = e.get_Parameter(DB.BuiltInParameter.ALL_MODEL_MARK)
-    return (p.AsString() or "") if p else ""
 
 
 def rect_loop(x0, y0, x1, y1, z):
@@ -220,13 +132,6 @@ def tablero_de(doc):
     raise Exception("no hay losa de tablero")
 
 
-def vista(doc, nombre):
-    for v in tipos(doc, DB.View):
-        if not v.IsTemplate and v.Name == nombre:
-            return v
-    return None
-
-
 # ---------------------------------------------------------------- etapas
 def e_nuevo():
     if os.path.exists(SALIDA):
@@ -258,7 +163,7 @@ def e_base(doc):
             g.Name = "V%d" % (i + 1)
             todos.append(g)
         for i, x in enumerate(Xs):
-            g = DB.Grid.Create(doc, DB.Line.CreateBound(P(x, -W / 2 - 3.0, 0), P(x, W / 2 + 3.0, 0)))
+            g = DB.Grid.Create(doc, DB.Line.CreateBound(P(x, -W / 2 - 3.0, 0), P(x, W / 2 + 5.0, 0)))
             g.Name = ("E%d" % (1 if i == 0 else 2)) if i in (0, len(Xs) - 1) else "P%d" % i
             todos.append(g)
         for g in todos:
@@ -471,33 +376,6 @@ def e_cables(doc):
     transaccion(doc, "cables (DirectShape)", f)
 
 
-def tipo_vista(doc, familia):
-    return [v for v in tipos(doc, DB.ViewFamilyType) if v.ViewFamily == familia][0]
-
-
-def seccion(doc, nombre, origen, derecha, ancho, abajo, arriba, fondo, escala):
-    """Corte vertical: `derecha` es el eje horizontal de la hoja; origen y medidas en metros.
-
-    Revit invierte BasisX y BasisZ de la caja: la vista resultante mira con `derecha` a la
-    derecha y avanza desde el origen hasta `fondo` (comprobado en Revit 2027).
-    """
-    tr = DB.Transform.Identity
-    tr.Origin = P(*origen)
-    tr.BasisX = derecha.Negate()
-    tr.BasisY = DB.XYZ.BasisZ
-    tr.BasisZ = tr.BasisX.CrossProduct(DB.XYZ.BasisZ)
-    caja = DB.BoundingBoxXYZ()
-    caja.Transform = tr
-    caja.Min = DB.XYZ(-ancho / 2 * M, abajo * M, 0)
-    caja.Max = DB.XYZ(ancho / 2 * M, arriba * M, fondo * M)
-    v = DB.ViewSection.CreateSection(doc, tipo_vista(doc, DB.ViewFamily.Section).Id, caja)
-    v.Name = nombre
-    v.Scale = escala
-    v.DetailLevel = DB.ViewDetailLevel.Fine
-    v.CropBoxVisible = False
-    return v
-
-
 VISTAS = ("SECCION EN PILA", "PLANTA DE VIGAS", "ELEVACION LONGITUDINAL", "SECCION EN CENTRO DE LUZ", "SECCION EN APOYO",
           "VIGA Y CABLES (MEDIA LUZ)", "DETALLE VIGA EN CENTRO", "ISOMETRICA")
 
@@ -559,7 +437,7 @@ def e_vistas(doc):
         pl.SetViewRange(vr)
         cb = pl.CropBox
         cb.Min = DB.XYZ(-5 * M, (-W / 2 - 5) * M, cb.Min.Z)
-        cb.Max = DB.XYZ((L + 5) * M, (W / 2 + 5) * M, cb.Max.Z)
+        cb.Max = DB.XYZ((L + 5) * M, (W / 2 + 7) * M, cb.Max.Z)
         pl.CropBox = cb
         pl.CropBoxActive = True
         pl.CropBoxVisible = False
@@ -643,12 +521,6 @@ def cota(doc, v, p0, p1, refs, etiqueta):
         log("cota %s: FALLO %s" % (etiqueta, str(e)[:160]))
 
 
-def nota(doc, v, punto, texto):
-    tt = tipos(doc, DB.TextNoteType)
-    chico = sorted(tt, key=lambda t: abs(t.get_Parameter(DB.BuiltInParameter.TEXT_SIZE).AsDouble() - 0.0025 * M))[0]
-    DB.TextNote.Create(doc, v.Id, punto, texto, chico.Id)
-
-
 def e_cotas(doc):
     def f():
         niv = niveles(doc)
@@ -659,7 +531,7 @@ def e_cotas(doc):
         x = -2.0
         cota(doc, v, P(x, YS[0] - 1, 0), P(x, YS[-1] + 1, 0), [R(g) for g in ev], "planta: separacion de vigas")
         cota(doc, v, P(x - 1.2, YS[0] - 1, 0), P(x - 1.2, YS[-1] + 1, 0), [R(ev[0]), R(ev[-1])], "planta: entre vigas extremas")
-        cota(doc, v, P(-1, W / 2 + 2.0, 0), P(L + 1, W / 2 + 2.0, 0), [R(g) for g in et], "planta: luces")
+        cota(doc, v, P(-1, W / 2 + 3.6, 0), P(L + 1, W / 2 + 3.6, 0), [R(g) for g in et], "planta: luces")
 
         v = vista(doc, "ELEVACION LONGITUDINAL")
         yv = -W / 2 - 1.5
@@ -705,6 +577,15 @@ def e_cotas(doc):
         txt = "Cables: altura sobre el fondo de viga (m)\n" + "\n".join(
             "%s: %d torones  anclaje %.3f  centro %.3f" % (c["nombre"], c["cordones"], c["anclaje_m"], c["centro_m"]) for c in D["cables"])
         nota(doc, v, P(Xs[0] + 1.0, YS[0], Z_ASIENTO - 0.15), txt)
+
+        quitar = ("ELEVACION LONGITUDINAL", "SECCION EN CENTRO DE LUZ", "SECCION EN APOYO", "SECCION EN PILA", "DETALLE VIGA EN CENTRO")
+        revit_comun.quitar_etiqueta_nivel(doc, niv["ASIENTO"], quitar)
+        nota(doc, vista(doc, "ELEVACION LONGITUDINAL"), P(1.5, -W / 2 - 1.5, Z_CIM + 1.6),
+             "Estribos, zapatas y sus alturas: MEDIDA SUPUESTA\nAsiento de apoyos en %.2f" % Z_ASIENTO)
+        nota(doc, vista(doc, "SECCION EN APOYO"), P(Xs[0], -W / 2, Z_CIM + 1.2), "Estribo, zapata y apoyos: MEDIDA SUPUESTA")
+        nota(doc, vista(doc, "SECCION EN CENTRO DE LUZ"), P(xc, W / 2, 1.9), "Barandas: MEDIDA SUPUESTA")
+        if len(luces) > 1:
+            nota(doc, vista(doc, "SECCION EN PILA"), P(Xs[1], W / 2, Z_CIM + 1.0), "Pila y zapatas: MEDIDA SUPUESTA")
 
     transaccion(doc, "cotas y notas", f)
 
@@ -753,42 +634,31 @@ def e_tablas(doc):
 
 
 def e_laminas(doc):
-    def f():
-        cargar_familia(doc, LIB + r"\Titleblocks\A1 metric.rfa")
-        tbid = [t for t in DB.FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_TitleBlocks).WhereElementIsElementType()
-                if "A1" in t.FamilyName][0]
-        if not tbid.IsActive:
-            tbid.Activate()
+    ruta = revit_comun.cajetin(doc, APP, LIB, os.path.join(os.path.dirname(SALIDA), "familias"))
 
-        doc.ProjectInformation.Name = D.get("nombre", "PUENTE")
+    def f():
+        tbid = revit_comun.tipo_cajetin(doc, ruta)
         for vieja in tipos(doc, DB.ViewSheet):  # se pueden rehacer
             if vieja.SheetNumber in ("P-01", "P-02", "P-03"):
                 doc.Delete(vieja.Id)
+        campos = revit_comun.campos_cajetin(D, D.get("nombre", "PUENTE"))
+        aviso = "MEDIDAS SUPUESTAS (no salen del calculo): %s." % ", ".join(SUPUESTOS)
 
         def hoja(num, nom, puestos):
             h = DB.ViewSheet.Create(doc, tbid.Id)
             h.SheetNumber = num
             h.Name = nom
+            revit_comun.rellenar_cajetin(doc, h, campos)
             doc.Regenerate()
+            revit_comun.poner_en_lamina(doc, h, puestos)
+            revit_comun.nota_en_lamina(doc, h, 40, 17, aviso)
             o = h.Outline
-            for nv, xmm, ymm in puestos:
-                v = vista(doc, nv)
-                if v is None:
-                    log("falta la vista %s" % nv)
-                    continue
-                pt = DB.XYZ(o.Min.U + xmm / 304.8, o.Min.V + ymm / 304.8, 0)
-                if isinstance(v, DB.ViewSchedule):
-                    DB.ScheduleSheetInstance.Create(doc, h.Id, v.Id, pt)
-                elif DB.Viewport.CanAddViewToSheet(doc, h.Id, v.Id):
-                    DB.Viewport.Create(doc, h.Id, v.Id, pt)
-                else:
-                    log("no se puede poner %s en %s" % (nv, num))
             log("lamina %s: %.0f x %.0f mm" % (num, (o.Max.U - o.Min.U) * 304.8, (o.Max.V - o.Min.V) * 304.8))
 
-        hoja("P-01", "PLANTA Y ELEVACION", [("PLANTA DE VIGAS", 330, 420), ("ELEVACION LONGITUDINAL", 330, 160)])
+        hoja("P-01", "PLANTA Y ELEVACION", [("PLANTA DE VIGAS", 330, 420), ("ELEVACION LONGITUDINAL", 330, 170)])
         hoja("P-02", "SECCIONES TRANSVERSALES", [("SECCION EN CENTRO DE LUZ", 260, 440), ("SECCION EN APOYO", 260, 190), ("TABLA DE VIGAS", 520, 430)] +
              ([("SECCION EN PILA", 560, 190)] if len(luces) > 1 else []))
-        hoja("P-03", "VIGA Y CABLES", [("VIGA Y CABLES (MEDIA LUZ)", 300, 430), ("DETALLE VIGA EN CENTRO", 190, 170), ("ISOMETRICA", 520, 170)])
+        hoja("P-03", "VIGA Y CABLES", [("VIGA Y CABLES (MEDIA LUZ)", 300, 430), ("DETALLE VIGA EN CENTRO", 190, 180), ("ISOMETRICA", 520, 180)])
 
     transaccion(doc, "laminas", f)
 
