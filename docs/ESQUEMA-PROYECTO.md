@@ -165,7 +165,7 @@ Campos con reglas del SOP embebidas:
   PROGRAMA-LOSA).
 - `fuente_cv` obliga a declarar de dónde salió la carga viva. Es el campo que
   hace visible el déficit del 18% en CV de escaleras detectado en
-  `validacion/2026-08-06-excel-plantilla-profesional.md`: si dice "plantilla 2025" en vez
+  `docs/validacion/2026-08-06-excel-plantilla-profesional.md`: si dice "plantilla 2025" en vez
   de "CDCRD Tabla A-2", está heredando un valor que no cumple.
 
 ### `columnas[]`, `muros[]`, `vigas[]`, `dinteles[]`
@@ -278,7 +278,7 @@ Pendiente de crear: `esquemas/proyecto.schema.json`.
 
 ## Implementación desde Revit (2026-09-06)
 
-`revit-mcp-tools/src/tools/exportar_proyecto.py` escribe este esquema desde el modelo
+`mcp/revit/src/tools/exportar_proyecto.py` escribe este esquema desde el modelo
 abierto. Cubre `meta`, `materiales.hormigon` (f'c y E leídos del StructuralAsset, en
 kg/cm² y MPa), `entrepisos[]` (agrega `elevacion`), `ejes[]`, `columnas[]` (agrega
 `revit_id`, `nivel_base`, `nivel_tope`, `z_base`, `z_tope`, `rotacion_deg`, `seccion.origen`

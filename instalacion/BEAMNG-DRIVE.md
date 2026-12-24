@@ -2,7 +2,7 @@
 
 Lleva la superficie de un terreno y la de un corredor desde Civil 3D hasta un nivel
 propio de BeamNG.drive. No usa modelo de IA, cuenta de IA ni servidor MCP, y no
-necesita BeamNG.tech. El código está en [`civil3d-beamng/`](../civil3d-beamng/); este
+necesita BeamNG.tech. El código está en [`puentes/beamng/`](../puentes/beamng/); este
 documento es solo la instalación, pieza por pieza, con una comprobación al final de
 cada una.
 
@@ -21,7 +21,7 @@ recorrido completo de una vía.
 
 ## 1. Plugin de Civil 3D
 
-Desde la carpeta `civil3d-beamng`:
+Desde la carpeta `puentes/beamng`:
 
 ```powershell
 .\civil3d\instalar.ps1
@@ -47,7 +47,7 @@ py -3 -m venv "$env:USERPROFILE\cdcrd-beamng-venv"
 & "$env:USERPROFILE\cdcrd-beamng-venv\Scripts\python.exe" -m pip install .
 ```
 
-Ejecuta el último comando dentro de `civil3d-beamng`.
+Ejecuta el último comando dentro de `puentes/beamng`.
 
 **Comprobar:**
 

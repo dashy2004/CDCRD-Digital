@@ -259,4 +259,4 @@ La investigación combinó inspección del código y documentos del repo con bú
 
 ## Implementación posterior a la investigación
 
-El núcleo de la primera etapa se instaló después de redactar este informe. Las funciones implementadas, los límites y las instrucciones están en [herramientas-locales](../herramientas-locales/README.md), y sus pruebas en [VERIFICACION.md](../herramientas-locales/VERIFICACION.md). La matriz pública está en [MATRIZ-HERRAMIENTAS.csv](MATRIZ-HERRAMIENTAS.csv). Las propuestas de este informe no equivalen a funciones instaladas.
+El núcleo de la primera etapa se instaló después de redactar este informe. Las funciones implementadas, los límites y las instrucciones están en [mcp/local](../mcp/local/README.md), y sus pruebas en [VERIFICACION.md](../mcp/local/VERIFICACION.md). La matriz pública está en [MATRIZ-HERRAMIENTAS.csv](MATRIZ-HERRAMIENTAS.csv). Las propuestas de este informe no equivalen a funciones instaladas.

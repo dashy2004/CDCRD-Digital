@@ -1,0 +1,16 @@
+﻿== 01-tablero  2026-12-17T09:25:25
+A0 copia PASA  antes=puente-control-1217-2.bdb ahora=etapa2-00-base.bdb original intacto
+A1 limpiar barras de control en la copia PASA  barras antes=21 ahora=0
+A2 eje: AddNew, SetGeneralData, horizontal, vertical PASA  nombre=EJE-PRUEBA estaciones=0..50 rumbo=N900000E pendiente=0
+C1 tablero de vigas T: AddNew(7) y medidas PASA  nombre=TABLERO-T material=C35/C35 vigas=4 ancho=10 altura=1.6 losa=0.2 revision=''
+D1 apoyos fijo y movil PASA  APOYO-FIJO=2,2,2,1,1,1 APOYO-MOVIL=2,2,1,1,1,1
+D2 estribo PASA  nombre=ESTRIBO conexion=1 distancia=0 cimentacion=Fixed tipo=1
+D3 pila de una columna PASA  nombre=PILA cabezal=CAB100x120 L=10 columnas=1 seccion=PILA120 H=6 base=Fixed
+D4 diafragma macizo PASA  nombre=DIAFRAGMA espesor=0.3 altura de viga=True
+B1 objeto de puente: AddNewGeneral PASA  nombre=PUENTE-PRUEBA eje=EJE-PRUEBA total=1
+B2 luces: SetSpanLayoutByLength PASA  luces=LUZ-1,LUZ-2 longitudes=25,25 fin=25,50
+C2 tablero por luz: SetDeckSectionAssigns PASA  luces=LUZ-1,LUZ-2 tableros=TABLERO-T,TABLERO-T varia=False,False
+D5 asignar pila y su apoyo PASA  pila=PILA direccion=Default apoyo antes=[ z=-1.8288 tipo=1] ahora=[APOYO-MOVIL z=-1.6 tipo=1]
+D6 diafragma intermedio por luz PASA  total=2 en LUZ-1,LUZ-2 a 12.5,12.5
+G1 guardar PASA  archivo=etapa2-01-tablero.bdb bytes=12300
+== FIN fallas=0

@@ -60,7 +60,7 @@ py -c "import comtypes.client as c; c.CreateObject('ETABSv1.Helper'); o=c.GetAct
 
 ## 4. Copiar el servidor
 
-Copie la carpeta `servidor-mcp/` a una ruta estable sin espacios, p. ej. `C:\FEA-MCP\`.
+Copie la carpeta `mcp/etabs/` a una ruta estable sin espacios, p. ej. `C:\FEA-MCP\`.
 Debe quedar `C:\FEA-MCP\src\server.py`.
 
 **Verifique cada archivo despues de copiar** (conteo de lineas o parseo):

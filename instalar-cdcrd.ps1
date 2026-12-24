@@ -9,13 +9,20 @@
     que el usuario ya tenga instalado.
 
     Todo lo que escribe se respalda antes y se vuelve a leer para confirmarlo.
-    No pide privilegios de administrador y no descarga nada por su cuenta: solo
-    usa lo que ya esta en este repositorio y los programas que encuentre.
+    Lo que falta en el equipo (Python, uv, SDK de .NET 10 para Civil 3D, pyRevit
+    para Revit) se instala con winget solo con permiso: en el menu se pregunta
+    programa por programa; sin menu hace falta -InstalarRequisitos. Windows puede
+    pedir confirmacion de administrador para esos instaladores.
 
 .PARAMETER Accion
     menu (por defecto) abre el panel. Las demas corren sin preguntar nada, para
     que un asistente de IA o un script pueda encadenarlas:
-    diagnostico, locales, bim, corpus, clientes, todo.
+    diagnostico, requisitos, locales, bim, civil3d, revit, skill, corpus,
+    clientes, todo.
+
+.PARAMETER InstalarRequisitos
+    Permite instalar con winget los programas que falten, sin preguntar.
+    Solo tiene efecto fuera del menu.
 
 .PARAMETER Cliente
     Que asistentes configurar con -Accion clientes|todo:
@@ -30,14 +37,17 @@
     .\instalar-cdcrd.ps1 -Accion diagnostico -Json
 .EXAMPLE
     .\instalar-cdcrd.ps1 -Accion todo -Cliente claude-desktop,codex
+.EXAMPLE
+    .\instalar-cdcrd.ps1 -Accion todo -Cliente claude-desktop -InstalarRequisitos
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('menu', 'diagnostico', 'locales', 'bim', 'corpus', 'clientes', 'todo')]
+    [ValidateSet('menu', 'diagnostico', 'requisitos', 'locales', 'bim', 'civil3d', 'revit', 'skill', 'corpus', 'clientes', 'todo')]
     [string]$Accion = 'menu',
     [string[]]$Cliente,
     [switch]$Json,
-    [switch]$SinColor
+    [switch]$SinColor,
+    [switch]$InstalarRequisitos
 )
 
 $ErrorActionPreference = 'Stop'
@@ -49,6 +59,10 @@ if ($Cliente) {
     if ($malos) { throw "Cliente no reconocido: $($malos -join ', '). Validos: $($script:ClientesValidos -join ', ')" }
 }
 $script:Color = -not $SinColor -and -not $Json
+$script:Interactivo = ($Accion -eq 'menu')
+$script:PermitirDescargas = [bool]$InstalarRequisitos
+$script:RevitExtensionUrl = 'https://github.com/mcp-servers-for-revit/mcp-server-for-revit-python.git'
+$script:RevitRoutesPuerto = 48884
 
 # ---------------------------------------------------------------- presentacion
 
@@ -118,6 +132,115 @@ function Find-Programa {
         if ($hit) { return $hit.FullName }
     }
     return $null
+}
+
+function Find-Civil3D {
+    # Carpeta "AutoCAD 20xx" que trae Civil 3D (C3D\AeccDbMgd.dll). Buscar solo
+    # '*Autodesk\AutoCAD*' devolvia carpetas como "AutoCAD Activity Insights".
+    $base = Join-Path $env:ProgramFiles 'Autodesk'
+    if (-not (Test-Path -LiteralPath $base)) { return $null }
+    $hit = Get-ChildItem -LiteralPath $base -Directory -Filter 'AutoCAD 20*' -ErrorAction SilentlyContinue |
+           Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'C3D\AeccDbMgd.dll') } |
+           Sort-Object Name -Descending | Select-Object -First 1
+    if ($hit) { return $hit.FullName }
+    return $null
+}
+
+function Find-Revit {
+    # "Revit 20xx" con Revit.exe; '*Autodesk\Revit*' tambien casaba "Revit Assistant 2027".
+    $base = Join-Path $env:ProgramFiles 'Autodesk'
+    if (-not (Test-Path -LiteralPath $base)) { return $null }
+    $hit = Get-ChildItem -LiteralPath $base -Directory -Filter 'Revit 20*' -ErrorAction SilentlyContinue |
+           Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'Revit.exe') } |
+           Sort-Object Name -Descending | Select-Object -First 1
+    if ($hit) { return $hit.FullName }
+    return $null
+}
+
+function Update-RutaProceso {
+    # Lo recien instalado con winget no aparece en el PATH de esta sesion sin esto.
+    $maquina = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+    $usuario = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $env:Path = (@($maquina, $usuario) | Where-Object { $_ }) -join ';'
+}
+
+function Test-DotNetSdk10 {
+    $dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
+    if (-not $dotnet) { return $false }
+    $sdks = & $dotnet.Source --list-sdks 2>$null
+    return @($sdks | Where-Object { $_ -match '^10\.' }).Count -gt 0
+}
+
+function Find-PyRevit {
+    $cmd = Get-Command pyrevit -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    foreach ($r in @("$env:ProgramFiles\pyRevit-Master\bin\pyrevit.exe", "$env:APPDATA\pyRevit-Master\bin\pyrevit.exe")) {
+        if (Test-Path -LiteralPath $r) { return $r }
+    }
+    return $null
+}
+
+function Get-EstadoComplementos {
+    $plugins = Join-Path $env:APPDATA 'Autodesk\ApplicationPlugins'
+    $modulos = @(Get-ChildItem -LiteralPath $plugins -Directory -Filter 'CDCRD-*.bundle' -ErrorAction SilentlyContinue |
+                 Where-Object { $_.Name -notin 'CDCRD-Civil3D.bundle', 'CDCRD-AutoCAD.bundle' })
+    $ini = Join-Path $env:APPDATA 'pyRevit\pyRevit_config.ini'
+    $iniTexto = if (Test-Path -LiteralPath $ini) { Get-Content -LiteralPath $ini -Raw } else { '' }
+    $extension = Join-Path $env:APPDATA 'pyRevit\Extensions\revit-mcp-python.extension'
+    $skill = Join-Path $env:USERPROFILE '.claude\skills\memoria-de-calculo\SKILL.md'
+    [pscustomobject]@{
+        Civil3DPuente      = Test-Path -LiteralPath (Join-Path $plugins 'CDCRD-Civil3D.bundle\PackageContents.xml')
+        Civil3DModulos     = $modulos.Count
+        PyRevit            = Find-PyRevit
+        RevitExtension     = Test-Path -LiteralPath $extension
+        # La extension viene desactivada de fabrica (default_enabled False).
+        RevitExtensionActiva = $iniTexto -match '(?ms)^\[revit-mcp-python\.extension\][^\[]*?^disabled\s*=\s*false'
+        RevitRoutes        = $iniTexto -match '(?ms)^\[routes\][^\[]*?^enabled\s*=\s*true'
+        RevitEmparejado    = Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'RevitMCPPython\pairing.dpapi')
+        Skill              = Test-Path -LiteralPath $skill
+    }
+}
+
+function Invoke-Registrado {
+    # Corre un script hijo y guarda su salida (compiladores, pip, winget) en .local\logs.
+    param([string]$Nombre, [scriptblock]$Bloque)
+    $logs = Join-Path $script:Raiz '.local\logs'
+    if (-not (Test-Path -LiteralPath $logs)) { New-Item -ItemType Directory -Path $logs -Force | Out-Null }
+    $log = Join-Path $logs ($Nombre + '.log')
+    $global:LASTEXITCODE = 0
+    # En PowerShell 5.1 una linea en stderr de un programa (el aviso de pip, por ejemplo)
+    # es un error terminante con 'Stop'. Aqui manda el codigo de salida.
+    $ErrorActionPreference = 'Continue'
+    try { & $Bloque *>&1 | Out-File -LiteralPath $log -Encoding utf8; $ok = ($LASTEXITCODE -eq 0) }
+    catch { $_ | Out-File -LiteralPath $log -Append -Encoding utf8; $ok = $false }
+    return [pscustomobject]@{ ok = $ok; log = $log }
+}
+
+function Confirm-Descarga {
+    param([string]$Que)
+    if ($script:PermitirDescargas) { return $true }
+    if (-not $script:Interactivo) { return $false }
+    $r = Read-Host "  Falta $Que. Instalarlo ahora con winget? (S/n)"
+    return ($r -eq '' -or $r -match '^[sSyY]')
+}
+
+function Install-ConWinget {
+    param([string]$Id, [string]$Que)
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+        Write-Estado $Que $false 'winget no esta disponible: instalelo a mano y vuelva a entrar'
+        return $false
+    }
+    if (-not (Confirm-Descarga $Que)) {
+        Write-Estado $Que $false 'sin instalar (use -InstalarRequisitos o instalelo a mano)'
+        return $false
+    }
+    Write-Linea "Descargando e instalando $Que (puede tardar varios minutos; Windows puede pedir permiso)..." 'Cyan'
+    $r = Invoke-Registrado ("winget-" + $Id) {
+        winget install --id $Id --exact --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity
+    }
+    Update-RutaProceso
+    Write-Estado $Que $r.ok $(if ($r.ok) { 'instalado' } else { "fallo: ver $($r.log)" })
+    return $r.ok
 }
 
 function Get-RutaClaudeDesktop {
@@ -201,7 +324,7 @@ function Get-Diagnostico {
     $py = Get-PythonReal
     $uv = Get-Command uv -ErrorAction SilentlyContinue
     $git = Get-Command git -ErrorAction SilentlyContinue
-    $venv = Join-Path $script:Raiz 'herramientas-locales\.venv\Scripts\python.exe'
+    $venv = Join-Path $script:Raiz 'mcp\local\.venv\Scripts\python.exe'
     $rutas = Get-RutasClienteIA
 
     $clientes = @{}
@@ -220,6 +343,8 @@ function Get-Diagnostico {
         Python     = $py
         Uv         = if ($uv) { $uv.Source } else { $null }
         Git        = if ($git) { $git.Source } else { $null }
+        DotNetSdk10 = Test-DotNetSdk10
+        Complementos = Get-EstadoComplementos
         Locales    = [pscustomobject]@{
             Instalado = Test-Path -LiteralPath $venv
             Python    = $venv
@@ -227,8 +352,8 @@ function Get-Diagnostico {
         Programas  = [pscustomobject]@{
             ETABS    = Find-Programa '*Computers and Structures\ETABS*'
             SAFE     = Find-Programa '*Computers and Structures\SAFE*'
-            Revit    = Find-Programa '*Autodesk\Revit*'
-            Civil3D  = Find-Programa '*Autodesk\AutoCAD*'
+            Revit    = Find-Revit
+            Civil3D  = Find-Civil3D
             Tekla    = Find-Programa '*\Tekla Structures*'
         }
         Clientes   = [pscustomobject]$clientes
@@ -255,6 +380,20 @@ function Show-Diagnostico {
         Write-Estado $p ($null -ne $v) $(if ($v) { $v } else { 'no instalado en este equipo' })
     }
 
+    $c = $D.Complementos
+    Write-Titulo 'Complementos dentro de los programas'
+    if ($D.Programas.Civil3D) {
+        Write-Estado 'SDK de .NET 10 (compila Civil 3D)' $D.DotNetSdk10 $(if (-not $D.DotNetSdk10) { 'falta: opcion 6 lo instala' })
+        Write-Estado 'Puente de Civil 3D' $c.Civil3DPuente $(if ($c.Civil3DPuente) { "$($c.Civil3DModulos) modulos" } else { 'opcion 3' })
+    }
+    if ($D.Programas.Revit) {
+        Write-Estado 'pyRevit' ($null -ne $c.PyRevit) $(if ($c.PyRevit) { $c.PyRevit } else { 'falta: opcion 6 lo instala' })
+        Write-Estado 'Extension revit-mcp-python activa' ($c.RevitExtension -and $c.RevitExtensionActiva)
+        Write-Estado 'pyRevit Routes encendido' $c.RevitRoutes
+        Write-Estado 'Revit emparejado con el asistente' $c.RevitEmparejado $(if (-not $c.RevitEmparejado) { 'en Revit: MCP > Bridge > Connect' })
+    }
+    Write-Estado 'Skill de memoria de calculo' $c.Skill $(if (-not $c.Skill) { 'opcion 8' })
+
     Write-Titulo 'Asistentes de IA detectados'
     foreach ($n in 'claude-desktop', 'claude-code', 'codex', 'cursor', 'vscode') {
         $c = $D.Clientes.$n
@@ -271,11 +410,14 @@ function Show-Diagnostico {
 # ---------------------------------------------------------------- instalacion
 
 function Install-Locales {
-    $script = Join-Path $script:Raiz 'herramientas-locales\instalar.ps1'
+    $script = Join-Path $script:Raiz 'mcp\local\instalar.ps1'
     if (-not (Test-Path -LiteralPath $script)) { throw "No existe $script" }
     if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
+        Install-ConWinget 'astral-sh.uv' 'uv (gestor del entorno local)' | Out-Null
+    }
+    if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
         Write-Linea 'Falta uv. Instalelo con este comando y vuelva a entrar:' 'Yellow'
-        Write-Linea '  powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://astral.sh/uv/install.ps1 | iex"' 'Yellow'
+        Write-Linea '  winget install --id astral-sh.uv --exact' 'Yellow'
         return [pscustomobject]@{ ok = $false; motivo = 'falta uv' }
     }
     Write-Linea 'Creando el entorno bloqueado y corriendo las pruebas...' 'Cyan'
@@ -299,11 +441,11 @@ function Get-ServidoresMcp {
     }
     if ($D.Python) {
         $mapa = @(
-            @{ nombre = 'fea';     ruta = 'servidor-mcp\src\server.py';          requiere = 'ETABS' },
-            @{ nombre = 'safe';    ruta = 'servidor-mcp-safe\src\server.py';     requiere = 'SAFE' },
-            @{ nombre = 'civil3d'; ruta = 'servidor-mcp-civil3d\src\server.py';  requiere = 'Civil3D' },
-            @{ nombre = 'revit';   ruta = 'revit-mcp-tools\src\server.py';       requiere = 'Revit' },
-            @{ nombre = 'tekla';   ruta = 'servidor-mcp-tekla\src\server.py';    requiere = 'Tekla' }
+            @{ nombre = 'fea';     ruta = 'mcp\etabs\src\server.py';          requiere = 'ETABS' },
+            @{ nombre = 'safe';    ruta = 'mcp\safe\src\server.py';     requiere = 'SAFE' },
+            @{ nombre = 'civil3d'; ruta = 'mcp\civil3d\src\server.py';  requiere = 'Civil3D' },
+            @{ nombre = 'revit';   ruta = 'mcp\revit\src\server.py';       requiere = 'Revit' },
+            @{ nombre = 'tekla';   ruta = 'mcp\tekla\src\server.py';    requiere = 'Tekla' }
         )
         foreach ($m in $mapa) {
             $full = Join-Path $script:Raiz $m.ruta
@@ -324,10 +466,10 @@ function Install-DependenciasBim {
     param($D, $Servidores)
     if (-not $D.Python) { return }
     $reqs = @{
-        'fea'     = 'servidor-mcp\requirements.txt'
-        'safe'    = 'servidor-mcp-safe\requirements.txt'
-        'civil3d' = 'servidor-mcp-civil3d\requirements.txt'
-        'tekla'   = 'servidor-mcp-tekla\requirements.txt'
+        'fea'     = 'mcp\etabs\requirements.txt'
+        'safe'    = 'mcp\safe\requirements.txt'
+        'civil3d' = 'mcp\civil3d\requirements.txt'
+        'tekla'   = 'mcp\tekla\requirements.txt'
     }
     foreach ($n in $Servidores.Keys) {
         if (-not $reqs.ContainsKey($n)) { continue }
@@ -339,11 +481,11 @@ function Install-DependenciasBim {
     }
     if ($Servidores.Contains('tekla')) {
         # El servidor de Tekla habla con Open API por un puente .NET que se compila en cada equipo.
-        $compilar = Join-Path $script:Raiz 'servidor-mcp-tekla\puente\compilar.ps1'
+        $compilar = Join-Path $script:Raiz 'mcp\tekla\puente\compilar.ps1'
         Write-Linea 'Compilando el puente de Tekla ...' 'Cyan'
         $detalle = ''
         try { & $compilar | Out-Null } catch { $detalle = $_.Exception.Message }
-        $exe = Join-Path $script:Raiz 'servidor-mcp-tekla\puente\TeklaPuente.exe'
+        $exe = Join-Path $script:Raiz 'mcp\tekla\puente\TeklaPuente.exe'
         Write-Estado 'puente de Tekla' ((Test-Path -LiteralPath $exe) -and -not $detalle) $detalle
     }
     # El fallo numero uno de la instalacion original: SDK mcp 2.x sin fastmcp.
@@ -352,6 +494,157 @@ function Install-DependenciasBim {
         Write-Linea 'El paquete mcp instalado no trae fastmcp (SDK 2.x). Corrigiendo a 1.x...' 'Yellow'
         & $D.Python.Ruta -m pip install "mcp>=1.10,<2" --force-reinstall --quiet
     }
+}
+
+function Install-Requisitos {
+    # Solo lo que hace falta para lo que este equipo tiene instalado.
+    param($D)
+    Write-Titulo 'Programas que faltan'
+    $hizo = $false
+    if (-not $D.Python -or $D.Python.Bits -ne 64) {
+        Install-ConWinget 'Python.Python.3.13' 'Python 3.13 de 64 bits' | Out-Null; $hizo = $true
+    }
+    if (-not $D.Uv) { Install-ConWinget 'astral-sh.uv' 'uv (gestor del entorno local)' | Out-Null; $hizo = $true }
+    if ($D.Programas.Civil3D -and -not $D.DotNetSdk10) {
+        Install-ConWinget 'Microsoft.DotNet.SDK.10' 'SDK de .NET 10 (compila el puente de Civil 3D)' | Out-Null; $hizo = $true
+    }
+    if ($D.Programas.Revit -and -not $D.Complementos.PyRevit) {
+        Install-ConWinget 'pyRevit.pyRevit' 'pyRevit (canal entre Revit y el asistente)' | Out-Null; $hizo = $true
+    }
+    if (-not $hizo) { Write-Estado 'Nada que instalar' $true }
+}
+
+function Install-Civil3D {
+    param($D)
+    Write-Titulo 'Civil 3D: puente y modulos'
+    $c3d = $D.Programas.Civil3D
+    if (-not $c3d) { Write-Estado 'Civil 3D' $false 'no instalado en este equipo'; return @() }
+    if ((Split-Path $c3d -Leaf) -ne 'AutoCAD 2027') {
+        Write-Estado 'Civil 3D 2027' $false "encontrado $c3d; el puente se compila solo para 2027"
+        return @()
+    }
+    if (-not (Test-DotNetSdk10)) {
+        Write-Estado 'SDK de .NET 10' $false 'falta para compilar: opcion 6 o -Accion requisitos -InstalarRequisitos'
+        return @()
+    }
+    $dir = Join-Path $script:Raiz 'mcp\civil3d'
+    # Primero el puente (los modulos se cargan dentro de el); AutoCAD solo carga en AutoCAD sin Civil.
+    $scripts = @('instalar.ps1', 'instalar-autocad.ps1') +
+               @(Get-ChildItem -LiteralPath $dir -Filter 'instalar-*.ps1' | Where-Object Name -ne 'instalar-autocad.ps1' |
+                 Sort-Object Name | ForEach-Object Name)
+    Write-Linea "Compilando $($scripts.Count) componentes; tarda un par de minutos..." 'Cyan'
+    $resultado = @()
+    foreach ($s in $scripts) {
+        $ruta = Join-Path $dir $s
+        $parametro = if ($s -eq 'instalar-autocad.ps1') { '-AutoCADPath' } else { '-Civil3DPath' }
+        $r = Invoke-Registrado ("civil3d-" + [IO.Path]::GetFileNameWithoutExtension($s)) {
+            & powershell -NoProfile -ExecutionPolicy Bypass -File $ruta $parametro $c3d
+        }
+        $etiqueta = if ($s -eq 'instalar.ps1') { 'puente' } else { $s -replace '^instalar-|\.ps1$', '' }
+        Write-Estado "civil3d $etiqueta" $r.ok $(if (-not $r.ok) { "ver $($r.log)" })
+        $resultado += [pscustomobject]@{ componente = $etiqueta; ok = $r.ok; log = $r.log }
+    }
+    Write-Linea 'Se activan la proxima vez que abra Civil 3D (CDCRDMCPINFO muestra el estado).' 'Cyan'
+    return $resultado
+}
+
+function Install-Revit {
+    param($D)
+    Write-Titulo 'Revit: pyRevit, extensiones y Routes'
+    if (-not $D.Programas.Revit) { Write-Estado 'Revit' $false 'no instalado en este equipo'; return $null }
+    $pyrevit = Find-PyRevit
+    if (-not $pyrevit) {
+        Write-Estado 'pyRevit' $false 'falta: opcion 6 o -Accion requisitos -InstalarRequisitos'
+        return $null
+    }
+    $extension = Join-Path $env:APPDATA 'pyRevit\Extensions\revit-mcp-python.extension'
+    $pasos = [ordered]@{}
+    if (-not (Test-Path -LiteralPath $extension)) {
+        $pasos['extension revit-mcp-python'] = (Invoke-Registrado 'revit-extension' {
+            & $pyrevit extend ui revit-mcp-python $script:RevitExtensionUrl }).ok
+    }
+    # Viene con default_enabled False: sin esto Revit no carga el boton Connect ni el endpoint.
+    $pasos['extension activada'] = (Invoke-Registrado 'revit-activar' { & $pyrevit extensions enable revit-mcp-python }).ok
+    $write = Join-Path $script:Raiz 'mcp\revit-write'
+    $rutas = & $pyrevit extensions paths 2>$null
+    # Antes de reorganizar el repositorio RevitWrite estaba en <repo>\revit-mcp-write:
+    # esa ruta ya no existe y pyRevit la seguiria buscando.
+    foreach ($vieja in @($rutas | Where-Object { $_ -match '(?i)\\revit-mcp-write\s*$' } | ForEach-Object { $_.Trim() })) {
+        if (-not (Test-Path -LiteralPath $vieja)) {
+            $pasos['ruta vieja de RevitWrite retirada'] = (Invoke-Registrado 'revit-ruta-vieja' { & $pyrevit extensions paths forget $vieja }).ok
+        }
+    }
+    if (-not ($rutas -match [regex]::Escape($write))) {
+        $pasos['botones RevitWrite'] = (Invoke-Registrado 'revit-revitwrite' { & $pyrevit extensions paths add $write }).ok
+    }
+    $pasos['Routes encendido'] = (Invoke-Registrado 'revit-routes' {
+        & $pyrevit configs routes enable
+        & $pyrevit configs routes port $script:RevitRoutesPuerto }).ok
+    foreach ($k in $pasos.Keys) { Write-Estado $k $pasos[$k] }
+    $emparejado = (Get-EstadoComplementos).RevitEmparejado
+    Write-Estado 'Revit emparejado con el asistente' $emparejado $(if (-not $emparejado) { 'falta un paso suyo, ver el final' })
+    return [pscustomobject]@{ pasos = $pasos; emparejado = $emparejado }
+}
+
+function Install-Skill {
+    Write-Titulo 'Memoria de calculo (skill)'
+    $script = Join-Path $script:Raiz 'calculo\memoria-diseno\instalar-skill.ps1'
+    $r = Invoke-Registrado 'skill-memoria' { & powershell -NoProfile -ExecutionPolicy Bypass -File $script }
+    Write-Estado 'motor y skill para Claude Code' $r.ok $(if (-not $r.ok) { "ver $($r.log)" })
+    $skill = Join-Path $env:USERPROFILE '.claude\skills\memoria-de-calculo\SKILL.md'
+    if (-not (Test-Path -LiteralPath $skill)) { return [pscustomobject]@{ ok = $false } }
+    # Claude Desktop (chat) no lee ~/.claude/skills: se sube un .zip con separadores "/".
+    $zip = Join-Path $script:Raiz '.local\memoria-de-calculo.zip'
+    New-Item -ItemType Directory -Path (Split-Path $zip) -Force | Out-Null
+    if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $archivo = [IO.Compression.ZipFile]::Open($zip, 'Create')
+    try { [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archivo, $skill, 'memoria-de-calculo/SKILL.md') }
+    finally { $archivo.Dispose() }
+    Write-Estado 'paquete para subir a Claude Desktop' $true $zip
+    return [pscustomobject]@{ ok = $r.ok; zip = $zip }
+}
+
+function Get-RestosEstructuraAnterior {
+    # Carpetas de antes de la reorganizacion que git no borra porque solo guardan
+    # archivos ignorados (.venv, bin, obj, salidas, _log). No se borran solas: pueden
+    # tener salidas del usuario.
+    $viejas = 'servidor-mcp', 'servidor-mcp-safe', 'servidor-mcp-civil3d', 'servidor-mcp-tekla',
+              'revit-mcp-tools', 'revit-mcp-write', 'herramientas-locales', 'civil3d-beamng',
+              'civil3d-points-survey', 'civil3d-terrain-tools', 'puente-losas', 'puente-autocad-etabs',
+              'herramientas', 'memoria-diseno', 'revision', 'validacion'
+    @($viejas | ForEach-Object { Join-Path $script:Raiz $_ } | Where-Object { Test-Path -LiteralPath $_ })
+}
+
+function Show-PasosFinales {
+    # Lo que ningun script puede ni debe hacer por el usuario.
+    param($D)
+    $c = Get-EstadoComplementos
+    $pasos = @('Cierre Claude Desktop desde el icono de la bandeja (clic derecho > Quit) y vuelva a abrirlo.')
+    $restos = Get-RestosEstructuraAnterior
+    if ($restos) {
+        $pasos += "Quedan carpetas de la estructura anterior del repositorio (solo archivos generados). Revise si guardan algo suyo (salidas, _log) y borrelas: $($restos -join '; ')"
+    }
+    if ($D.Programas.Revit) {
+        if (Get-Process -Name Revit -ErrorAction SilentlyContinue) {
+            $pasos += 'Revit esta abierto: guarde y reinicielo (o pyRevit > Reload) para cargar lo instalado.'
+        }
+        if (-not $c.RevitEmparejado) {
+            $pasos += 'En Revit: MCP > Bridge > Connect y responda Si. Debe aparecer "Paired."'
+        }
+    }
+    if ($c.Civil3DPuente) { $pasos += 'Abra Civil 3D: el puente arranca solo. CDCRDMCPINFO muestra su estado.' }
+    if ($D.Programas.ETABS -or $D.Programas.SAFE) {
+        $pasos += 'ETABS y SAFE: abralos con el mismo nivel de permisos que Claude (los dos como administrador, o ninguno).'
+    }
+    $zip = Join-Path $script:Raiz '.local\memoria-de-calculo.zip'
+    if (Test-Path -LiteralPath $zip) {
+        $pasos += "Para la memoria de calculo en el chat de Claude: Configuracion > Capacidades > Skills > subir $zip"
+    }
+    Write-Titulo 'Lo que falta lo hace usted'
+    $i = 1
+    foreach ($p in $pasos) { Write-Linea ("  {0}. {1}" -f $i, $p) 'White'; $i++ }
+    return $pasos
 }
 
 # ---------------------------------------------------------------- clientes IA
@@ -441,7 +734,7 @@ function Test-Corpus {
     Write-Estado 'Tablas para calculo' ($null -ne $maquina) "$(@($maquina).Count) archivos .json"
     if ($D.Locales.Instalado) {
         Write-Linea 'Probando una consulta real al corpus...' 'Cyan'
-        & (Join-Path $script:Raiz 'herramientas-locales\cdcrd.ps1') buscar 'carga viva' --limite 3
+        & (Join-Path $script:Raiz 'mcp\local\cdcrd.ps1') buscar 'carga viva' --limite 3
         Write-Estado 'Consulta de prueba' ($LASTEXITCODE -eq 0)
     } else {
         Write-Linea 'Para consultar el corpus desde la consola, instale antes las herramientas locales (opcion 2).' 'Yellow'
@@ -463,8 +756,10 @@ function Show-Faq {
           'El programa y el asistente deben correr con el mismo nivel de privilegio: los dos como administrador, o ninguno.'),
         @('Puedo usar esto sin tener Revit o ETABS',
           'Si. Las herramientas locales y el corpus normativo funcionan solos; los servidores BIM solo aparecen si el programa esta instalado.'),
+        @('Revit no responde al asistente',
+          'Haga en Revit MCP > Bridge > Connect y responda Si. Sin ese emparejamiento la extension rechaza todas las peticiones.'),
         @('Donde quedan mis archivos',
-          'Nada sale de su equipo: el instalador solo escribe en el repositorio y en la configuracion de su asistente, con respaldo previo.')
+          'Sus modelos no salen del equipo. El instalador escribe en el repositorio, en la configuracion de su asistente (con respaldo), en %APPDATA%\Autodesk\ApplicationPlugins (Civil 3D), en la configuracion de pyRevit y en %USERPROFILE%\.claude\skills. Los registros quedan en .local\logs.')
     )
     foreach ($f in $faq) {
         Write-Linea ''
@@ -480,12 +775,18 @@ function Invoke-Todo {
     param([string[]]$Objetivo)
     $d = Get-Diagnostico
     Show-Diagnostico $d
+    Install-Requisitos $d
     Install-Locales | Out-Null
     $d = Get-Diagnostico
     $srv = Get-ServidoresMcp $d
     Install-DependenciasBim -D $d -Servidores $srv
+    $civil = Install-Civil3D $d
+    $revit = Install-Revit $d
+    $skill = Install-Skill
     Test-Corpus $d
-    return Set-ClientesIA -D $d -Servidores $srv -Objetivo $Objetivo
+    $clientes = Set-ClientesIA -D $d -Servidores $srv -Objetivo $Objetivo
+    $pasos = Show-PasosFinales $d
+    return [pscustomobject]@{ clientes = $clientes; civil3d = $civil; revit = $revit; skill = $skill; pasos_usuario = $pasos }
 }
 
 function Show-Menu {
@@ -496,8 +797,9 @@ function Show-Menu {
         Write-Linea '  3  Conectar ETABS, SAFE, Revit, Civil 3D y Tekla' 'White'
         Write-Linea '  4  Comprobar el corpus normativo' 'White'
         Write-Linea '  5  Configurar mi asistente de IA' 'White'
-        Write-Linea '  6  Instalarlo todo de una vez' 'White'
+        Write-Linea '  6  Instalarlo todo de una vez (recomendado)' 'White'
         Write-Linea '  7  Preguntas frecuentes' 'White'
+        Write-Linea '  8  Memoria de calculo para Claude (skill)' 'White'
         Write-Linea '  0  Salir' 'White'
         Write-Linea ''
         $op = Read-Host '  Elija una opcion'
@@ -510,6 +812,8 @@ function Show-Menu {
                 if (-not $srv.Count) { Write-Linea 'No se detecto ningun programa BIM en este equipo.' 'Yellow' }
                 else {
                     Install-DependenciasBim -D $d -Servidores $srv
+                    Install-Civil3D $d | Out-Null
+                    Install-Revit $d | Out-Null
                     foreach ($n in $srv.Keys) { Write-Estado "servidor $n" $true $srv[$n].motivo }
                     Write-Linea 'Use la opcion 5 para escribirlos en su asistente.' 'Cyan'
                 }
@@ -521,6 +825,7 @@ function Show-Menu {
             }
             '6' { Invoke-Todo -Objetivo $Cliente | Out-Null }
             '7' { Show-Faq }
+            '8' { Install-Skill | Out-Null; Show-PasosFinales (Get-Diagnostico) | Out-Null }
             '0' { return }
             default { Write-Linea '  Opcion no reconocida.' 'Yellow' }
         }
@@ -537,8 +842,12 @@ if ($env:CDCRD_INSTALADOR_SOLO_FUNCIONES -eq '1') { return }
 $salida = switch ($Accion) {
     'menu'        { Show-Banner; Show-Menu; $null }
     'diagnostico' { $d = Get-Diagnostico; if (-not $Json) { Show-Banner; Show-Diagnostico $d }; $d }
+    'requisitos'  { Install-Requisitos (Get-Diagnostico); (Get-Diagnostico) | Select-Object Python, Uv, DotNetSdk10, Complementos }
     'locales'     { Install-Locales }
     'bim'         { $d = Get-Diagnostico; $srv = Get-ServidoresMcp $d; Install-DependenciasBim -D $d -Servidores $srv; $srv }
+    'civil3d'     { Install-Civil3D (Get-Diagnostico) }
+    'revit'       { $d = Get-Diagnostico; $r = Install-Revit $d; Show-PasosFinales $d | Out-Null; $r }
+    'skill'       { Install-Skill }
     'corpus'      { $d = Get-Diagnostico; Test-Corpus $d; $d.Corpus }
     'clientes'    { $d = Get-Diagnostico; Set-ClientesIA -D $d -Servidores (Get-ServidoresMcp $d) -Objetivo $Cliente }
     'todo'        { Invoke-Todo -Objetivo $Cliente }

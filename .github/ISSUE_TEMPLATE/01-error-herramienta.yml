@@ -13,13 +13,13 @@ body:
     attributes:
       label: Módulo afectado
       options:
-        - Revit (servidor-mcp, revit-mcp-tools, revit-mcp-write, plugin-losas)
-        - ETABS (servidor-mcp, auditor, puente-autocad-etabs)
-        - SAFE (servidor-mcp-safe)
-        - Civil 3D / AutoCAD (servidor-mcp-civil3d, civil3d-*)
-        - Civil 3D → BeamNG (civil3d-beamng)
+        - Revit (mcp/revit, mcp/revit-write, puentes/losas)
+        - ETABS (mcp/etabs, auditor, puentes/autocad-etabs)
+        - SAFE (mcp/safe)
+        - Civil 3D / AutoCAD (mcp/civil3d, puentes/puntos, puentes/terreno)
+        - Civil 3D → BeamNG (puentes/beamng)
         - Losas (puente-losas, plugin-losas)
-        - Instalación (instalar-cdcrd.ps1, herramientas-locales)
+        - Instalación (instalar-cdcrd.ps1, mcp/local)
         - Otro
     validations:
       required: true

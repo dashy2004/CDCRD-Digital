@@ -9,6 +9,53 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
 
 ## Sin publicar
 
+### Memoria de cálculo
+
+- `calculo/memoria-diseno/sin-internet/empaquetar.ps1` arma un zip con la pantalla de
+  MemoriaPlus, el motor, un Python propio y el ejemplo, para usarlo en un equipo sin internet.
+- `armar_datos.py` crea la carpeta de salida si no existe.
+
+### Estructura del repositorio
+
+- Las carpetas se agrupan por función: `mcp/` (servidores: `etabs`, `safe`, `civil3d`,
+  `revit`, `revit-write`, `tekla`, `local`), `puentes/` (`beamng`, `puntos`, `terreno`,
+  `losas`, `autocad-etabs`) y `calculo/` (`verificaciones`, `memoria-diseno`); la
+  demostración ETABS y la validación pasan a `docs/revision-etabs/` y `docs/validacion/`.
+  La raíz baja de 25 carpetas a 13.
+- La normativa (`datos/`, `md/`, `corpus-reglamentos/`, `verificacion-vols/`) y su
+  verificador (`tools/`) **no se mueven**: sus rutas están fijadas por `normativa-lock.json`
+  y la CI las compara contra la rama base.
+- Equivalencias: `servidor-mcp` → `mcp/etabs`, `servidor-mcp-safe` → `mcp/safe`,
+  `servidor-mcp-civil3d` → `mcp/civil3d`, `servidor-mcp-tekla` → `mcp/tekla`,
+  `revit-mcp-tools` → `mcp/revit`, `revit-mcp-write` → `mcp/revit-write`,
+  `herramientas-locales` → `mcp/local`, `civil3d-beamng` → `puentes/beamng`,
+  `civil3d-points-survey` → `puentes/puntos`, `civil3d-terrain-tools` → `puentes/terreno`,
+  `puente-losas` → `puentes/losas`, `puente-autocad-etabs` → `puentes/autocad-etabs`,
+  `herramientas` → `calculo/verificaciones`, `memoria-diseno` → `calculo/memoria-diseno`,
+  `revision` → `docs/revision-etabs`, `validacion` → `docs/validacion`.
+- **Para quien ya lo tenía instalado:** después de actualizar, vuelva a correr
+  `instalar-cdcrd.ps1` (opción 6). Reescribe las rutas en la configuración del asistente,
+  cambia en pyRevit la ruta de RevitWrite, reinstala la skill y avisa de las carpetas viejas
+  que quedaron solo con archivos generados.
+- Los nombres de paquete y los marcadores de datos no cambian (`puente-losas`,
+  `cdcrd-civil3d-beamng`, `"origen_datos": "revit-mcp-tools/exportar_proyecto"`).
+
+### Instalación
+
+- `instalar-cdcrd.ps1` deja el equipo listo con la opción 6 (o `-Accion todo`): instala con
+  `winget`, preguntando antes, lo que falte (Python, `uv`, SDK de .NET 10 si hay Civil 3D,
+  pyRevit si hay Revit); compila e instala el puente de Civil 3D 2027 con todos sus módulos;
+  en Revit instala y activa `mcp-server-for-revit-python` (viene desactivada de fábrica),
+  registra RevitWrite y enciende Routes; instala la skill de memoria de cálculo y deja su
+  `.zip` para Claude Desktop; y termina con la lista de lo que solo el usuario puede hacer.
+  Acciones nuevas sin menú: `requisitos`, `civil3d`, `revit`, `skill`; `-InstalarRequisitos`
+  autoriza las descargas. La salida de compiladores e instaladores va a `.local\logs`.
+- El diagnóstico informa del SDK de .NET 10, el puente y los módulos de Civil 3D, pyRevit,
+  la extensión de Revit, Routes, el emparejamiento y la skill.
+- Civil 3D y Revit se detectan por `C3D\AeccDbMgd.dll` y `Revit.exe`: antes se tomaban
+  carpetas vecinas como `AutoCAD Activity Insights` o `Revit Assistant 2027`.
+- La salida de compilación de cualquier módulo de Civil 3D queda fuera de git.
+
 ### Civil 3D y AutoCAD
 
 - Geotecnia 0.2.0: `gm_iniciar` arranca el Geotechnical Modeler en una sesión nueva sin abrir su panel; las demás herramientas `gm_*` ya no exigen haberlo abierto a mano.
@@ -31,6 +78,12 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
   responde «Drawing is busy» con un dibujo inactivo desde el que se abrió otro documento.
 
 ### Revit
+
+- `mcp/revit` envía el token del emparejamiento (**MCP > Bridge > Connect**) que
+  exigen las versiones actuales de `mcp-server-for-revit-python`; sin él, Revit responde
+  HTTP 401 y ninguna herramienta llega a ejecutarse. El token se descifra en memoria con
+  DPAPI del usuario de Windows y nunca se escribe en claro. Sin emparejar, el servidor
+  se comporta como antes.
 
 - MEP: el ensayo de `revit_mep_conectar` y `revit_mep_circuitos` hace `Commit` real dentro
   de un `TransactionGroup` que se revierte, para ver los fallos que Revit solo evalúa al

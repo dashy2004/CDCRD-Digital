@@ -17,10 +17,10 @@ Inventario verificado (BRAIN + repos + sondeo en vivo de la OAPI el
 | `motor-fea` (Python 3.11) — losas por FEM, reparto 45°, descenso de cargas, zapatas ACI 318-19, columnas P-M, vigas continuas | Construido. CLI `motor-fea --serve modelo.json` en `127.0.0.1:8000` | `BRAIN/03_APPS/EstructurasRD/` |
 | Puente Dynamo → Revit | **Parcial.** Losas (657) y muros (168) creados OK en Torre Evolution. El nodo de barras nunca corrió con éxito. Estado de la nota: `modelo-revit-parcial-etabs-pendiente`. Solo cubre el sentido de *creación*; el detallado de vuelta no tiene ninguna evidencia. | `2026-08-07 Torre Evolution-RD...md` |
 | Revit → ETABS end-to-end | **Geometría sí, diseño no verificable.** Modelo RESTAURANTE corrido, equilibrio cerrado (−0.46% constante, explicado por solape en nudos). Estado: `modelo-corrido-diseno-no-verificable`. | `2026-08-07 FEA-MCP - modelo RESTAURANTE end-to-end Revit a ETABS.md` |
-| FEA-MCP (ETABS) | 54 herramientas, ETABS 23.3.0 / OAPI 2.016 | `servidor-mcp/`, protocolo `revision/R01`–`R10` |
-| SAFE MCP | v0.1.0, conectado hoy, 4 firmas verificadas y 3 bugs corregidos | `servidor-mcp-safe/` |
+| FEA-MCP (ETABS) | 54 herramientas, ETABS 23.3.0 / OAPI 2.016 | `mcp/etabs/`, protocolo `docs/revision-etabs/R01`–`R10` |
+| SAFE MCP | v0.1.0, conectado hoy, 4 firmas verificadas y 3 bugs corregidos | `mcp/safe/` |
 | CDCRD digitalizado | 3,492 artículos, doble capa legal + `machine` | `datos/titulos/`, `datos/machine/` |
-| Plantilla Excel de losas | Fórmulas descifradas (no el archivo) | `validacion/2026-08-06-excel-plantilla-profesional.md` |
+| Plantilla Excel de losas | Fórmulas descifradas (no el archivo) | `docs/validacion/2026-08-06-excel-plantilla-profesional.md` |
 | Programa LOSA (F. Perdomo v5.21) | Formato `.DL` entrada / `.TXT` salida descifrado | `BRAIN/99_META/archivo-migracion/proyecto-estructurasrd-stub/` |
 
 Nota terminológica: el software que llamás "DIGSET" se identifica a sí mismo
@@ -194,7 +194,7 @@ Ambas rutas escriben el mismo bloque `losas[].armado` de `proyecto.json`, así
 que la decisión no contamina el resto del pipeline y se puede cambiar después.
 
 **Hallazgo normativo que corresponde señalar**: la validación cruzada ya hecha
-(`validacion/2026-08-06-excel-plantilla-profesional.md`) encontró que la plantilla usa
+(`docs/validacion/2026-08-06-excel-plantilla-profesional.md`) encontró que la plantilla usa
 CV de escaleras 0.40 t/m² = 3.92 kN/m² contra 4.79 kN/m² del CDCRD 2026 —
 déficit del 18%. Es un incumplimiento normativo verificable, no una opinión
 de criterio. Cualquier automatización que copie la plantilla sin corregir
