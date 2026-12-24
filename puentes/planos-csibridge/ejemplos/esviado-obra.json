@@ -1,0 +1,21 @@
+{
+  "formato": "puente-obra",
+  "version": "1.0",
+  "id": "obra-inventada-esviada",
+  "tablero": {
+    "tipo": "vigas-i-prefabricadas",
+    "ancho_total": 11.0,
+    "espesor_losa": 0.2,
+    "cartela_losa": 0.05,
+    "voladizo_izquierdo": 1.0,
+    "voladizo_derecho": 1.0,
+    "separaciones": [2.25, 2.25, 2.25, 2.25],
+    "vigas_en_planta": "paralelas-al-eje",
+    "viga": {"canto": 1.4, "ancho_ala": 0.5, "espesor_ala": 0.18, "cartela_superior": 0.1, "espesor_alma": 0.18, "cartela_inferior": 0.2, "ancho_bulbo": 0.6, "espesor_bulbo": 0.2}
+  },
+  "apoyos": [
+    {"nombre": "E-1", "esviaje_deg": 25, "estribo": {"largo": 13, "espesor": 1.5, "cota_superior": 98.1, "cota_base": 94}},
+    {"nombre": "P-1", "esviaje_deg": 25, "desfase": 0.3, "pila": {"cabezal": {"largo": 12.4, "ancho": 1.4, "canto": 1.2, "cota_superior": 98.4}, "columnas": [{"distancia": 2.5, "altura": 7, "diametro": 1.1}, {"distancia": 9.9, "altura": 7.5, "ancho": 1.2, "fondo": 0.9}]}},
+    {"nombre": "E-2", "esviaje_deg": -10, "estribo": {"largo": 12, "espesor": 1.5, "cota_superior": 98.7, "cota_base": 95}}
+  ]
+}

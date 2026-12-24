@@ -1,0 +1,42 @@
+{
+  "formato": "eje-puente",
+  "version": "1.0",
+  "id": "eje-inventado-esviado",
+  "unidades": {
+    "longitud": "m",
+    "angulo": "grados",
+    "pendiente": "m/m"
+  },
+  "planta": {
+    "estacion_inicial": -20,
+    "punto_inicial": {"este": 350000, "norte": 2050000},
+    "acimut_inicial_deg": 290,
+    "elementos": [
+      {"tipo": "tangente", "longitud": 150}
+    ]
+  },
+  "rasante": {
+    "pvis": [
+      {"estacion": -20, "cota": 100, "longitud_curva": 0},
+      {"estacion": 130, "cota": 101.5, "longitud_curva": 0}
+    ]
+  },
+  "peraltes": [
+    {"estacion": -20, "izquierda": -0.02, "derecha": -0.02},
+    {"estacion": 130, "izquierda": -0.02, "derecha": -0.02}
+  ],
+  "seccion": {
+    "ancho_calzada": 9.0,
+    "ancho_tablero": 11.0,
+    "carriles": [
+      {"nombre": "A", "desfase": -2.25, "ancho": 3.5},
+      {"nombre": "B", "desfase": 2.25, "ancho": 3.5}
+    ]
+  },
+  "apoyos": [
+    {"nombre": "E-1", "estacion": 0, "tipo": "estribo"},
+    {"nombre": "P-1", "estacion": 28, "tipo": "pila"},
+    {"nombre": "E-2", "estacion": 56, "tipo": "estribo"}
+  ],
+  "luces": [28, 28]
+}
