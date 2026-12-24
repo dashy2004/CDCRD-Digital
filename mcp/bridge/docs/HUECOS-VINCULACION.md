@@ -20,10 +20,10 @@ biblioteca de tipos, sin probar · **[—]** sin empezar.
 | 1 | Que dos sesiones no usen a la vez la única instancia | Nada: cualquiera se engancha con `GetObject` | — | `turno.py` y `tomar_turno`, `soltar_turno`, `estado_turno` | [H] tomar, soltar, engancharse por PID y respetar un lock ajeno; [S] dos clientes a la vez, cola, caducidad |
 | 2 | No arrancar una segunda instancia | `ApplicationStart` existe y arranca otra | 1 | El servidor no la expone; solo arranca con `auto_start`, turno y cero instancias | [S] |
 | 3 | Engancharse a una instancia concreta | `cHelper.GetObjectProcess(typeName, pid)`, fuera del manual | 1 | `Bridge._conectar` | [H] |
-| 4 | Trabajar sin CSiBridge abierto | Lecturas sueltas, unas cuarenta | 1 y 2 | `exportar_puente_json` → [`puente.json`](../../../puentes/contrato-puente/README.md) | [S]; la foto viva, ver bitácora |
-| 5 | Todas las tablas del modelo en disco | `GetAllTables`, `GetTableForDisplayArray` | 2 | `exportar_tablas` | [H] 141 tablas y 30 407 filas en 22 s; 5 tablas devuelven 1 |
-| 6 | Contorno real de la sección del tablero y de las vigas | Sin lectura directa | 2 | Tabla `Frame Section Properties 06 - Polygon Data` → `tableros[].contornos` | [S] |
-| 7 | Módulos resistentes, desfase del tablero respecto al eje | `GetSectProps` da un solo módulo | 2 | Tablas `Frame Section Properties 01` y `Bridge Section Definitions 09` | [S] |
+| 4 | Trabajar sin CSiBridge abierto | Lecturas sueltas, unas cuarenta | 1 y 2 | `exportar_puente_json` → [`puente.json`](../../../puentes/contrato-puente/README.md) | [H] una luz de vigas I postensada: la foto cumple el contrato y sus datos coinciden con las tablas y con la cuenta a mano; [S] pilas, diafragmas, vigas T, combinaciones |
+| 5 | Todas las tablas del modelo en disco | `GetAllTables`, `GetTableForDisplayArray` | 2 | `exportar_tablas` | [H] todas las tablas de definición con datos, en menos de medio minuto; cinco devuelven 1 |
+| 6 | Contorno real de la sección del tablero y de las vigas | Sin lectura directa | 2 | Tabla `Frame Section Properties 06 - Polygon Data` → `tableros[].contornos` | [H] un polígono para la losa y uno por viga |
+| 7 | Módulos resistentes, desfase del tablero respecto al eje | `GetSectProps` da un solo módulo | 2 | Tablas `Frame Section Properties 01` y `Bridge Section Definitions 09` | [H] |
 | 8 | Cómputos de hormigón y de acero de tendones | Nada | 4 | `python -m puente_json computos` | [H] el peso de vigas y losa da la reacción de peso propio del modelo |
 | 9 | Saber qué cambió entre dos versiones de un modelo | Nada | 4 | `python -m puente_json comparar`; para tablas, dos carpetas de `exportar_tablas` | fotos: probado con datos inventados; tablas: [—] |
 | 10 | Saber si la foto sigue al día | Nada | 4 | Huella sha256 del `.bdb` en la foto; `python -m puente_json al-dia` | probado con archivos |
@@ -36,7 +36,7 @@ biblioteca de tipos, sin probar · **[—]** sin empezar.
 | 17 | Puente en Revit | No hay complemento instalado | 4 | Revit lee `puente.json` (otra rama) | en curso |
 | 18 | Lista de clases de vehículo | `VehicleClass.GetNameList` pide un argumento sin documentar | 1 o 2 | Tabla de asignación de carriles, como ya hace el caso móvil | [—]; la foto lo anota en `no_leido` |
 | 19 | Separación de las vigas T | Sin lectura | 2 | Tabla de la sección | [—] |
-| 20 | Diámetro de vaina, tipo de adherencia | Solo en tabla | 2 | `extra.tablas_csibridge` de la foto | [S] |
+| 20 | Diámetro de vaina, tipo de adherencia | Solo en tabla | 2 | `extra.tablas_csibridge` de la foto | [H] |
 | 21 | Evaluación de carga (rating) | `cBridgeDesignRequest`, `cBridgeDesign` | 1 | — | [T] |
 | 22 | Esfuerzos de la subestructura | `FrameForce` y otras de `Results` | 1 | — | [—] |
 | 23 | Medidas de aparatos de apoyo, estribos, zapatas, barandas, extremos de viga | No están en el modelo | — | Complemento de quien dibuja | fuera del modelo |

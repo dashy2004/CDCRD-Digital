@@ -174,3 +174,42 @@ llamadas por nombre (38 herramientas).
 - Tres carriles o más, y más de dos luces.
 - El 90 % de dos camiones más el 90 % del carril (Unidad II, Art. 69): las herramientas no lo arman y avisan de ello. Las
   líneas de influencia de arriba tampoco lo llevan, así que la coincidencia en x = 25 m no cubre ese caso.
+
+## Turno, foto y tablas (2026-12-24)
+
+CSiBridge 27.1.0, una sola instancia. Modelo: una copia ya analizada de la viga I postensada de una luz (fuera de este
+repositorio), con caso por etapas y casos móviles. Nada se guardó: la huella sha256 del archivo del modelo es la misma
+antes y después de cada corrida. Los valores leídos y el contraste numérico están en el registro privado de la prueba,
+fuera del repositorio.
+
+| Qué | Estado | Qué enseña |
+|---|---|---|
+| Tomar y soltar el turno contra la instancia real | PASA | engancha por PID con `GetObjectProcess`; fija instancia y modelo |
+| Abrir una copia con el turno | PASA | el modelo del turno pasa a ser el abierto; la llamada siguiente no se niega |
+| Otra sesión con un lock escrito a mano | PASA | responde «ocupado según el lock escrito a mano…» y no hace ninguna llamada a CSiBridge |
+| Modelo abierto distinto del esperado | PASA | responde «se esperaba … y el abierto es …» y no toma el turno |
+| `exportar_tablas` | PASA con avisos | todas las tablas de definición con datos en menos de medio minuto; cinco devuelven 1 y quedan en el índice |
+| `exportar_puente_json` | PASA | menos de un cuarto de minuto; la foto cumple el contrato y trae cortes, fuerzas, tensiones y tablas crudas |
+| Lecturas que devuelven 1 | anotadas | `GetMPIsotropic` de un acero de armar; la lista de clases de vehículo no tiene lectura |
+
+Contraste de la foto, dato por dato, contra las tablas del modelo volcadas en otra corrida y contra cuentas a mano:
+
+| Dato | Contra qué | Resultado |
+|---|---|---|
+| Luz, número de vigas y ancho del tablero | tablas | igual |
+| Voladizos más separaciones | suma a mano | igual al ancho |
+| Área de la viga | cálculo por partes y tabla | igual |
+| Tendones: número, área, tensión de gato y fricción | tabla | igual |
+| Cota de apoyo y fondo de viga | tabla; rasante menos canto total | igual |
+| Longitud de un cable | parábola, L + 8f²/(3L) | igual |
+| Peso de vigas y losa (cómputos) | cuenta a mano y reacción del caso de peso propio | igual |
+| Reacción de la carga posterior | carpeta y barandas, leídas de la foto | igual |
+| Reacción al final de la etapa de vigas | volumen de vigas por peso específico | igual |
+| Momento de peso propio en el centro | wL²/8 | **no coincide, y es correcto** |
+
+El momento del corte es solo el del hormigón. Con los cables modelados como elementos, bajo peso propio toman fuerza,
+que el hormigón equilibra en compresión; sumado ese axil por su brazo, el momento total queda a menos del 1 % de la
+cuenta a mano. Quien use `fuerzas_tablero` para un momento total tiene que sumar el de los cables.
+
+No probado en vivo: dos clientes MCP reales contra CSiBridge (se probó con el modelo simulado), `auto_start`, la foto de
+un puente con pila, diafragmas, vigas T, peralte, eje curvo o combinaciones.
