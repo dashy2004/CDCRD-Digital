@@ -126,7 +126,7 @@ def seccion(doc, nombre, origen, derecha, ancho, abajo, arriba, fondo, escala):
     """
     tr = DB.Transform.Identity
     tr.Origin = P(*origen)
-    tr.BasisX = derecha.Negate()
+    tr.BasisX = derecha.Normalize().Negate()  # la caja exige vectores unitarios exactos
     tr.BasisY = DB.XYZ.BasisZ
     tr.BasisZ = tr.BasisX.CrossProduct(DB.XYZ.BasisZ)
     caja = DB.BoundingBoxXYZ()
@@ -138,6 +138,9 @@ def seccion(doc, nombre, origen, derecha, ancho, abajo, arriba, fondo, escala):
     v.Scale = escala
     v.DetailLevel = DB.ViewDetailLevel.Fine
     v.CropBoxVisible = False
+    ocultar = v.get_Parameter(DB.BuiltInParameter.SECTION_COARSER_SCALE_PULLDOWN_METRIC)
+    if ocultar and not ocultar.IsReadOnly:
+        ocultar.Set(1000)  # de fabrica la marca desaparece en vistas mas chicas que 1:100
     return v
 
 
@@ -211,7 +214,8 @@ def campos_cajetin(datos, nombre):
 
 # titulo corto en la lamina: el de la vista completa se parte en dos renglones
 TITULOS = {"ELEVACION LONGITUDINAL": "ELEVACION", "SECCION EN CENTRO DE LUZ": "CENTRO DE LUZ",
-           "VIGA Y CABLES (MEDIA LUZ)": "CABLES", "DETALLE VIGA EN CENTRO": "DETALLE VIGA"}
+           "VIGA Y CABLES (MEDIA LUZ)": "CABLES", "DETALLE VIGA EN CENTRO": "DETALLE VIGA",
+           "EJE PLANTA": "PLANTA", "EJE ELEVACION SOBRE LA CUERDA": "ELEVACION", "EJE ISOMETRICA": "ISOMETRICA"}
 
 
 def poner_en_lamina(doc, hoja, puestos):

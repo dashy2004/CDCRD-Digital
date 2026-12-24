@@ -67,3 +67,39 @@ La geometría y el adaptador (`puente_datos.py`, `puente_contrato.py`) se prueba
 ```
 python -m pytest puentes/csibridge-revit/tests -q
 ```
+
+## Láminas
+
+Las dos rutas rellenan el cajetín (campos opcionales en `"cajetin"`: `proyecto`, `numero`, `propietario`, `estado`,
+`fecha`, `dibujo`, `reviso`), quitan los textos de relleno de la familia A1 de la biblioteca (sobre una copia propia)
+y rotulan como **MEDIDA SUPUESTA** lo que no sale del cálculo (`"supuestos"`). Las utilidades comunes están en
+`revit_comun.py`.
+
+## Puentes sobre un eje: curva, peralte y esviaje
+
+Parte de los mismos archivos `eje-puente` y `puente-obra` que dibuja `puentes/planos-csibridge`, y usa su geometría.
+Por eso el primer paso corre fuera de Revit (CPython, con ese paquete en el `PYTHONPATH`):
+
+```powershell
+python puente_eje.py eje.json obra.json geometria.json C:\ruta\puente.rvt
+```
+
+Y el segundo dentro de Revit:
+
+```python
+exec(cod, dict(globals(), DATOS=r"...\geometria.json", CODIGO=r"...\csibridge-revit",
+               ETAPAS=["nuevo", "solidos", "vistas", "controles", "laminas", "exportar"]))
+```
+
+Qué sale: losa, vigas (T, o I con su cartela), cabezales, estribos y columnas como sólidos `DirectShape`, con las
+cotas, el peralte variable y el esviaje de los datos; planta, elevación proyectada sobre la cuerda, un corte por tramo
+y por apoyo, isométrica y PDF. La etapa `controles` mide la losa en el modelo y la compara con el eje.
+
+Límites: los sólidos no son paramétricos ni son vigas estructurales de Revit (para cambiar algo se cambian los datos y
+se regenera); no hay cotas acotadas, cables, apoyos, barandas ni zapatas. Las secciones intermedias de losa y vigas en
+curva se llevan a un plano vertical (mueve puntos unos centímetros en planta, no en cota). Si Revit no puede hacer el
+sólido liso de una pieza, la levanta con triángulos y lo avisa. El hueco entre vigas y cabezal (pedestales) se calcula y
+se anota: los datos de entrada no lo traen.
+
+Pruebas: las de `tests/test_puente_eje.py` sobre los ejemplos se saltan si `planos_csibridge` no está instalado ni en el
+`PYTHONPATH`.
