@@ -42,9 +42,18 @@ reemplaza documentos abiertos: si ya hay uno en esa ruta, se detiene.
 Ver [ejemplo.json](ejemplo.json) (valores inventados). Unidades en metros. Origen en la cara superior de la losa,
 al inicio del puente, sobre el eje del tablero.
 
+## Entrada desde `puente.json`
+
+`puente_contrato.desde_contrato(foto, complementos)` convierte una foto del contrato `puente 1.0`
+(`puentes/contrato-puente`, todavía en borrador y en otra rama) en los datos del generador y devuelve
+`(datos, avisos)`. `complementos` trae lo que el modelo de análisis no tiene: `salida`, `apoyo`, `estribo`,
+`baranda`, `area_cordon_m2` y, si hay, `pila` y `holgura_extremo_m`. Rechaza planta curva, rasante inclinada,
+tableros que no sean de vigas I, separación desigual y voladizos distintos. El eje se supone en la cara superior
+de la losa. Probado solo con datos inventados, no con una foto real.
+
 ## Pruebas
 
-La geometría (`puente_datos.py`) se prueba sin Revit:
+La geometría y el adaptador (`puente_datos.py`, `puente_contrato.py`) se prueban sin Revit:
 
 ```
 python -m pytest puentes/csibridge-revit/tests -q
