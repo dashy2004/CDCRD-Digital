@@ -48,3 +48,13 @@ def test_reposo_se_rinde_si_la_pc_sigue_en_uso(monkeypatch):
     monkeypatch.setattr(ventana.time, "sleep", lambda s: None)
     with pytest.raises(RuntimeError, match="en uso"):
         ventana.esperar_reposo(5, limite=0.01)
+
+
+def test_solo_se_contestan_los_dos_avisos_conocidos_del_ifc():
+    ruta = r"C:\salida\puente.ifc"
+    assert ex._es_aviso_del_ifc(["OK", ruta + " written out."], ruta) == "written out."
+    assert ex._es_aviso_del_ifc(["OK", ruta.upper() + " written out."], ruta) == "written out."
+    assert ex._es_aviso_del_ifc(["&OK", "Export finished. Please check the log file for warnings."], ruta) == "Please check the log file"
+    assert ex._es_aviso_del_ifc(["OK", r"C:\otra\cosa.ifc written out."], ruta) == ""       # de otro archivo: no se contesta
+    assert ex._es_aviso_del_ifc(["Yes", "No", "Do you want to save the model?"], ruta) == ""
+    assert ex._es_aviso_del_ifc([], ruta) == ""

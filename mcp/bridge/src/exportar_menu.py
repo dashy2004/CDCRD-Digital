@@ -68,8 +68,19 @@ def _aceptar(boton) -> None:
         pass
 
 
-def _cerrar_aviso_de_registro(v: Ventana, antes: set) -> None:
-    """El IFC puede terminar con «Please check the log file»: se contesta OK y se espera a que cierre."""
+def _es_aviso_del_ifc(textos: list, ruta: str) -> str:
+    """Los dos avisos con que CSiBridge termina un IFC, vistos en vivo. Cualquier otro texto no se contesta."""
+    for t in textos:
+        if "check the log file" in t:
+            return "Please check the log file"
+        if t.strip().lower() == (ruta + " written out.").lower():
+            return "written out."
+    return ""
+
+
+def _cerrar_aviso_de_registro(v: Ventana, antes: set, ruta: str = "") -> None:
+    """El IFC termina con «<ruta> written out.» o con «Please check the log file»: se contesta OK y se
+    espera a que cierre tambien el dialogo de exportar."""
     import win32gui
 
     for _ in range(10):
@@ -79,10 +90,11 @@ def _cerrar_aviso_de_registro(v: Ventana, antes: set) -> None:
         for h, _t, _a, _b in nuevas:
             hijos: list = []
             win32gui.EnumChildWindows(h, lambda c, _: hijos.append((c, win32gui.GetWindowText(c))), None)
-            if any("check the log file" in t for _c, t in hijos):
+            aviso = _es_aviso_del_ifc([t for _c, t in hijos], ruta)
+            if aviso:
                 for c, texto in hijos:
                     if texto in ("OK", "&OK"):
-                        v.anotar("aviso del IFC", "OK", "Please check the log file")
+                        v.anotar("aviso del IFC", "OK", aviso)
                         v.pulsar(c)
         time.sleep(2)
 
@@ -154,7 +166,7 @@ def exportar_ifc(modelo: str, salida: str, analitico: bool = False, pid: int | N
         v.anotar("Create IFC File", "OK", "modelo entero, IFC 4, " + ("analitico" if analitico else "arquitectonico"))
         _aceptar(control("cmdOK"))
         _esperar_archivo(ruta)
-        _cerrar_aviso_de_registro(v, antes)
+        _cerrar_aviso_de_registro(v, antes, ruta)
         _sin_dialogos(v, antes)
     except Exception as e:
         _abortar(v, antes, e)
