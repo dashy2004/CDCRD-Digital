@@ -8,16 +8,21 @@ Deja la ventana en vista 3D extruida. No guarda ni modifica el modelo.
 """
 from __future__ import annotations
 
-import ctypes
 import os
+import sys
 import time
 
-PPP = 96
+# El manejo de la ventana (clics, dialogos, imagen y aviso de escala o tamano) es el del puente MCP.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "mcp", "bridge", "src"))
+from ventana import Ventana, esperar_reposo  # noqa: E402
+
 ICONO_3D = (91, 116)
 ICONO_DISPLAY_OPTIONS = (143, 137)
 MENU_MAS_VISTA = (258, 125)
 ITEM_SET_3D_VIEW = (60, 13)
 ICONO_RESPUESTA_PUENTE = (648, 96)
+ICONO_SIN_DEFORMAR = (620, 95)
+ICONO_DEFORMADA = (672, 95)
 ALTO_CINTA = 195          # debajo empieza el dibujo
 ALTO_PIE = 42             # barra de estado y su borde
 MARGEN_LATERAL = 16       # bordes de la ventana
@@ -28,119 +33,6 @@ VISTAS = [
     ("alzado.png", "Alzado: vigas y tendones (vista extruida; parte de los tendones queda oculta)", "Extrude", (270, 0)),
     ("seccion.png", "Vista de extremo: sección transversal (vista extruida)", "Extrude", (180, 0)),
 ]
-
-
-class Ventana:
-    def __init__(self, archivo_modelo: str):
-        import win32gui
-        import win32process
-
-        ctypes.windll.user32.SetProcessDPIAware()
-        nombre = os.path.splitext(os.path.basename(archivo_modelo))[0]
-        halladas = []
-
-        def ver(h, _):
-            t = win32gui.GetWindowText(h)
-            if win32gui.IsWindowVisible(h) and t.startswith("CSiBridge v") and " - %s " % nombre in t + " ":
-                halladas.append(h)
-
-        win32gui.EnumWindows(ver, None)
-        if len(halladas) != 1:
-            raise RuntimeError("se esperaba una ventana de CSiBridge con «%s» y hay %d" % (nombre, len(halladas)))
-        self.h = halladas[0]
-        self.pid = win32process.GetWindowThreadProcessId(self.h)[1]
-        if win32gui.IsIconic(self.h):
-            win32gui.ShowWindow(self.h, 4)          # restaurar sin activar
-            time.sleep(3)
-        if ctypes.windll.user32.GetDpiForWindow(self.h) != PPP:
-            raise RuntimeError("la captura solo esta calibrada a 96 ppp (escala 100 %)")
-        l, _t, r, _b = win32gui.GetWindowRect(self.h)
-        if r - l < 900:
-            raise RuntimeError("la ventana de CSiBridge es demasiado estrecha: maximicela")
-
-    def emergentes(self) -> list:
-        import win32gui
-        import win32process
-        halladas = []
-
-        def ver(h, _):
-            if h != self.h and win32gui.IsWindowVisible(h) and win32process.GetWindowThreadProcessId(h)[1] == self.pid:
-                l, t, r, b = win32gui.GetWindowRect(h)
-                if r > l and b > t:
-                    halladas.append((h, win32gui.GetWindowText(h), (r - l) * (b - t)))
-
-        win32gui.EnumWindows(ver, None)
-        return halladas
-
-    def clic(self, punto, ventana=None, espera: float = 2.0) -> None:
-        import win32api
-        import win32con
-        import win32gui
-
-        h = ventana or self.h
-        l, t = win32gui.GetWindowRect(h)[:2]
-        sx, sy = l + punto[0], t + punto[1]
-        while True:
-            hijo = win32gui.ChildWindowFromPointEx(h, win32gui.ScreenToClient(h, (sx, sy)), 1)
-            if not hijo or hijo == h:
-                break
-            h = hijo
-        lp = win32api.MAKELONG(*win32gui.ScreenToClient(h, (sx, sy)))
-        win32gui.PostMessage(h, win32con.WM_MOUSEMOVE, 0, lp)
-        win32gui.PostMessage(h, win32con.WM_LBUTTONDOWN, 1, lp)
-        win32gui.PostMessage(h, win32con.WM_LBUTTONUP, 0, lp)
-        time.sleep(espera)
-
-    def apartar_puntero(self, punto) -> None:
-        """Lleva el puntero virtual a una zona vacia del dibujo para que no salga el rotulo de «snap»."""
-        import win32api
-        import win32con
-        import win32gui
-
-        l, t = win32gui.GetWindowRect(self.h)[:2]
-        sx, sy = l + punto[0], t + punto[1]
-        h = self.h
-        while True:
-            hijo = win32gui.ChildWindowFromPointEx(h, win32gui.ScreenToClient(h, (sx, sy)), 1)
-            if not hijo or hijo == h:
-                break
-            h = hijo
-        win32gui.PostMessage(h, win32con.WM_MOUSEMOVE, 0, win32api.MAKELONG(*win32gui.ScreenToClient(h, (sx, sy))))
-        time.sleep(1)
-
-    def dialogo(self, titulo: str, limite: float = 15.0):
-        fin = time.time() + limite
-        while time.time() < fin:
-            for h, t, _a in self.emergentes():
-                if t == titulo:
-                    from pywinauto import Desktop
-                    return h, Desktop(backend="uia").window(handle=h)
-            time.sleep(0.5)
-        raise RuntimeError("no se abrio el dialogo «%s»" % titulo)
-
-    def foto(self, h=None):
-        import win32gui
-        import win32ui
-        from PIL import Image
-
-        h = h or self.h
-        l, t, r, b = win32gui.GetWindowRect(h)
-        ancho, alto = r - l, b - t
-        hdc = win32gui.GetWindowDC(h)
-        origen = win32ui.CreateDCFromHandle(hdc)
-        memoria = origen.CreateCompatibleDC()
-        mapa = win32ui.CreateBitmap()
-        try:
-            mapa.CreateCompatibleBitmap(origen, ancho, alto)
-            memoria.SelectObject(mapa)
-            if not ctypes.windll.user32.PrintWindow(h, memoria.GetSafeHdc(), 2):
-                raise RuntimeError("PrintWindow fallo")
-            return Image.frombuffer("RGB", (ancho, alto), mapa.GetBitmapBits(True), "raw", "BGRX", 0, 1)
-        finally:
-            win32gui.DeleteObject(mapa.GetHandle())
-            memoria.DeleteDC()
-            origen.DeleteDC()
-            win32gui.ReleaseDC(h, hdc)
 
 
 def _boton(dialogo, texto: str):
@@ -159,12 +51,7 @@ def _tipo_de_vista(v: Ventana, tipo: str) -> None:
 
 
 def _angulos(v: Ventana, planta: int, elevacion: int) -> None:
-    antes = {h for h, _t, _a in v.emergentes()}
-    v.clic(MENU_MAS_VISTA)
-    nuevas = [(a, h) for h, _t, a in v.emergentes() if h not in antes]
-    if not nuevas:
-        raise RuntimeError("no se abrio el menu de vista")
-    v.clic(ITEM_SET_3D_VIEW, ventana=min(nuevas)[1])     # la mayor es la sombra del menu
+    v.clic(ITEM_SET_3D_VIEW, ventana=v.abrir_menu(MENU_MAS_VISTA))
     _h, d = v.dialogo("Set 3D View")
     campos = sorted(d.descendants(control_type="Edit"), key=lambda e: e.rectangle().top)
     campos[0].set_edit_text(str(planta))
@@ -182,6 +69,17 @@ def _recortar(imagen, margen: int = 30):
         raise RuntimeError("la captura salio en blanco")
     return imagen.crop((max(caja[0] - margen, 0), max(caja[1] - margen, 0),
                         min(caja[2] + margen, imagen.width), min(caja[3] + margen, imagen.height)))
+
+
+def _con_limpieza(v: Ventana, paso):
+    """Ejecuta `paso` cuando la PC esta en reposo; si falla, cancela lo que haya dejado abierto."""
+    esperar_reposo()
+    antes = {e[0] for e in v.emergentes()}
+    try:
+        return paso()
+    except Exception:
+        v.cerrar_nuevas(antes)
+        raise
 
 
 def _diagramas(v: Ventana, casos: list, carpeta: str) -> list:
@@ -220,32 +118,81 @@ def _diagramas(v: Ventana, casos: list, carpeta: str) -> list:
     return salida
 
 
+def _foto_del_dibujo(v: Ventana):
+    v.apartar_puntero((40, ALTO_CINTA + 30))
+    imagen = v.foto()
+    return _recortar(imagen.crop((MARGEN_LATERAL, ALTO_CINTA, imagen.width - MARGEN_LATERAL, imagen.height - ALTO_PIE)))
+
+
+def _deformadas(v: Ventana, casos: list, carpeta: str, datos: dict) -> list:
+    """Deformada en alzado de cada caso; al terminar deja la estructura sin deformar."""
+    salida = []
+    previas = {e[0] for e in v.emergentes()}
+    try:
+        _angulos(v, 270, 0)
+        for i, caso in enumerate(casos, 1):
+            v.clic(ICONO_DEFORMADA)
+            _h, d = v.dialogo("Display Deformed Shape")
+            combo = d.descendants(control_type="ComboBox")[0]
+            try:
+                combo.select(caso)
+                if combo.selected_text() != caso:
+                    raise RuntimeError("quedo en %s" % combo.selected_text())
+            except Exception as e:
+                datos["no_leido"].append("Deformada del caso %s: no se pudo elegir (%s)." % (caso, str(e)[:100]))
+                _boton(d, "Close").invoke()
+                time.sleep(2)
+                continue
+            # Casos por etapas: se pide un paso enorme y el programa se queda en el ultimo (estado final).
+            paso = [r for r in d.descendants(control_type="RadioButton") if r.window_text() == "Step" and r.is_enabled()]
+            if paso:
+                paso[0].select()
+                campo = d.descendants(control_type="Edit")[0]
+                if not campo.get_value().isdigit():
+                    raise RuntimeError("el primer campo del dialogo no es el numero de paso")
+                campo.set_edit_text("999")
+                time.sleep(1)
+            _boton(d, "OK").invoke()
+            time.sleep(4)
+            archivo = "deformada-%d.png" % i
+            _foto_del_dibujo(v).save(os.path.join(carpeta, archivo))
+            salida.append({"archivo": "capturas/" + archivo,
+                           "titulo": "Deformada en alzado, caso %s%s (escala automática del programa)"
+                                     % (caso, ", estado final" if paso else " (envolvente)")})
+    finally:
+        v.cerrar_nuevas(previas)                    # nunca pulsar la cinta con un dialogo abierto
+        v.clic(ICONO_SIN_DEFORMAR, espera=3)
+    return salida
+
+
 def capturar(bridge, datos: dict, salida: str) -> list:
     """Devuelve [{'archivo', 'titulo'}] relativos a `salida`; lo que falle queda en datos['no_leido']."""
     carpeta = os.path.join(salida, "capturas")
     os.makedirs(carpeta, exist_ok=True)
     v = Ventana(bridge._modelo().GetModelFilename(True))
     lista, actual = [], None
+    v.clic(ICONO_SIN_DEFORMAR, espera=3)      # por si quedo una deformada en pantalla
     for archivo, titulo, tipo, angulos in VISTAS:
         try:
             if tipo != actual:
-                _tipo_de_vista(v, tipo)
+                _con_limpieza(v, lambda: _tipo_de_vista(v, tipo))
                 actual = tipo
             if angulos:
-                _angulos(v, *angulos)
+                _con_limpieza(v, lambda: _angulos(v, *angulos))
             else:
                 v.clic(ICONO_3D, espera=3)
-            v.apartar_puntero((40, ALTO_CINTA + 30))
-            imagen = v.foto()
-            imagen = imagen.crop((MARGEN_LATERAL, ALTO_CINTA, imagen.width - MARGEN_LATERAL, imagen.height - ALTO_PIE))
-            _recortar(imagen).save(os.path.join(carpeta, archivo))
+            _foto_del_dibujo(v).save(os.path.join(carpeta, archivo))
             lista.append({"archivo": "capturas/" + archivo, "titulo": titulo})
         except Exception as e:
             datos["no_leido"].append("Captura «%s»: falló (%s)." % (titulo, str(e)[:160]))
     casos = [c["nombre"] for c in datos["casos"] if c["por_etapas"] or c["tipo"] == 9] or ["DEAD"]
     try:
+        lista += _con_limpieza(v, lambda: _deformadas(v, casos, carpeta, datos))
+    except Exception as e:
+        datos["no_leido"].append("Deformadas: fallaron (%s)." % str(e)[:160])
+    try:
         v.clic(ICONO_3D)
-        lista += _diagramas(v, casos, carpeta)
+        lista += _con_limpieza(v, lambda: _diagramas(v, casos, carpeta))
     except Exception as e:
         datos["no_leido"].append("Diagramas de fuerzas: fallaron (%s)." % str(e)[:160])
     return lista
