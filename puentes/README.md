@@ -4,6 +4,7 @@ Herramientas que llevan datos de un programa a otro, con validación antes de co
 
 | Carpeta | Qué hace | Guía |
 |---|---|---|
+| [csibridge-revit/](csibridge-revit/README.md) | Puente de vigas I: datos → elementos nativos, vistas acotadas y láminas en Revit | [README](csibridge-revit/README.md) |
 | [beamng/](beamng/README.md) | Civil 3D → BeamNG.drive: terreno y carretera, con recibos verificables | [README](beamng/README.md) |
 | [puntos/](puntos/README.md) | Preparación y verificación de puntos COGO y Survey para Civil 3D | [README](puntos/README.md) |
 | [terreno/](terreno/README.md) | Terreno, taludes y secciones (plugin de Civil 3D y geometría en Python) | [README](terreno/README.md) |
