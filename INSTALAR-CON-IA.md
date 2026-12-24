@@ -41,8 +41,8 @@ conectado, sin romper configuraciones que ya existan.
 ### Reglas
 
 - Todo corre en Windows, en PowerShell, sin privilegios de administrador.
-- No modifique nada fuera de lo que hace el instalador: el repositorio, la
-  configuración del cliente MCP, `%APPDATA%\Autodesk\ApplicationPlugins`
+- No modifique nada fuera de lo que hace el instalador: el repositorio, la carpeta
+  instalada `%USERPROFILE%\.cdcrd-digital`, la configuración del cliente MCP, `%APPDATA%\Autodesk\ApplicationPlugins`
   (Civil 3D), la configuración de pyRevit y `%USERPROFILE%\.claude\skills`.
 - `-InstalarRequisitos` instala programas con `winget`. Pásela solo si la persona
   aceptó que se instalen; sin ella el instalador informa qué falta y sigue.
@@ -108,25 +108,57 @@ El instalador escribe una entrada por servidor, y solo los que correspondan:
 | `civil3d` | AutoCAD/Civil 3D está instalado | Puntos COGO, superficies, perfiles y secciones |
 | `tekla` | Tekla Structures está instalado | Piezas, placas, tornillos, despuntes, uniones del catálogo, numeración, planos y capturas |
 | `revit` | Revit está instalado | Inventario, vistas y auditoría MEP |
+| `revit-write` | Revit está instalado | Escritura en Revit (pilares, armaduras, MEP) |
+| `csibridge` | CSiBridge está instalado y la versión trae `mcp\bridge` | Puentes en CSiBridge |
+
+Las rutas que quedan escritas son las de la **carpeta instalada**
+(`%USERPROFILE%\.cdcrd-digital\app`), no las de la carpeta descargada: el instalador
+copia ahí la versión y registra desde ahí. Así una versión nueva, descargada en
+cualquier carpeta, reemplaza a la anterior en todos los asistentes al instalarla.
+La versión instalada queda en `%USERPROFILE%\.cdcrd-digital\version.json` y el
+último informe en `ultima-instalacion.txt`, junto a ella.
 
 Archivos de configuración por cliente:
 
 | Cliente | Archivo | Clave |
 |---|---|---|
 | Claude Desktop | `%LOCALAPPDATA%\Claude-Data\<paquete>\claude_desktop_config.json` en las versiones actuales; antes `%LOCALAPPDATA%\Packages\Claude…\LocalCache\Roaming\Claude\` (MSIX) o `%APPDATA%\Claude\`. Si la carpeta MSIX tiene un archivo `.user-data-left…`, la app ya no la lee | `mcpServers` |
-| Claude Code | `.mcp.json` en la raíz del repositorio | `mcpServers` |
+| Claude Code | `%USERPROFILE%\.claude.json` (ámbito de usuario: se ve en cualquier carpeta) | `mcpServers` |
 | Codex CLI | `%USERPROFILE%\.codex\config.toml` | `[mcp_servers.<nombre>]` |
 | Cursor | `%USERPROFILE%\.cursor\mcp.json` | `mcpServers` |
 | VS Code | `%APPDATA%\Code\User\mcp.json` | `servers` |
 
-Las entradas que ya existían se conservan: el instalador fusiona, no reemplaza
-el archivo.
+Cómo fusiona, en cada cliente:
+
+- Las entradas de otros programas se conservan. Si una ajena ocupa el nombre de un
+  servidor de CDCRD (por ejemplo `revit` de Autodesk), no se pisa: la de CDCRD
+  queda como `<nombre>-cdcrd`.
+- Un registro anterior del mismo servidor, con su nombre o con otro (rutas de la
+  estructura vieja como `servidor-mcp` o `revit-mcp-tools`, otra carpeta, otro
+  worktree), se **reemplaza**: queda uno solo por servidor.
+- Las variables propias de una entrada (por ejemplo `CDCRD_C3D_PORT`) se conservan.
+- Un registro que apunta a una copia de git en una rama de trabajo (no `master`/`main`)
+  se conserva: puede traer herramientas que la versión instalada aún no tiene.
+  `-ReemplazarDesarrollo` lo cambia por la instalada.
+- Si nada cambia, el archivo no se reescribe. Si cambia, antes queda un respaldo
+  `<archivo>.bak-cdcrd-<fecha>`.
+- Un registro de CDCRD que apunta a una ruta que ya no existe y que esta versión no
+  reemplaza se avisa, no se borra.
+- Un asistente que no está instalado se omite con un aviso.
+
+`--dry-run` (o `-Simular`) muestra todo esto sin escribir nada; `-Silencioso` lo
+hace sin preguntas ni texto en pantalla y sale con código 1 si algo falló.
 
 ### Después de instalar
 
-Pídale a la persona que cierre el asistente **desde el icono de la bandeja del
-sistema** (clic derecho → Quit) y lo vuelva a abrir: cerrar la ventana no
-reinicia el proceso y las herramientas no aparecen.
+El resumen final dice qué asistentes cambiaron y cuáles hay que reiniciar. Para
+Claude: cerrarlo **desde el icono de la bandeja del sistema** (clic derecho → Salir)
+y volver a abrirlo; cerrar la ventana no reinicia el proceso y las herramientas no
+aparecen. Las sesiones de Claude Code ya abiertas tampoco las ven hasta reabrirlas.
+
+Los plugins y skills que Cowork muestra llegan sincronizados desde la cuenta de
+claude.ai: el instalador no puede actualizarlos. La skill de memoria de cálculo se
+sube a mano con el `.zip` que deja el instalador.
 
 Para comprobarlo, una consulta que no necesita ningún programa instalado:
 

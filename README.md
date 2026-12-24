@@ -417,8 +417,11 @@ Revit, Civil 3D, Tekla y qué asistente de IA tiene instalado) y deja todo listo
 - En Revit: instala y **activa** la extensión `mcp-server-for-revit-python` (viene
   desactivada de fábrica), registra los botones RevitWrite y enciende pyRevit Routes.
 - Instala la skill de memoria de cálculo y deja un `.zip` para subirla al chat de Claude.
-- Escribe la configuración de su asistente **sin borrar lo que ya tuviera**, con
-  respaldo previo de cada archivo.
+- Copia la versión a una carpeta fija (`%USERPROFILE%\.cdcrd-digital\app`) y registra
+  las herramientas desde ahí en **todos** los asistentes que tenga (Claude y Cowork,
+  Claude Code, Codex, Cursor, VS Code): reemplaza las de una versión anterior en vez de
+  duplicarlas y no borra lo que ya tuviera, con respaldo previo de cada archivo.
+- `--dry-run` muestra lo que haría sin cambiar nada; `-Silencioso` lo hace sin preguntas.
 
 Al final muestra la lista corta de lo que solo usted puede hacer: reiniciar Claude
 desde la bandeja, emparejar Revit (**MCP → Bridge → Connect**) y abrir los programas.
