@@ -35,6 +35,7 @@ def herramientas(b: Bridge) -> tuple:
         b.crear_vehiculo_dos_camiones, b.crear_caso_movil_sobre_etapas,
         b.crear_patron_carga_permanente, b.cargar_tablero_superficie, b.cargar_tablero_linea,
         b.leer_reacciones_apoyo, b.crear_combinacion, b.diagnosticar_modelo,
+        b.exportar_puente_json, b.exportar_tablas,
         b.estado_turno, b.tomar_turno, b.soltar_turno,
     )
 

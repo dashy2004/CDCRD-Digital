@@ -1,0 +1,2005 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/dashy2004/CDCRD-Digital/puentes/contrato-puente/puente.schema.json",
+ "title": "puente 1.0",
+ "description": "Foto de un modelo de puente para trabajar sin el programa de analisis abierto: planos, Revit, memoria y computos leen este archivo. Unidades fijas: kN, m, grados, kPa. Coordenadas globales del modelo, Z hacia arriba. Las estaciones se miden sobre el eje. Izquierda y derecha, mirando hacia estaciones crecientes: la viga 1 es la de la izquierda (con el eje hacia +X, la de +Y). Un dato que el extractor no pudo leer va en null y se explica en no_leido: nunca se inventa. La validacion completa (referencias cruzadas, sumas) es puente_json.validar.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "formato",
+  "version",
+  "id",
+  "unidades",
+  "origen",
+  "eje",
+  "luces",
+  "materiales",
+  "secciones",
+  "apoyos",
+  "estribos",
+  "pilas",
+  "diafragmas",
+  "tendones",
+  "patrones",
+  "cargas",
+  "casos",
+  "combinaciones",
+  "resultados",
+  "no_leido"
+ ],
+ "properties": {
+  "formato": {
+   "const": "puente"
+  },
+  "version": {
+   "const": "1.0"
+  },
+  "id": {
+   "type": "string",
+   "minLength": 1
+  },
+  "descripcion": {
+   "type": "string"
+  },
+  "unidades": {
+   "const": {
+    "longitud": "m",
+    "fuerza": "kN",
+    "angulo": "grados",
+    "pendiente": "m/m",
+    "tension": "kPa",
+    "peso_especifico": "kN/m3",
+    "temperatura": "C"
+   }
+  },
+  "proyecto": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "description": "Datos que no estan en el modelo y pone una persona. Los nombres reales no entran en repositorios publicos.",
+   "additionalProperties": false,
+   "properties": {
+    "nombre": {
+     "type": "string"
+    },
+    "ubicacion": {
+     "type": "string"
+    },
+    "fecha": {
+     "type": "string"
+    },
+    "norma": {
+     "type": "string"
+    },
+    "perfil_carga_viva": {
+     "type": "string"
+    },
+    "notas": {
+     "type": "string"
+    }
+   }
+  },
+  "origen": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "programa",
+    "version",
+    "archivo",
+    "huella",
+    "extraido",
+    "extractor",
+    "puente",
+    "bloqueado"
+   ],
+   "properties": {
+    "programa": {
+     "enum": [
+      "CSiBridge",
+      "sintetico"
+     ]
+    },
+    "version": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "nivel": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "Nivel de licencia que informa el programa."
+    },
+    "archivo": {
+     "type": "string",
+     "description": "Nombre del archivo del modelo, sin carpeta."
+    },
+    "ruta": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "huella": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "description": "Identifica el archivo del modelo del que salio la foto. Si el archivo cambia, la foto esta vieja.",
+     "additionalProperties": false,
+     "required": [
+      "algoritmo",
+      "valor",
+      "bytes",
+      "modificado"
+     ],
+     "properties": {
+      "algoritmo": {
+       "const": "sha256"
+      },
+      "valor": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{64}$"
+      },
+      "bytes": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "modificado": {
+       "type": "string"
+      }
+     }
+    },
+    "extraido": {
+     "type": "string",
+     "description": "Fecha y hora local de la extraccion, ISO 8601."
+    },
+    "extractor": {
+     "type": "string"
+    },
+    "puente": {
+     "type": "string",
+     "description": "Nombre del objeto de puente dentro del modelo."
+    },
+    "bloqueado": {
+     "type": "boolean",
+     "description": "true si el modelo tenia resultados de analisis."
+    }
+   }
+  },
+  "eje": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "nombre",
+    "estacion_inicial",
+    "estacion_final",
+    "punto_inicial",
+    "planta",
+    "rasante",
+    "peraltes"
+   ],
+   "properties": {
+    "nombre": {
+     "type": "string"
+    },
+    "estacion_inicial": {
+     "type": "number"
+    },
+    "estacion_final": {
+     "type": "number"
+    },
+    "punto_inicial": {
+     "$ref": "#/$defs/punto",
+     "description": "Inicio del eje en coordenadas globales. En el Bridge Modeler la rasante del eje es la cara SUPERIOR de la losa (comprobado en vigas I: fondo de viga = z - losa - canto)."
+    },
+    "rumbo_inicial": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "Rumbo tal como lo escribe CSiBridge, p. ej. N900000E."
+    },
+    "acimut_inicial_deg": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "Grados desde el norte (+Y), sentido horario. Este = +X."
+    },
+    "pendiente_inicial": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "planta": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "additionalProperties": false,
+     "required": [
+      "recta",
+      "tramos"
+     ],
+     "properties": {
+      "recta": {
+       "type": "boolean",
+       "description": "true si todos los tramos tienen radio 0 y el mismo rumbo."
+      },
+      "tramos": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "estacion",
+         "tipo_csibridge",
+         "radio",
+         "rumbo"
+        ],
+        "properties": {
+         "estacion": {
+          "type": "number"
+         },
+         "tipo_csibridge": {
+          "type": "integer"
+         },
+         "radio": {
+          "type": "number"
+         },
+         "rumbo": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "rasante": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "additionalProperties": false,
+     "required": [
+      "horizontal",
+      "tramos"
+     ],
+     "properties": {
+      "horizontal": {
+       "type": "boolean",
+       "description": "true si todas las pendientes son 0 y la cota no cambia."
+      },
+      "tramos": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "estacion",
+         "tipo_csibridge",
+         "pendiente",
+         "z"
+        ],
+        "properties": {
+         "estacion": {
+          "type": "number"
+         },
+         "tipo_csibridge": {
+          "type": "integer"
+         },
+         "pendiente": {
+          "type": "number"
+         },
+         "z": {
+          "type": "number"
+         }
+        }
+       }
+      }
+     }
+    },
+    "peraltes": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "description": "Pendiente transversal en m/m por estacion, con la convencion de eje-puente 1.0.",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "estacion",
+       "izquierda",
+       "derecha"
+      ],
+      "properties": {
+       "estacion": {
+        "type": "number"
+       },
+       "izquierda": {
+        "type": "number"
+       },
+       "derecha": {
+        "type": "number"
+       }
+      }
+     }
+    },
+    "eje_puente": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "description": "Documento eje-puente 1.0 completo (puentes/eje-csibridge), si el eje vino de Civil 3D. Se valida con su propio esquema."
+    }
+   }
+  },
+  "luces": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "nombre",
+     "estacion_inicial",
+     "estacion_final",
+     "longitud",
+     "tablero"
+    ],
+    "properties": {
+     "nombre": {
+      "type": "string"
+     },
+     "estacion_inicial": {
+      "type": "number"
+     },
+     "estacion_final": {
+      "type": "number"
+     },
+     "longitud": {
+      "type": "number",
+      "exclusiveMinimum": 0
+     },
+     "tablero": {
+      "type": "string",
+      "description": "Nombre en secciones.tableros."
+     },
+     "seccion_variable": {
+      "type": "boolean",
+      "description": "true si el tablero varia a lo largo de la luz; el contrato solo recoge el de partida."
+     }
+    }
+   }
+  },
+  "materiales": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "nombre",
+     "tipo",
+     "E",
+     "peso_especifico"
+    ],
+    "properties": {
+     "nombre": {
+      "type": "string"
+     },
+     "tipo": {
+      "enum": [
+       "hormigon",
+       "acero",
+       "armadura",
+       "toron",
+       "otro"
+      ]
+     },
+     "tipo_csibridge": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "E": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "kPa"
+     },
+     "poisson": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "alfa": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "1/C"
+     },
+     "peso_especifico": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "kN/m3"
+     },
+     "fc": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "kPa"
+     },
+     "fy": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "kPa"
+     },
+     "fu": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "kPa"
+     }
+    }
+   }
+  },
+  "secciones": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "vigas",
+    "tableros"
+   ],
+   "properties": {
+    "vigas": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "nombre",
+       "forma",
+       "material",
+       "medidas",
+       "propiedades"
+      ],
+      "properties": {
+       "nombre": {
+        "type": "string"
+       },
+       "forma": {
+        "enum": [
+         "viga-i-prefabricada",
+         "otra"
+        ]
+       },
+       "material": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "medidas": {
+        "type": [
+         "object",
+         "null"
+        ],
+        "description": "Viga I con una cartela arriba y otra abajo. Todo en m.",
+        "additionalProperties": false,
+        "required": [
+         "canto",
+         "ancho_ala",
+         "espesor_ala",
+         "cartela_superior",
+         "espesor_alma",
+         "cartela_inferior",
+         "ancho_bulbo",
+         "espesor_bulbo"
+        ],
+        "properties": {
+         "canto": {
+          "type": "number",
+          "exclusiveMinimum": 0
+         },
+         "ancho_ala": {
+          "type": "number",
+          "exclusiveMinimum": 0
+         },
+         "espesor_ala": {
+          "type": "number",
+          "exclusiveMinimum": 0
+         },
+         "cartela_superior": {
+          "type": "number",
+          "minimum": 0
+         },
+         "espesor_alma": {
+          "type": "number",
+          "exclusiveMinimum": 0
+         },
+         "cartela_inferior": {
+          "type": "number",
+          "minimum": 0
+         },
+         "ancho_bulbo": {
+          "type": "number",
+          "exclusiveMinimum": 0
+         },
+         "espesor_bulbo": {
+          "type": "number",
+          "exclusiveMinimum": 0
+         }
+        }
+       },
+       "propiedades": {
+        "type": [
+         "object",
+         "null"
+        ],
+        "description": "Las que da el programa. m2 y m4.",
+        "additionalProperties": false,
+        "required": [
+         "area",
+         "inercia_33"
+        ],
+        "properties": {
+         "area": {
+          "type": "number"
+         },
+         "inercia_33": {
+          "type": "number"
+         },
+         "inercia_22": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "torsion": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "modulo_superior": {
+          "type": [
+           "number",
+           "null"
+          ],
+          "description": "m3"
+         },
+         "modulo_inferior": {
+          "type": [
+           "number",
+           "null"
+          ],
+          "description": "m3"
+         }
+        }
+       }
+      }
+     }
+    },
+    "tableros": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "nombre",
+       "tipo",
+       "tipo_csibridge",
+       "material_losa",
+       "ancho_total",
+       "espesor_losa",
+       "n_vigas",
+       "separaciones",
+       "vigas",
+       "voladizo_izquierdo",
+       "voladizo_derecho"
+      ],
+      "properties": {
+       "nombre": {
+        "type": "string"
+       },
+       "tipo": {
+        "enum": [
+         "vigas-i-prefabricadas",
+         "vigas-t",
+         "otro"
+        ]
+       },
+       "tipo_csibridge": {
+        "type": "integer"
+       },
+       "material_losa": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "material_vigas": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "ancho_total": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "canto_total": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "description": "De la cara superior de la losa al fondo de viga. En vigas I se calcula: losa + cartela + canto de la viga. Fondo de viga = rasante - canto_total."
+       },
+       "espesor_losa": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "n_vigas": {
+        "type": [
+         "integer",
+         "null"
+        ],
+        "minimum": 1
+       },
+       "separaciones": {
+        "type": [
+         "array",
+         "null"
+        ],
+        "items": {
+         "type": "number",
+         "exclusiveMinimum": 0
+        },
+        "description": "Entre ejes de vigas, de izquierda a derecha: n_vigas - 1 valores."
+       },
+       "vigas": {
+        "type": [
+         "array",
+         "null"
+        ],
+        "items": {
+         "type": "string"
+        },
+        "description": "Seccion de cada viga (secciones.vigas), de izquierda a derecha."
+       },
+       "voladizo_izquierdo": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "description": "Del borde de la losa al eje de la viga exterior (vigas I) o a su cara (vigas T)."
+       },
+       "voladizo_derecho": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "alma": {
+        "type": [
+         "object",
+         "null"
+        ],
+        "description": "Vigas T: espesor del alma exterior e interior.",
+        "additionalProperties": false,
+        "properties": {
+         "exterior": {
+          "type": "number"
+         },
+         "interior": {
+          "type": "number"
+         }
+        }
+       },
+       "cartela_losa": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "description": "Vigas I: separacion entre el fondo de la losa y la cara superior de la viga, si es igual en todas."
+       },
+       "desfase_eje": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "description": "Del eje de trazo al centro del tablero, m; 0 = centrado."
+       },
+       "contornos": {
+        "type": [
+         "array",
+         "null"
+        ],
+        "description": "Poligonos de la seccion del tablero tal como los da el programa: x desde el borde izquierdo de la losa, y desde el fondo de viga hacia arriba. El primero suele ser la losa y los siguientes las vigas, de izquierda a derecha.",
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "poligono",
+          "material",
+          "puntos"
+         ],
+         "properties": {
+          "poligono": {
+           "type": "integer"
+          },
+          "material": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "puntos": {
+           "type": "array",
+           "minItems": 3,
+           "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+             "type": "number"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "marcos": {
+     "type": "array",
+     "description": "Secciones de barra de la subestructura (cabezales y columnas).",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "nombre",
+       "forma"
+      ],
+      "properties": {
+       "nombre": {
+        "type": "string"
+       },
+       "forma": {
+        "enum": [
+         "rectangular",
+         "circular",
+         "otra"
+        ]
+       },
+       "material": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "b": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "description": "Rectangular: ancho, m."
+       },
+       "h": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "description": "Rectangular: canto, m."
+       },
+       "diametro": {
+        "type": [
+         "number",
+         "null"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "apoyos": {
+   "type": "array",
+   "description": "Definiciones de aparato de apoyo. U1 es vertical, U2 transversal, U3 longitudinal.",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "nombre",
+     "grados"
+    ],
+    "properties": {
+     "nombre": {
+      "type": "string"
+     },
+     "grados": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "U1",
+       "U2",
+       "U3",
+       "R1",
+       "R2",
+       "R3"
+      ],
+      "properties": {
+       "U1": {
+        "$ref": "#/$defs/grado"
+       },
+       "U2": {
+        "$ref": "#/$defs/grado"
+       },
+       "U3": {
+        "$ref": "#/$defs/grado"
+       },
+       "R1": {
+        "$ref": "#/$defs/grado"
+       },
+       "R2": {
+        "$ref": "#/$defs/grado"
+       },
+       "R3": {
+        "$ref": "#/$defs/grado"
+       }
+      }
+     },
+     "rigideces": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "items": {
+       "type": "number"
+      },
+      "minItems": 6,
+      "maxItems": 6
+     }
+    }
+   }
+  },
+  "estribos": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "lado",
+     "estacion",
+     "definicion",
+     "apoyo",
+     "cota_apoyo",
+     "cota_cabezal"
+    ],
+    "properties": {
+     "lado": {
+      "enum": [
+       "inicio",
+       "fin"
+      ]
+     },
+     "estacion": {
+      "type": "number"
+     },
+     "definicion": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "apoyo": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "cota_apoyo": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Z global del aparato de apoyo sobre el eje (la cota que el programa llama del apoyo). En la prueba coincide con el fondo de viga."
+     },
+     "cota_cabezal": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Z global del nivel de asiento: cara superior del estribo o del cabezal."
+     },
+     "n_apoyos": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "desfase": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Desplazamiento horizontal de la subestructura respecto al eje, m."
+     },
+     "direccion": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Direccion del apoyo tal como la escribe el programa; 'Default' es perpendicular al eje."
+     },
+     "esviaje_deg": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "0 si la direccion es la perpendicular al eje; null si es otra (no se interpreta)."
+     },
+     "giro_apoyo_deg": {
+      "type": [
+       "number",
+       "null"
+      ]
+     }
+    }
+   }
+  },
+  "pilas": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "luz_anterior",
+     "estacion",
+     "definicion",
+     "apoyo",
+     "cota_apoyo",
+     "cota_cabezal",
+     "cabezal",
+     "columnas"
+    ],
+    "properties": {
+     "luz_anterior": {
+      "type": "string"
+     },
+     "estacion": {
+      "type": "number"
+     },
+     "definicion": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "apoyo": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "cota_apoyo": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Z global del aparato de apoyo sobre el eje (la cota que el programa llama del apoyo). En la prueba coincide con el fondo de viga."
+     },
+     "cota_cabezal": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Z global del nivel de asiento: cara superior del estribo o del cabezal."
+     },
+     "cabezal": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+       "seccion",
+       "longitud"
+      ],
+      "properties": {
+       "seccion": {
+        "type": "string"
+       },
+       "longitud": {
+        "type": "number"
+       }
+      }
+     },
+     "columnas": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "seccion",
+        "distancia",
+        "altura"
+       ],
+       "properties": {
+        "seccion": {
+         "type": "string"
+        },
+        "distancia": {
+         "type": "number",
+         "description": "Al extremo izquierdo del cabezal."
+        },
+        "altura": {
+         "type": "number",
+         "description": "De la cara superior del cabezal a la base."
+        }
+       }
+      }
+     },
+     "desfase": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Desplazamiento horizontal de la subestructura respecto al eje, m."
+     },
+     "direccion": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Direccion del apoyo tal como la escribe el programa; 'Default' es perpendicular al eje."
+     },
+     "esviaje_deg": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "0 si la direccion es la perpendicular al eje; null si es otra (no se interpreta)."
+     },
+     "giro_apoyo_deg": {
+      "type": [
+       "number",
+       "null"
+      ]
+     }
+    }
+   }
+  },
+  "diafragmas": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "luz",
+     "distancia",
+     "estacion"
+    ],
+    "properties": {
+     "luz": {
+      "type": "string"
+     },
+     "distancia": {
+      "type": "number",
+      "description": "Desde el inicio de la luz."
+     },
+     "estacion": {
+      "type": "number"
+     },
+     "definicion": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "espesor": {
+      "type": [
+       "number",
+       "null"
+      ]
+     }
+    }
+   }
+  },
+  "tendones": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "nombre",
+     "viga",
+     "material",
+     "area",
+     "modelado",
+     "perfil",
+     "longitud",
+     "cargas",
+     "perdidas"
+    ],
+    "properties": {
+     "nombre": {
+      "type": "string"
+     },
+     "viga": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 1,
+      "description": "Numero de viga, de izquierda a derecha, desde 1."
+     },
+     "material": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "area": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "m2"
+     },
+     "tesado_desde": {
+      "enum": [
+       "inicio",
+       "fin",
+       "ambos",
+       null
+      ]
+     },
+     "modelado": {
+      "enum": [
+       "elementos",
+       "cargas",
+       null
+      ]
+     },
+     "perfil": {
+      "type": "array",
+      "minItems": 2,
+      "description": "Trazado tabulado en coordenadas globales.",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "x",
+        "y",
+        "z",
+        "distancia_cable"
+       ],
+       "properties": {
+        "x": {
+         "type": "number"
+        },
+        "y": {
+         "type": "number"
+        },
+        "z": {
+         "type": "number"
+        },
+        "distancia_cable": {
+         "type": "number",
+         "description": "A lo largo del cable, desde su inicio. No es la estacion."
+        },
+        "estacion": {
+         "type": [
+          "number",
+          "null"
+         ],
+         "description": "Estacion sobre el eje; solo si la planta es recta."
+        }
+       }
+      }
+     },
+     "longitud": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Suma de los tramos del perfil."
+     },
+     "cargas": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "patron",
+        "tipo",
+        "valor"
+       ],
+       "properties": {
+        "patron": {
+         "type": "string"
+        },
+        "tipo": {
+         "enum": [
+          "fuerza",
+          "tension"
+         ]
+        },
+        "valor": {
+         "type": "number",
+         "description": "kN si es fuerza; kPa si es tension en el gato."
+        }
+       }
+      }
+     },
+     "perdidas": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+       "mu",
+       "k",
+       "cuna",
+       "acortamiento_elastico",
+       "fluencia",
+       "retraccion",
+       "relajacion"
+      ],
+      "properties": {
+       "mu": {
+        "type": "number",
+        "description": "Coeficiente de friccion por curvatura."
+       },
+       "k": {
+        "type": "number",
+        "description": "Friccion parasita, 1/m."
+       },
+       "cuna": {
+        "type": "number",
+        "description": "Hundimiento de cuna, m."
+       },
+       "acortamiento_elastico": {
+        "type": "number",
+        "description": "kPa declarados"
+       },
+       "fluencia": {
+        "type": "number",
+        "description": "kPa declarados"
+       },
+       "retraccion": {
+        "type": "number",
+        "description": "kPa declarados"
+       },
+       "relajacion": {
+        "type": "number",
+        "description": "kPa declarados"
+       }
+      }
+     },
+     "trazado": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "Definicion del trazado vertical tal como esta en el programa (perfil es su discretizacion).",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "tipo_csibridge",
+        "tipo_distancia_csibridge",
+        "distancia",
+        "altura",
+        "pendiente"
+       ],
+       "properties": {
+        "tipo_csibridge": {
+         "type": "integer"
+        },
+        "tipo_distancia_csibridge": {
+         "type": "integer"
+        },
+        "distancia": {
+         "type": "number"
+        },
+        "altura": {
+         "type": "number",
+         "description": "Medida desde trazado_referencia_z."
+        },
+        "pendiente": {
+         "type": "number"
+        }
+       }
+      }
+     },
+     "trazado_referencia_z": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Z global del plano desde el que el programa mide las alturas del trazado (medido: perfil menos altura en el primer punto)."
+     }
+    }
+   }
+  },
+  "patrones": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "nombre",
+     "tipo_csibridge",
+     "peso_propio"
+    ],
+    "properties": {
+     "nombre": {
+      "type": "string"
+     },
+     "tipo_csibridge": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "peso_propio": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Multiplicador del peso propio."
+     }
+    }
+   }
+  },
+  "cargas": {
+   "type": "array",
+   "description": "Cargas permanentes puestas sobre el objeto de puente.",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "clase",
+     "patron",
+     "distribucion",
+     "estacion_inicial",
+     "estacion_final",
+     "valor"
+    ],
+    "properties": {
+     "clase": {
+      "enum": [
+       "superficie",
+       "linea"
+      ]
+     },
+     "patron": {
+      "type": "string"
+     },
+     "distribucion": {
+      "type": "string"
+     },
+     "estacion_inicial": {
+      "type": "number"
+     },
+     "estacion_final": {
+      "type": "number"
+     },
+     "valor": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "kN/m2 (superficie) o kN/m (linea), positivo hacia abajo."
+     },
+     "ancho": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Superficie: ancho cargado, m."
+     },
+     "generada": {
+      "type": "boolean",
+      "description": "true si la puso el programa por su cuenta (cartelas, barreras por defecto) y no una persona."
+     },
+     "detalle": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "Datos de la distribucion tal como los da el programa."
+     }
+    }
+   }
+  },
+  "carga_viva": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "additionalProperties": false,
+   "required": [
+    "carriles",
+    "vehiculos",
+    "clases"
+   ],
+   "properties": {
+    "carriles": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "vehiculos": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "nombre",
+       "tramos"
+      ],
+      "properties": {
+       "nombre": {
+        "type": "string"
+       },
+       "factor_carril": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "factor_ejes": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "tramos": {
+        "type": [
+         "array",
+         "null"
+        ],
+        "description": "Tramos de carga en orden. tipo_csibridge: 1 delantero, 2 trasero, 3 longitud fija, 4 longitud variable. Las cargas ya incluyen lo que el modelo tenga multiplicado (p. ej. impacto).",
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "tipo_csibridge",
+          "distancia_minima",
+          "distancia_maxima",
+          "carga_carril",
+          "carga_eje"
+         ],
+         "properties": {
+          "tipo_csibridge": {
+           "type": "integer"
+          },
+          "distancia_minima": {
+           "type": "number"
+          },
+          "distancia_maxima": {
+           "type": "number"
+          },
+          "carga_carril": {
+           "type": "number",
+           "description": "kN/m"
+          },
+          "ancho_carril": {
+           "type": [
+            "number",
+            "null"
+           ]
+          },
+          "carga_eje": {
+           "type": "number",
+           "description": "kN"
+          },
+          "ancho_eje": {
+           "type": [
+            "number",
+            "null"
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "clases": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "nombre",
+       "vehiculos",
+       "factores"
+      ],
+      "properties": {
+       "nombre": {
+        "type": "string"
+       },
+       "vehiculos": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "factores": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "casos": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "nombre",
+     "tipo",
+     "tipo_csibridge",
+     "analizado"
+    ],
+    "properties": {
+     "nombre": {
+      "type": "string"
+     },
+     "tipo": {
+      "enum": [
+       "estatico",
+       "movil",
+       "etapas",
+       "modal",
+       "otro"
+      ]
+     },
+     "tipo_csibridge": {
+      "type": "array",
+      "items": {
+       "type": "integer"
+      },
+      "minItems": 2,
+      "maxItems": 2
+     },
+     "analizado": {
+      "type": "boolean"
+     },
+     "etapas": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "nombre",
+        "operaciones"
+       ],
+       "properties": {
+        "nombre": {
+         "type": "string"
+        },
+        "operaciones": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+           "operacion",
+           "objeto",
+           "patron",
+           "factor"
+          ],
+          "properties": {
+           "operacion": {
+            "enum": [
+             "agregar",
+             "cargar_lo_nuevo",
+             "cargar",
+             "otra"
+            ]
+           },
+           "operacion_csibridge": {
+            "type": "integer"
+           },
+           "objeto": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "patron": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "factor": {
+            "type": [
+             "number",
+             "null"
+            ]
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "combinaciones": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "nombre",
+     "tipo",
+     "tipo_csibridge",
+     "terminos"
+    ],
+    "properties": {
+     "nombre": {
+      "type": "string"
+     },
+     "tipo": {
+      "enum": [
+       "suma",
+       "otro"
+      ]
+     },
+     "tipo_csibridge": {
+      "type": "integer"
+     },
+     "terminos": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "nombre",
+        "es_combinacion",
+        "factor"
+       ],
+       "properties": {
+        "nombre": {
+         "type": "string"
+        },
+        "es_combinacion": {
+         "type": "boolean"
+        },
+        "factor": {
+         "type": "number"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "resultados": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "description": "null si el modelo no estaba analizado o no se pidieron. Fuerzas en kN y kN*m; tensiones en kPa, traccion positiva.",
+   "additionalProperties": false,
+   "required": [
+    "reacciones_base",
+    "cortes",
+    "fuerzas_tablero",
+    "tensiones"
+   ],
+   "properties": {
+    "reacciones_base": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "caso",
+       "paso",
+       "FX",
+       "FY",
+       "FZ"
+      ],
+      "properties": {
+       "caso": {
+        "type": "string"
+       },
+       "paso": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "FX": {
+        "type": "number"
+       },
+       "FY": {
+        "type": "number"
+       },
+       "FZ": {
+        "type": "number"
+       },
+       "MX": {
+        "type": "number"
+       },
+       "MY": {
+        "type": "number"
+       },
+       "MZ": {
+        "type": "number"
+       }
+      }
+     }
+    },
+    "cortes": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "indice",
+       "estacion",
+       "lado"
+      ],
+      "properties": {
+       "indice": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "estacion": {
+        "type": "number"
+       },
+       "lado": {
+        "enum": [
+         "antes",
+         "despues",
+         null
+        ]
+       }
+      }
+     }
+    },
+    "fuerzas_tablero": {
+     "type": "array",
+     "description": "Fuerzas de todo el tablero por corte. Caso estatico: una fila. Por etapas: una por paso guardado. Carga movil: maximo y minimo. M3 positivo tracciona el fondo.",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "caso",
+       "corte",
+       "estacion",
+       "tipo_paso",
+       "paso",
+       "P",
+       "V2",
+       "M3"
+      ],
+      "properties": {
+       "caso": {
+        "type": "string"
+       },
+       "corte": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "estacion": {
+        "type": "number"
+       },
+       "tipo_paso": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "paso": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "P": {
+        "type": "number"
+       },
+       "V2": {
+        "type": "number"
+       },
+       "V3": {
+        "type": "number"
+       },
+       "T": {
+        "type": "number"
+       },
+       "M2": {
+        "type": "number"
+       },
+       "M3": {
+        "type": "number"
+       }
+      }
+     }
+    },
+    "tensiones": {
+     "type": "array",
+     "description": "Tension longitudinal por viga en las estaciones pedidas (por defecto, el centro de cada luz). En un caso por etapas, tension_por_paso lleva un valor por etapa guardada, en el orden de casos[].etapas.",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "caso",
+       "estacion",
+       "viga",
+       "parte",
+       "borde",
+       "x",
+       "y",
+       "valores"
+      ],
+      "properties": {
+       "caso": {
+        "type": "string"
+       },
+       "estacion": {
+        "type": "number"
+       },
+       "viga": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "parte": {
+        "enum": [
+         "viga",
+         "losa"
+        ]
+       },
+       "borde": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "valores": {
+        "type": "object",
+        "description": "tension_max y tension_min; o tension_por_paso; o tension_max_por_paso y tension_min_por_paso."
+       }
+      }
+     }
+    },
+    "fuerzas_viga": {
+     "type": "array",
+     "description": "Axil N, cortante V y momento M de cada viga (con su franja de losa) en las estaciones de tensiones. Son las fuerzas del hormigon: no incluyen la de los tendones modelados como elementos. En un caso por etapas, *_por_paso lleva un valor por etapa guardada, en el orden de casos[].etapas.",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "caso",
+       "estacion",
+       "viga",
+       "valores"
+      ],
+      "properties": {
+       "caso": {
+        "type": "string"
+       },
+       "estacion": {
+        "type": "number"
+       },
+       "viga": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "valores": {
+        "type": "object",
+        "description": "N_max, N_min, V_max, V_min, M_max, M_min; o N_por_paso, V_por_paso, M_por_paso; o *_max_por_paso y *_min_por_paso."
+       }
+      }
+     }
+    }
+   }
+  },
+  "no_leido": {
+   "type": "array",
+   "description": "Lo que el extractor no pudo leer o no sabe interpretar. Quien consume la foto decide si le afecta.",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "campo",
+     "motivo"
+    ],
+    "properties": {
+     "campo": {
+      "type": "string"
+     },
+     "motivo": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "extra": {
+   "type": "object",
+   "description": "Datos fuera del contrato, que no se validan. El extractor pone aqui diagnostico (avisos de trampas conocidas del modelo) y tablas_csibridge ({nombre de tabla: [filas]}, crudas, leidas en el mismo turno) si se piden."
+  }
+ },
+ "$defs": {
+  "punto": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "x",
+    "y",
+    "z"
+   ],
+   "properties": {
+    "x": {
+     "type": "number"
+    },
+    "y": {
+     "type": "number"
+    },
+    "z": {
+     "type": "number"
+    }
+   }
+  },
+  "grado": {
+   "enum": [
+    "libre",
+    "fijo",
+    "resorte"
+   ]
+  }
+ }
+}

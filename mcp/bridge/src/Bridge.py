@@ -16,6 +16,7 @@ from comthread import com_call as _com_call
 from comun import KN_M_C, ErrorApi, err as _err, igual, llamar, ok as _ok
 from diagnostico import Diagnostico
 from etapas import Etapas
+from foto import Foto
 from modelador import Modelador
 from prefabricado import Prefabricado
 from resultados import Resultados
@@ -45,7 +46,8 @@ def _en_carpeta(ruta):
     return os.path.realpath(ruta).lower().startswith(os.path.realpath(CARPETA_SEGURA).lower() + os.sep)
 
 
-class Bridge(Modelador, Prefabricado, Tendones, Etapas, CargasPuente, Combinaciones, Diagnostico, CargaViva, Resultados):
+class Bridge(Modelador, Prefabricado, Tendones, Etapas, CargasPuente, Combinaciones, Diagnostico, CargaViva, Resultados,
+             Foto):
     def __init__(self, auto_start=False, exe_path="", prog_id="", helper_prog_id="", turno=TURNO_REAL):
         self.auto_start = auto_start
         self.exe_path = exe_path
@@ -200,6 +202,18 @@ class Bridge(Modelador, Prefabricado, Tendones, Etapas, CargasPuente, Combinacio
         if m.GetPresentUnits() != KN_M_C:
             raise ErrorApi("ponga las unidades en 'kN, m, C' con set_units")
         return m
+
+    @staticmethod
+    def _ruta_nueva(ruta, extension):
+        """Ruta nueva dentro de la carpeta segura, con esa extension; nunca una que ya exista."""
+        ruta = os.path.abspath(ruta)
+        if not _en_carpeta(ruta):
+            raise ValueError("solo se escribe dentro de " + CARPETA_SEGURA)
+        if not ruta.lower().endswith(extension):
+            raise ValueError("la ruta debe terminar en " + extension)
+        if os.path.exists(ruta):
+            raise ValueError("el archivo ya existe; no se sobrescribe")
+        return ruta
 
     def _guardar_nuevo(self, ruta):
         """Guarda en una ruta nueva de la carpeta segura; nunca sobrescribe."""
