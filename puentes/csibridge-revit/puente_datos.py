@@ -102,7 +102,8 @@ class Puente(object):
         self.sep = vigas["separacion_m"]
         self.holgura = vigas.get("holgura_extremo_m", 0.0)
         self.seccion = vigas["seccion"]
-        self.ys = [-(self.n - 1) * self.sep / 2.0 + i * self.sep for i in range(self.n)]
+        # viga 1 en +Y: a la izquierda mirando hacia estaciones crecientes, como en el modelo de calculo
+        self.ys = [(self.n - 1) * self.sep / 2.0 - i * self.sep for i in range(self.n)]
         self.ancho = datos["losa"]["ancho_m"]
         self.e_losa = datos["losa"]["espesor_m"]
         self.canto = self.seccion["canto"]

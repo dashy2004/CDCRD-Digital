@@ -578,7 +578,7 @@ def e_vistas(doc):
         b = seccion(doc, "SECCION EN APOYO", (Xs[0] + GAP + 0.15, 0, 0), DB.XYZ.BasisY, W + 4, Z_CIM - 1.2, 2.0, 0.6, 75)
         seccion(doc, "VIGA Y CABLES (MEDIA LUZ)", (Xs[0] + luces[0] / 4, YS[0], 0), DB.XYZ.BasisX,
                 luces[0] / 2 + 1.5, Z_ASIENTO - 0.9, 0.6, 0.06, 50)
-        c = seccion(doc, "DETALLE VIGA EN CENTRO", (Xs[0] + luces[0] / 2, YS[0], 0), DB.XYZ.BasisY.Negate(),
+        c = seccion(doc, "DETALLE VIGA EN CENTRO", (Xs[0] + luces[0] / 2, YS[-1], 0), DB.XYZ.BasisY.Negate(),
                     2.8, Z_FONDO - 0.5, 0.4, 0.05, 15)
         for v in (a, b, c):
             p = v.get_Parameter(DB.BuiltInParameter.VIEWER_BOUND_FAR_CLIPPING)
@@ -678,8 +678,8 @@ def e_cotas(doc):
              [niv["FONDO DE VIGA"].GetPlaneReference(), niv["TABLERO"].GetPlaneReference()], "centro: losa+viga")
 
         v = vista(doc, "DETALLE VIGA EN CENTRO")
-        viga = vigas_de(doc)[0]
-        y0 = YS[0]
+        viga = [b for b in vigas_de(doc) if marca(b).endswith("-T1")][-1]  # ultima viga del primer tramo
+        y0 = YS[-1]
         nz = {}
         for z, ref in cara_refs(viga, v, DB.XYZ.BasisZ):
             nz.setdefault(round(z, 3), ref)

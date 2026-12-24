@@ -24,7 +24,7 @@ def _perfil(y, centro, anclaje, n=10):
     for k in range(n + 1):
         u = float(k) / n
         z = Z_FONDO + centro + (anclaje - centro) * (2 * u - 1) ** 2
-        puntos.append({"x": HOLGURA + u * largo, "y": y, "z": z, "distancia": u * largo})
+        puntos.append({"x": HOLGURA + u * largo, "y": y, "z": z, "distancia_cable": u * largo})
     return puntos
 
 
@@ -133,3 +133,11 @@ def test_no_modifica_la_entrada():
 
     assert foto == _foto()
     assert complementos == _complementos()
+
+
+def test_rechaza_un_tablero_desfasado_del_eje():
+    foto = _foto()
+    foto["secciones"]["tableros"][0]["desfase_eje"] = 0.5
+
+    with pytest.raises(ValueError, match="desfasado"):
+        puente_contrato.desde_contrato(foto, _complementos())

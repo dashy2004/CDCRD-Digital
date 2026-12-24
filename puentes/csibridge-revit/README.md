@@ -44,7 +44,8 @@ reemplaza documentos abiertos: si ya hay uno en esa ruta, se detiene.
 ## Datos
 
 Ver [ejemplo.json](ejemplo.json) (valores inventados). Unidades en metros. Origen en la cara superior de la losa,
-al inicio del puente, sobre el eje del tablero.
+al inicio del puente, sobre el eje del tablero. La viga 1 es la de +Y (a la izquierda
+mirando hacia estaciones crecientes), como en el contrato `puente.json`.
 
 ## Entrada desde `puente.json`
 

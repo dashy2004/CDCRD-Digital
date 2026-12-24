@@ -31,6 +31,7 @@ def _tablero(doc):
     _exigir(t["tipo"] == "vigas-i-prefabricadas", "tablero de tipo %s; solo vigas I" % t["tipo"])
     for campo in ("ancho_total", "espesor_losa", "n_vigas", "separaciones", "vigas"):
         _exigir(t.get(campo) is not None, "el tablero no trae '%s'" % campo)
+    _exigir(abs(t.get("desfase_eje") or 0.0) <= TOL, "tablero desfasado del eje")
     seps = t["separaciones"]
     _exigir(not seps or max(seps) - min(seps) <= TOL, "separacion entre vigas no uniforme")
     izq, der = t.get("voladizo_izquierdo"), t.get("voladizo_derecho")

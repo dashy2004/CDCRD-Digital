@@ -120,3 +120,11 @@ def test_fondo_del_dibujo_incluye_la_zapata_de_la_pila():
     # asiento -1.78, cabezal 1.20, columna 4.00, zapata 0.80
     assert pd.Puente(datos).z_minimo() == pytest.approx(-1.78 - 1.20 - 4.00 - 0.80)
 
+
+
+def test_la_viga_1_va_a_la_izquierda_mirando_hacia_estaciones_crecientes():
+    # con el eje hacia +X la izquierda es +Y, como numera el modelo de calculo
+    ys = pd.Puente(EJEMPLO).ys
+    assert ys[0] == pytest.approx(4.5)
+    assert ys[-1] == pytest.approx(-4.5)
+    assert ys == sorted(ys, reverse=True)
