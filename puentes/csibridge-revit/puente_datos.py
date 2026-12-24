@@ -52,6 +52,14 @@ def validar(datos):
     return errores
 
 
+def escala_general(largo_m):
+    """Escala de planta y elevacion para que el puente (mas cotas y ejes) quepa en una lamina A1."""
+    for escala in (100, 125, 150, 200, 250):
+        if (largo_m + 14.0) * 1000.0 / escala <= 650.0:
+            return escala
+    return 500
+
+
 def perfil_viga_i(sec):
     """Vertices (y, z) de la seccion, z desde el fondo, recorridos en sentido antihorario."""
     b, t, a, h = sec["bulbo"] / 2.0, sec["ala_sup"] / 2.0, sec["alma"] / 2.0, sec["canto"]
@@ -102,6 +110,14 @@ class Puente(object):
         self.z_fondo = -self.e_losa - self.canto
         self.z_asiento = self.z_fondo - datos["apoyo"]["alto_m"]
         self.z_cim = self.z_asiento - datos["estribo"]["altura_m"]
+
+    def z_minimo(self):
+        """Cota mas baja del puente: fondo de zapatas de estribos o de pilas."""
+        z = self.z_cim - self.datos["estribo"]["zapata_alto_m"]
+        if len(self.luces) > 1:
+            pila = self.datos["pila"]
+            z = min(z, self.z_asiento - pila["cabezal_alto_m"] - pila["altura_m"] - pila["zapata_alto_m"])
+        return z
 
     def tramo(self, j):
         """(x inicial, x final) de las vigas de la luz j."""

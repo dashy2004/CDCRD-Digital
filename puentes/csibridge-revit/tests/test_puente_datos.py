@@ -102,3 +102,21 @@ def test_cargar_rechaza_un_archivo_invalido(tmp_path):
     ruta.write_text(json.dumps({"luces_m": [10]}), encoding="utf-8")
     with pytest.raises(ValueError):
         pd.cargar(str(ruta))
+
+
+@pytest.mark.parametrize("largo, escala", [(30.0, 100), (40.0, 100), (60.0, 125), (120.0, 250)])
+def test_escala_general_cabe_en_la_lamina(largo, escala):
+    assert pd.escala_general(largo) == escala
+
+
+def test_fondo_del_dibujo_es_la_zapata_del_estribo_con_una_luz():
+    puente = pd.Puente(EJEMPLO)
+    assert puente.z_minimo() == pytest.approx(-5.28 - 0.80)
+
+
+def test_fondo_del_dibujo_incluye_la_zapata_de_la_pila():
+    datos = copy.deepcopy(EJEMPLO)
+    datos["luces_m"] = [30.0, 30.0]
+    # asiento -1.78, cabezal 1.20, columna 4.00, zapata 0.80
+    assert pd.Puente(datos).z_minimo() == pytest.approx(-1.78 - 1.20 - 4.00 - 0.80)
+

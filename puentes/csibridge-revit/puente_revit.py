@@ -139,8 +139,8 @@ def tipo_compuesto(doc, clase, filtro, nombre, espesor):
     mat = cs.GetLayers()[k if k >= 0 else 0].MaterialId
     capas = seq(DB.CompoundStructureLayer, [DB.CompoundStructureLayer(espesor * M, DB.MaterialFunctionAssignment.Structure, mat)])
     simple = DB.CompoundStructure.CreateSimpleCompoundStructure(capas)
+    simple.EndCap = DB.EndCapCondition.NoEndCap  # la estructura nueva trae una que las losas rechazan
     if clase is DB.WallType:
-        simple.EndCap = DB.EndCapCondition.NoEndCap
         simple.SetNumberOfShellLayers(DB.ShellLayerType.Interior, 0)
         simple.SetNumberOfShellLayers(DB.ShellLayerType.Exterior, 0)
     nuevo.SetCompoundStructure(simple)
@@ -476,12 +476,16 @@ def tipo_vista(doc, familia):
 
 
 def seccion(doc, nombre, origen, derecha, ancho, abajo, arriba, fondo, escala):
-    """Corte vertical: `derecha` es el eje horizontal de la hoja; origen y medidas en metros."""
+    """Corte vertical: `derecha` es el eje horizontal de la hoja; origen y medidas en metros.
+
+    Revit invierte BasisX y BasisZ de la caja: la vista resultante mira con `derecha` a la
+    derecha y avanza desde el origen hasta `fondo` (comprobado en Revit 2027).
+    """
     tr = DB.Transform.Identity
     tr.Origin = P(*origen)
-    tr.BasisX = derecha
+    tr.BasisX = derecha.Negate()
     tr.BasisY = DB.XYZ.BasisZ
-    tr.BasisZ = derecha.CrossProduct(DB.XYZ.BasisZ)
+    tr.BasisZ = tr.BasisX.CrossProduct(DB.XYZ.BasisZ)
     caja = DB.BoundingBoxXYZ()
     caja.Transform = tr
     caja.Min = DB.XYZ(-ancho / 2 * M, abajo * M, 0)
@@ -494,13 +498,58 @@ def seccion(doc, nombre, origen, derecha, ancho, abajo, arriba, fondo, escala):
     return v
 
 
+VISTAS = ("SECCION EN PILA", "PLANTA DE VIGAS", "ELEVACION LONGITUDINAL", "SECCION EN CENTRO DE LUZ", "SECCION EN APOYO",
+          "VIGA Y CABLES (MEDIA LUZ)", "DETALLE VIGA EN CENTRO", "ISOMETRICA")
+
+
+def limpiar_vistas(doc):
+    """Muestra lo no estructural (barandas) y quita lo que encima las laminas."""
+    C = DB.BuiltInCategory
+    ocultas = {
+        "PLANTA DE VIGAS": [C.OST_Elev],
+        "ELEVACION LONGITUDINAL": [C.OST_Sections, C.OST_Elev],
+        "SECCION EN CENTRO DE LUZ": [C.OST_Sections],
+        "SECCION EN APOYO": [C.OST_Sections],
+        "VIGA Y CABLES (MEDIA LUZ)": [C.OST_Sections, C.OST_Levels, C.OST_Grids],
+        "DETALLE VIGA EN CENTRO": [C.OST_Sections],
+        "ISOMETRICA": [C.OST_Sections, C.OST_Levels, C.OST_Grids],
+    }
+    for lv in niveles(doc).values():
+        lv.Maximize3DExtents()
+    if vista(doc, "SECCION EN PILA") is not None:
+        ocultas["SECCION EN PILA"] = [C.OST_Sections]
+    for nom, cats in ocultas.items():
+        v = vista(doc, nom)
+        try:
+            v.Discipline = DB.ViewDiscipline.Coordination
+        except Exception as e:
+            log("%s: disciplina no cambiable: %s" % (nom, str(e)[:80]))
+        for c in cats:
+            try:
+                v.SetCategoryHidden(DB.ElementId(c), True)
+            except Exception as e:
+                log("%s: no se oculta %s: %s" % (nom, c, str(e)[:80]))
+    # los niveles de fondo de viga y asiento distan 10 cm: se separa la etiqueta de uno
+    elev = vista(doc, "ELEVACION LONGITUDINAL")
+    for extremo in (DB.DatumEnds.End0, DB.DatumEnds.End1):
+        try:
+            niveles(doc)["FONDO DE VIGA"].AddLeader(extremo, elev)
+        except Exception as e:
+            log("etiqueta de nivel sin codo: %s" % str(e)[:80])
+
+
 def e_vistas(doc):
     def f():
         niv = niveles(doc)
+        for nom in VISTAS:  # se pueden rehacer sin rehacer el modelo
+            vieja = vista(doc, nom)
+            if vieja is not None:
+                doc.Delete(vieja.Id)
         stp = tipo_vista(doc, DB.ViewFamily.StructuralPlan)
         pl = DB.ViewPlan.Create(doc, stp.Id, niv["TABLERO"].Id)
         pl.Name = "PLANTA DE VIGAS"
-        pl.Scale = 100
+        esc = puente_datos.escala_general(L)
+        pl.Scale = esc
         pl.DetailLevel = DB.ViewDetailLevel.Fine
         vr = pl.GetViewRange()
         for plano, off in ((DB.PlanViewPlane.TopClipPlane, 0.5), (DB.PlanViewPlane.CutPlane, -0.6),
@@ -519,11 +568,15 @@ def e_vistas(doc):
                 pl.SetCategoryHidden(DB.ElementId(c), True)
             except Exception as e:
                 log("ocultar %s: %s" % (c, str(e)[:80]))
-        seccion(doc, "ELEVACION LONGITUDINAL", (L / 2, -W / 2 - 1.5, 0), DB.XYZ.BasisX, L + 8, Z_CIM - 1.5, 3.0, W + 3.0, 100)
+        seccion(doc, "ELEVACION LONGITUDINAL", (L / 2, -W / 2 - 1.5, 0), DB.XYZ.BasisX, L + 8,
+                PU.z_minimo() - 0.7, 3.0, W + 3.0, esc)
+        if len(luces) > 1:
+            seccion(doc, "SECCION EN PILA", (Xs[1] - 0.3, 0, 0), DB.XYZ.BasisY.Negate(), W + 4,
+                    PU.z_minimo() - 0.5, 2.0, 0.6, 75)
         a = seccion(doc, "SECCION EN CENTRO DE LUZ", (Xs[0] + luces[0] / 2, 0, 0), DB.XYZ.BasisY.Negate(),
                     W + 4, Z_FONDO - 1.2, 2.0, 0.6, 50)
-        b = seccion(doc, "SECCION EN APOYO", (Xs[0] + GAP + 0.15, 0, 0), DB.XYZ.BasisY.Negate(), W + 4, Z_CIM - 1.2, 2.0, 0.6, 75)
-        seccion(doc, "VIGA Y CABLES (MEDIA LUZ)", (Xs[0] + luces[0] / 4, YS[0] - 0.02, 0), DB.XYZ.BasisX,
+        b = seccion(doc, "SECCION EN APOYO", (Xs[0] + GAP + 0.15, 0, 0), DB.XYZ.BasisY, W + 4, Z_CIM - 1.2, 2.0, 0.6, 75)
+        seccion(doc, "VIGA Y CABLES (MEDIA LUZ)", (Xs[0] + luces[0] / 4, YS[0], 0), DB.XYZ.BasisX,
                 luces[0] / 2 + 1.5, Z_ASIENTO - 0.9, 0.6, 0.06, 50)
         c = seccion(doc, "DETALLE VIGA EN CENTRO", (Xs[0] + luces[0] / 2, YS[0], 0), DB.XYZ.BasisY.Negate(),
                     2.8, Z_FONDO - 0.5, 0.4, 0.05, 15)
@@ -535,6 +588,8 @@ def e_vistas(doc):
         v3.Name = "ISOMETRICA"
         v3.Scale = 200
         v3.DetailLevel = DB.ViewDetailLevel.Fine
+        doc.Regenerate()
+        limpiar_vistas(doc)
 
     transaccion(doc, "vistas", f)
     for v in tipos(doc, DB.View):
@@ -644,7 +699,7 @@ def e_cotas(doc):
             if a in py and -a in py:
                 cota(doc, v, P(xc, y0 - 1, z), P(xc, y0 + 1, z), [py[-a], py[a]], "detalle: " + etq)
         for i, cab in enumerate(D["cables"]):
-            nota(doc, v, P(xc, y0 - 1.35, Z_FONDO + 0.20 + 0.13 * i), "%s y=%.3f (%d)" % (cab["nombre"], cab["centro_m"], cab["cordones"]))
+            nota(doc, v, P(xc, y0 - 1.35, Z_FONDO + 0.20 + 0.13 * i), "%s  h=%.3f m  %d torones" % (cab["nombre"], cab["centro_m"], cab["cordones"]))
 
         v = vista(doc, "VIGA Y CABLES (MEDIA LUZ)")
         txt = "Cables: altura sobre el fondo de viga (m)\n" + "\n".join(
@@ -659,28 +714,40 @@ def e_tablas(doc):
         B = DB.BuiltInParameter
 
         def tabla(nombre, cat, campos):
+            vieja = vista(doc, nombre)
+            if vieja is not None:
+                doc.Delete(vieja.Id)
             vs = DB.ViewSchedule.CreateSchedule(doc, DB.ElementId(cat))
             vs.Name = nombre
             d = vs.Definition
             disp = list(d.GetSchedulableFields())
             puestos = []
-            for bip in campos:
+            for bip, titulo, suma in campos:
                 for s in disp:
                     if s.ParameterId.Value == int(bip):
-                        puestos.append(d.AddField(s))
+                        campo = d.AddField(s)
+                        campo.ColumnHeading = titulo
+                        if suma and campo.CanTotal():
+                            campo.DisplayType = DB.ScheduleFieldDisplayType.Totals
+                        puestos.append(campo)
                         break
             if puestos:
                 d.IsItemized = False
                 d.AddSortGroupField(DB.ScheduleSortGroupField(puestos[0].FieldId))
-            d.AddField(DB.ScheduleFieldType.Count)
-            for k in range(d.GetFieldCount()):
-                c = d.GetField(k)
-                if c.CanTotal():
-                    c.DisplayType = DB.ScheduleFieldDisplayType.Totals
+            d.AddField(DB.ScheduleFieldType.Count).ColumnHeading = "Cantidad"
+            # solo las vigas del tablero (marca V..): los cabezales de pila tambien son Structural Framing
+            for s in disp:
+                if s.ParameterId.Value == int(B.ALL_MODEL_MARK):
+                    marca_campo = d.AddField(s)
+                    marca_campo.IsHidden = True
+                    d.AddFilter(DB.ScheduleFilter(marca_campo.FieldId, DB.ScheduleFilterType.BeginsWith, "V"))
+                    break
             log("tabla %s: %d campos" % (nombre, d.GetFieldCount()))
 
         tabla("TABLA DE VIGAS", DB.BuiltInCategory.OST_StructuralFraming,
-              [B.ELEM_FAMILY_AND_TYPE_PARAM, B.INSTANCE_LENGTH_PARAM, B.HOST_VOLUME_COMPUTED])
+              [(B.ELEM_FAMILY_AND_TYPE_PARAM, "Familia y tipo", False),
+               (B.INSTANCE_LENGTH_PARAM, "Longitud de cada una (mm)", False),
+               (B.HOST_VOLUME_COMPUTED, "Volumen total", True)])
 
     transaccion(doc, "tablas", f)
 
@@ -692,6 +759,11 @@ def e_laminas(doc):
                 if "A1" in t.FamilyName][0]
         if not tbid.IsActive:
             tbid.Activate()
+
+        doc.ProjectInformation.Name = D.get("nombre", "PUENTE")
+        for vieja in tipos(doc, DB.ViewSheet):  # se pueden rehacer
+            if vieja.SheetNumber in ("P-01", "P-02", "P-03"):
+                doc.Delete(vieja.Id)
 
         def hoja(num, nom, puestos):
             h = DB.ViewSheet.Create(doc, tbid.Id)
@@ -714,7 +786,8 @@ def e_laminas(doc):
             log("lamina %s: %.0f x %.0f mm" % (num, (o.Max.U - o.Min.U) * 304.8, (o.Max.V - o.Min.V) * 304.8))
 
         hoja("P-01", "PLANTA Y ELEVACION", [("PLANTA DE VIGAS", 330, 420), ("ELEVACION LONGITUDINAL", 330, 160)])
-        hoja("P-02", "SECCIONES TRANSVERSALES", [("SECCION EN CENTRO DE LUZ", 260, 440), ("SECCION EN APOYO", 260, 190), ("TABLA DE VIGAS", 540, 200)])
+        hoja("P-02", "SECCIONES TRANSVERSALES", [("SECCION EN CENTRO DE LUZ", 260, 440), ("SECCION EN APOYO", 260, 190), ("TABLA DE VIGAS", 520, 430)] +
+             ([("SECCION EN PILA", 560, 190)] if len(luces) > 1 else []))
         hoja("P-03", "VIGA Y CABLES", [("VIGA Y CABLES (MEDIA LUZ)", 300, 430), ("DETALLE VIGA EN CENTRO", 190, 170), ("ISOMETRICA", 520, 170)])
 
     transaccion(doc, "laminas", f)

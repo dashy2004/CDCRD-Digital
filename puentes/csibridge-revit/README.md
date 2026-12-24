@@ -34,6 +34,10 @@ exec(compile(open(p, encoding="utf-8").read(), p, "exec"), dict(
 Etapas: `nuevo`, `base`, `vigas`, `tablero`, `apoyos`, `estribos`, `pilas`, `cables`, `vistas`, `cotas`,
 `tablas`, `laminas`, `exportar`.
 
+Las etapas `vistas`, `tablas` y `laminas` se pueden repetir sobre el mismo proyecto (`cotas` va después de `vistas`,
+que borra las vistas con sus cotas). La escala de planta y elevación sale del largo del puente; con más de una luz
+se añade la sección en la pila.
+
 La etapa `nuevo` crea un proyecto desde la plantilla métrica estructural y lo guarda en `salida`. No cierra ni
 reemplaza documentos abiertos: si ya hay uno en esa ruta, se detiene.
 
