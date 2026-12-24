@@ -42,6 +42,6 @@ def puente():
     m.FrameObj.GetNameList.return_value = (1, ['F1'], 0)
     m.FrameObj.GetPoints.return_value = ('1', '2', 0)
     m.FrameObj.GetSection.return_value = ('V80x160', '', 0)
-    b = Bridge()
+    b = Bridge(turno=None)
     b._model = m
     return b, m

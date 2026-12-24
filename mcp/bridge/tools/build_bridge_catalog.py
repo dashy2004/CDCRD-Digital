@@ -19,12 +19,13 @@ LIMITACIONES = [
 
 
 def herramientas_registradas(fuente: str) -> list[str]:
-    """Nombres de la tupla HERRAMIENTAS de server.py (atributos b.xxx)."""
+    """Nombres que devuelve la funcion herramientas() de server.py (atributos b.xxx)."""
     for nodo in ast.walk(ast.parse(fuente)):
-        if (isinstance(nodo, ast.Assign) and isinstance(nodo.targets[0], ast.Name)
-                and nodo.targets[0].id == "HERRAMIENTAS" and isinstance(nodo.value, ast.Tuple)):
-            return sorted(e.attr for e in nodo.value.elts if isinstance(e, ast.Attribute))
-    raise ValueError("server.py no define la tupla HERRAMIENTAS")
+        if isinstance(nodo, ast.FunctionDef) and nodo.name == "herramientas":
+            for hijo in ast.walk(nodo):
+                if isinstance(hijo, ast.Return) and isinstance(hijo.value, ast.Tuple):
+                    return sorted(e.attr for e in hijo.value.elts if isinstance(e, ast.Attribute))
+    raise ValueError("server.py no define la funcion herramientas() con su tupla")
 
 
 def armar(firmas: dict, fuente_servidor: str) -> dict:

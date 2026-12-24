@@ -7,6 +7,7 @@ import math
 from typing import Any, Callable
 
 from comthread import com_call
+from turno import ErrorTurno
 
 logger = logging.getLogger('bridge_mcp_server')
 
@@ -36,7 +37,7 @@ def herramienta(fn: Callable) -> Callable:
         servidor.altas = ()
         try:
             return fn(servidor, *args, **kwargs)
-        except (ErrorApi, ValueError) as e:
+        except (ErrorApi, ErrorTurno, ValueError) as e:
             mensaje = str(e)
         except Exception as e:
             logger.exception("Fallo en %s", fn.__name__)

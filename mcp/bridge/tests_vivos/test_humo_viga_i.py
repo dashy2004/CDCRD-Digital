@@ -34,6 +34,7 @@ def b():
     from comthread import run_in_com
     from comun import llamar
     puente = Bridge()
+    bien(puente.tomar_turno("tests_vivos", "recorrido vivo del MCP (cambia el modelo abierto medio minuto)"))
     previo = bien(puente.get_model_info())["archivo"] or ""
     if not previo.lower().startswith(CARPETA.lower() + os.sep) or not os.path.exists(previo):
         pytest.skip("el modelo abierto no es una copia guardada en %s: no se reemplaza" % CARPETA)
@@ -42,6 +43,7 @@ def b():
         m = puente._modelo()
         llamar("InitializeNewModel", m.InitializeNewModel, 6)
         llamar("NewBlank", m.File.NewBlank)
+        puente._refijar_modelo()             # el modelo del turno pasa a ser el nuevo, en blanco
         pm = m.PropMaterial
         for nombre, tipo, e in (("H-VIGA", 2, 30e6), ("H-LOSA", 2, 25e6), ("TORON", 7, 196.5e6)):
             llamar("SetMaterial", pm.SetMaterial, nombre, tipo, -1, "", "")
@@ -54,6 +56,7 @@ def b():
     r = puente.abrir_modelo(previo)
     if not r["ok"]:
         print("no se pudo reabrir %s: %s" % (previo, r["error"]))
+    puente.soltar_turno()
 
 
 def test_viga_i_postensada(b):

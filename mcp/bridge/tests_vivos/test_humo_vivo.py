@@ -30,6 +30,7 @@ def bien(r: dict) -> dict:
 def b():
     from Bridge import Bridge
     puente = Bridge()
+    bien(puente.tomar_turno("tests_vivos", "recorrido vivo del MCP (cambia el modelo abierto medio minuto)"))
     previo = bien(puente.get_model_info())["archivo"] or ""
     if not previo.lower().startswith(CARPETA.lower() + os.sep) or not os.path.exists(previo):
         pytest.skip("el modelo abierto no es una copia guardada en %s: no se reemplaza" % CARPETA)
@@ -42,6 +43,7 @@ def b():
     r = puente.abrir_modelo(previo)
     if not r["ok"]:
         print("no se pudo reabrir %s: %s" % (previo, r["error"]))
+    puente.soltar_turno()
 
 
 def test_recorrido_completo(b):

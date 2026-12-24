@@ -19,7 +19,7 @@ DOCS = Path(__file__).resolve().parents[1] / "docs"
 @pytest.fixture
 def bm(tmp_path, monkeypatch):
     monkeypatch.setattr(modulo_bridge, "CARPETA_SEGURA", str(tmp_path))
-    b = Bridge()
+    b = Bridge(turno=None)
     b._model = Mundo(str(tmp_path / "copia-prueba.bdb"))
     return b, b._model
 
@@ -124,7 +124,7 @@ def test_las_herramientas_aceptan_todos_sus_argumentos_por_nombre(armado):
 
 
 def test_toda_herramienta_con_com_esta_envuelta():
-    sin_com = {"perfil_carga"}
+    sin_com = {"perfil_carga", "estado_turno"}
     publicas = {n for c in Bridge.__mro__[:-1] for n, f in vars(c).items() if callable(f) and not n.startswith("_")}
     assert {n for n in publicas if not hasattr(getattr(Bridge, n), "__wrapped__")} == sin_com
 
