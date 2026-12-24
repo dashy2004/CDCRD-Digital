@@ -6,7 +6,7 @@ Es determinista y al ejecutarse no usa internet ni asistentes de IA.
 ```powershell
 pip install -r calculo\memoria-diseno\requirements.txt pywinauto pywin32
 
-# Sobre una COPIA, con CSiBridge cerrado o abierto sin modelo (no arranca una segunda instancia):
+# Sobre una COPIA, con CSiBridge abierto y sin modelo (admite una sola instancia; no se arranca otra):
 python calculo\memoria-puentes\memoria_puente.py --modelo <modelo.bdb> --salida <carpeta>
 
 # Sobre el modelo ya abierto (solo lectura; debe estar en kN, m, C):

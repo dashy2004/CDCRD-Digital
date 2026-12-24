@@ -1,6 +1,6 @@
 """Memoria de diseno de puentes desde CSiBridge. Determinista: sin IA y sin internet.
 
-  python memoria_puente.py --modelo copia.bdb --salida carpeta    # CSiBridge cerrado o vacio
+  python memoria_puente.py --modelo copia.bdb --salida carpeta    # CSiBridge abierto sin modelo
   python memoria_puente.py --salida carpeta                        # igual, sobre la instancia ya abierta
   python memoria_puente.py --datos carpeta\\datos.json --salida carpeta   # solo regenera el documento
 """
@@ -65,22 +65,16 @@ def extraer(args, cfg: dict) -> dict:
     from comthread import run_in_com
 
     def trabajo() -> dict:
-        propia, prestada = None, False
+        prestada = False
         b = Bridge()
         if args.modelo:
-            import comtypes.client
-            helper = comtypes.client.CreateObject(b.helper_prog_id)
+            # CSiBridge admite una sola instancia: nunca se arranca otra; se usa la abierta si no tiene modelo.
             if not procesos_csibridge():
-                propia = helper.CreateObjectProgID(b.prog_id)
-                if propia.ApplicationStart() != 0:
-                    raise RuntimeError("CSiBridge no arranco")
-                b._obj, b._model = propia, propia.SapModel
-            else:
-                # Una segunda instancia no arranca y el intento puede afectar a la abierta: solo se usa una vacia.
-                actual = b._modelo().GetModelFilename(True)
-                if actual and os.path.isfile(actual):
-                    raise RuntimeError("CSiBridge ya tiene un modelo abierto: cierrelo usted, o ejecute sin --modelo")
-                prestada = True
+                raise RuntimeError("abra CSiBridge sin ningun modelo y repita: este programa no lo arranca")
+            actual = b._modelo().GetModelFilename(True)
+            if actual and os.path.isfile(actual):
+                raise RuntimeError("CSiBridge ya tiene un modelo abierto: cierrelo usted, o ejecute sin --modelo")
+            prestada = True
         try:
             m = b._modelo()
             if args.modelo:
@@ -106,9 +100,7 @@ def extraer(args, cfg: dict) -> dict:
                     datos["no_leido"].append("Capturas: fallaron (%s)." % str(e)[:200])
             return datos
         finally:
-            if propia:
-                propia.ApplicationExit(False)      # instancia creada aqui; no guarda
-            elif prestada:
+            if prestada:
                 b._modelo().InitializeNewModel(KN_M_C)   # se devuelve vacia, sin guardar
 
     return run_in_com(trabajo)
