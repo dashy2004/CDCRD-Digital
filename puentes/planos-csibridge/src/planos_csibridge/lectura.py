@@ -1,6 +1,6 @@
 """Lee de CSiBridge, por su API y sin modificar nada, las tablas que necesita el dibujo.
 
-Se conecta a la instancia que ya esta abierta: no arranca, guarda, cierra ni cambia de modelo.
+No se conecta: recibe el modelo de `turno_csibridge`, que pasa por el turno del servidor de CSiBridge.
 """
 from __future__ import annotations
 
@@ -44,19 +44,6 @@ class ErrorLectura(RuntimeError):
     """CSiBridge no esta abierto, usa otras unidades o no entrego una tabla."""
 
 
-def conectar():
-    """Modelo abierto en CSiBridge (SapModel)."""
-    try:
-        import comtypes.client
-    except ImportError as e:
-        raise ErrorLectura("leer el modelo necesita Windows y el paquete comtypes") from e
-    try:
-        ayudante = comtypes.client.CreateObject("CSiBridge1.Helper")
-        return ayudante.GetObject("CSI.CSiBridge.API.SapObject").SapModel
-    except Exception as e:
-        raise ErrorLectura(f"no hay un CSiBridge abierto al que conectarse: {e}") from e
-
-
 def leer_tabla(modelo, nombre: str) -> list[dict]:
     """Filas de una tabla como diccionarios campo -> texto."""
     r = modelo.DatabaseTables.GetTableForDisplayArray(nombre, [], "All")
@@ -75,9 +62,8 @@ def _nombre(modelo) -> str:
     return PureWindowsPath(modelo.GetModelFilename(True) or "").name
 
 
-def leer_modelo(modelo=None) -> dict:
+def leer_modelo(modelo) -> dict:
     """Todas las tablas del dibujo en un diccionario que se puede guardar como JSON."""
-    modelo = modelo or conectar()
     nombre = _nombre(modelo)
     unidades = modelo.GetPresentUnits()
     if unidades != KN_M_C:

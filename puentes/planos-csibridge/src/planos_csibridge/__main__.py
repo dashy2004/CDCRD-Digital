@@ -11,7 +11,7 @@ from pathlib import Path
 
 import ezdxf
 
-from . import contraste, contraste_eje, contrato, laminas, laminas_eje, lectura, obra, salida
+from . import contraste, contraste_eje, contrato, laminas, laminas_eje, lectura, obra, salida, turno_csibridge
 from .modelo import desde_tablas
 from .papel import CAMPOS
 
@@ -24,7 +24,7 @@ def _leer_json(ruta: Path) -> dict:
 
 
 def _leer(a) -> int:
-    datos = lectura.leer_modelo()
+    datos = turno_csibridge.leer_con_turno(lectura.leer_modelo, a.sesion, a.modelo, a.servidor)
     a.datos.parent.mkdir(parents=True, exist_ok=True)
     a.datos.write_text(json.dumps(datos, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"modelo {datos['modelo']}\ndatos  {a.datos}")
@@ -154,8 +154,11 @@ def _opciones_de_salida(o, accion) -> None:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="planos-csibridge", description=__doc__)
     sub = ap.add_subparsers(dest="orden", required=True)
-    o = sub.add_parser("leer", help="lee el modelo abierto en CSiBridge, sin cambiarlo")
+    o = sub.add_parser("leer", help="lee el modelo abierto en CSiBridge, sin cambiarlo y con el turno del servidor")
     o.add_argument("datos", type=Path, help="JSON que se escribe")
+    o.add_argument("--modelo", required=True, help="nombre o ruta del .bdb que debe estar abierto")
+    o.add_argument("--sesion", required=True, help="quien toma el turno de CSiBridge")
+    o.add_argument("--servidor", type=Path, help="carpeta mcp/bridge/src del servidor, si no es la de este repositorio")
     o.set_defaults(accion=_leer)
     o = sub.add_parser("dibujar", help="puente de un vano recto; no necesita CSiBridge")
     o.add_argument("datos", type=Path, help="JSON de leer, o una foto del modelo (formato puente) con sus tablas")

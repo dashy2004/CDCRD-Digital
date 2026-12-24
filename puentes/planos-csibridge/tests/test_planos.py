@@ -6,7 +6,7 @@ import pytest
 
 import sintetico
 from planos_csibridge import __main__ as cli
-from planos_csibridge import contraste, lectura, salida, vistas
+from planos_csibridge import contraste, lectura, salida, turno_csibridge, vistas
 from planos_csibridge.laminas import dibujar
 from planos_csibridge.lienzo import estacion
 from planos_csibridge.modelo import NoSoportado, desde_tablas
@@ -359,10 +359,10 @@ def test_lectura_no_cambia_unidades_ni_calla_errores(datos):
 
 # ---- linea de ordenes -----------------------------------------------------------
 def test_ordenes_leer_dibujar_y_contrastar(datos, tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(lectura, "conectar", lambda: ModeloFalso(datos))
+    monkeypatch.setattr(turno_csibridge, "leer_con_turno", lambda leer, *_: leer(ModeloFalso(datos)))
     j, dxf, caj = tmp_path / "d.json", tmp_path / "p.dxf", tmp_path / "c.json"
     caj.write_text(json.dumps({"proyecto": "EJEMPLO"}), encoding="utf-8")
-    assert cli.main(["leer", str(j)]) == 0
+    assert cli.main(["leer", str(j), "--modelo", "inventado", "--sesion", "prueba"]) == 0
     assert cli.main(["dibujar", str(j), str(dxf), "--cajetin", str(caj)]) == 0
     assert cli.main(["contrastar", str(j), str(dxf)]) == 0
     assert "PASA" in capsys.readouterr().out

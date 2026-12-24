@@ -76,23 +76,40 @@ y caras, sin cotas, textos, unidades ni láminas.
 ## Requisitos
 
 - Python 3.11 o posterior.
-- CSiBridge abierto, solo para la orden `leer`.
+- CSiBridge abierto y el servidor `mcp/bridge` de este repositorio, solo para la orden `leer`.
 - [ODA File Converter](https://www.opendesign.com/guestfiles/oda_file_converter), solo para el DWG.
 
 ```powershell
 pip install -e ".[leer,png]"
 ```
 
-## Uso con CSiBridge
+Instálelo siempre así, en modo editable y desde la copia del repositorio con la que trabaja. Sin `-e` queda en
+`site-packages` una copia fija, sin ejemplos, que tapa la del repositorio. Para ver cuál se está usando:
 
 ```powershell
-planos-csibridge leer datos.json
-planos-csibridge dibujar datos.json puente.dxf --dwg --png
-planos-csibridge contrastar datos.json puente.dwg
+python -c "import planos_csibridge; print(planos_csibridge.__file__)"
+```
+
+## Uso con CSiBridge
+
+Lo normal es dibujar desde una foto del modelo, sin tocar CSiBridge:
+
+```powershell
+planos-csibridge dibujar puente.json puente.dxf --dwg --png
+planos-csibridge contrastar puente.json puente.dwg
+```
+
+Para leer en vivo:
+
+```powershell
+planos-csibridge leer datos.json --modelo viga.bdb --sesion "quien lee"
 ```
 
 1. `leer` guarda en un JSON las tablas del modelo abierto, con su nombre y la hora. No modifica ni guarda
    el modelo, y se detiene si otro programa cambia de modelo durante la lectura.
+   Toma el turno del servidor `mcp/bridge` y lo suelta al acabar. En cada acceso comprueba el turno, el
+   proceso y el modelo. Si está ocupado, dice por quién y termina; no espera ni se conecta por otra vía.
+   Busca el servidor en el repositorio, en `--servidor` o en la variable `CSIBRIDGE_SERVIDOR`.
 2. `dibujar` trabaja solo con ese JSON; no necesita CSiBridge.
    También acepta una foto `puente` 1.0 que lleve las tablas crudas en `extra.tablas_csibridge`.
 3. `contrastar` mide un plano ya hecho. Sirve para volver a comprobarlo después de editarlo.
