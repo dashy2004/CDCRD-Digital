@@ -11,7 +11,7 @@ la API no traiga algo no es la respuesta final, es el inicio de una herramienta.
 Toda herramienta es determinista, corre sin internet y sin asistente, y se prueba contra el programa y contra una cuenta a mano.
 
 Estado: **[H]** probado en vivo en CSiBridge 27.1.0 · **[S]** probado solo con el modelo simulado · **[T]** existe en la
-biblioteca de tipos, sin probar · **[—]** sin empezar.
+biblioteca de tipos, sin probar · **[X]** probado y no hace lo que dice · **[—]** sin empezar.
 
 ## Tabla
 
@@ -31,7 +31,7 @@ biblioteca de tipos, sin probar · **[—]** sin empezar.
 | 12 | Exportar IFC | No | 3 o 4 | `exportar_ifc`, por menú y bajo el turno | [H] bajo el turno, en dos modelos; el IFC trae vigas, losas y columnas, pero no cables ni apoyos |
 | 13 | Vistas y capturas | Solo `RefreshView` y `RefreshWindow` | 3 | Captura de la ventana por Win32 | en curso, en otra rama |
 | 14 | Gráfico de una sección | `cBridgeDesignCallBack.ExportSectionDesignerGraphics` | 1 | Probarla; si no sirve, dibujar desde `contornos` | [T] |
-| 15 | Eje curvo, rasante y peralte desde Civil 3D | `SetHorizontalLayoutData`, `SetVerticalLayoutData`, `cBMSuperelevationAssign` | 1 | Conversor `eje-puente` (otra rama); la foto ya devuelve los tramos tal como quedan | [T] en curva; recto [H] |
+| 15 | Eje curvo, rasante y peralte desde Civil 3D | `SetHorizontalLayoutData`, `SetVerticalLayoutData`, `cBMSuperelevationAssign` | 1 | Conversor `eje-puente` (otra rama); la foto ya devuelve los tramos tal como quedan | recto [H]; en curva, escrito y analizado en vivo en otra rama, con el defecto de lectura de la fila 24 |
 | 16 | Leer un peralte que no sea cero | `GetOption`, `GetConstant`, `GetUser` | 1 | La foto lo deja en `no_leido` hasta comprobar la codificación | [T] |
 | 17 | Puente en Revit | No hay complemento instalado | 4 | Revit lee `puente.json` (otra rama) | en curso |
 | 18 | Lista de clases de vehículo | `VehicleClass.GetNameList` pide un argumento sin documentar | 1 o 2 | Tabla de asignación de carriles, como ya hace el caso móvil | [—]; la foto lo anota en `no_leido` |
@@ -40,6 +40,7 @@ biblioteca de tipos, sin probar · **[—]** sin empezar.
 | 21 | Evaluación de carga (rating) | `cBridgeDesignRequest`, `cBridgeDesign` | 1 | — | [T] |
 | 22 | Esfuerzos de la subestructura | `FrameForce` y otras de `Results` | 1 | — | [—] |
 | 23 | Medidas de aparatos de apoyo, estribos, zapatas, barandas, extremos de viga | No están en el modelo | — | Complemento de quien dibuja | fuera del modelo |
+| 24 | Leer de vuelta la geometría de un eje curvo | `GetLayoutLineAtStations` y `GetDiscretizedLayoutLine` dan X e Y equivocadas en el tramo que sigue a un arco definido por radio (tipos de tramo 7 y 8); con un solo arco ya ocurre. El puente generado queda bien: falla la lectura | 1 | Escribir los arcos por rumbo final (tipos 5 y 6), que leen y generan igual; o comprobar el eje con la integración propia, no con esa lectura | [X] visto en vivo en otra rama, CSiBridge 27.1.0; el tipo 6 (a la izquierda) sin probar. Mientras tanto, `eje.puntos[]` no entra en la foto |
 
 ## Lo aprendido al cubrirlos
 

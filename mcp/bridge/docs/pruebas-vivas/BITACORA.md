@@ -224,7 +224,7 @@ hilo COM del servidor. Nada se guardó: la huella del archivo del modelo es la m
 |---|---|---|
 | IFC, primera vez | **FALLA, de forma segura** | el archivo se escribe, pero CSiBridge termina con un cuadro «<ruta> written out.» que no se conocía y deja abierto el diálogo de exportar. La herramienta canceló, lo anotó, no dejó nada abierto y la API siguió respondiendo |
 | IFC, con ese aviso ya conocido | PASA | IFC 4 legible con `ifcopenshell`; trae vigas y losas, **no** los cables ni los apoyos |
-| DXF inmediatamente después de un IFC | **FALLA, de forma segura** | «no se abrió el menú»: ningún diálogo abierto. En ese momento otra sesión empezó a usar la misma instancia sin pasar por el turno (servidor antiguo) y la ventana quedó minimizada; la causa exacta no se pudo separar |
+| DXF inmediatamente después de un IFC | **FALLA, de forma segura** | «no se abrió el menú»: ningún diálogo abierto. **Causa sin determinar.** No fue otra sesión: los dos registros muestran que la siguiente tomó el turno cinco segundos después de que esta corrida lo soltara. Después la ventana apareció minimizada |
 | DXF sola, con la ventana minimizada al empezar | PASA | la restaura sin activarla; contesta «No» a tomar capas de otro DXF y acepta las propuestas; solo salen las capas esperadas |
 | IFC y DXF seguidos en el mismo proceso | PASA | sin reintento del menú; en este modelo el IFC terminó sin el cuadro «written out.» |
 
