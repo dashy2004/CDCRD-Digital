@@ -9,6 +9,28 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
 
 ## Sin publicar
 
+## [0.2.0] - 2026-12-24
+
+### Portada y créditos
+
+- La portada queda en una sola página: normativa por institución, instalación, programas y
+  créditos. Las galerías y el detalle de pruebas pasan a `docs/EJEMPLOS.md`.
+- `NOTICE` y `CITATION.cff` acreditan también al MOPC y al INAPA, y `NOTICE` cita el Decreto 42-05.
+
+### CSiBridge y Tekla
+
+- Servidor MCP de CSiBridge 27 (`mcp/bridge`): puentes de vigas T e I, postensado, etapas de
+  construcción, carga móvil y lectura de resultados
+  ([#105](https://github.com/dashy2004/CDCRD-Digital/pull/105)).
+- Servidor MCP de Tekla Structures (`mcp/tekla`)
+  ([#84](https://github.com/dashy2004/CDCRD-Digital/pull/84)).
+
+### Dependencias
+
+- Pillow 13, certifi 2026.10.18 y pypdf 7.3.1 corrigen avisos de seguridad (#92, #93, #94).
+  Quedan dos avisos de gravedad media en Pillow, sin corrección publicada.
+- Dependabot ya no propone `mcp` 2.x, incompatible con los servidores (#106).
+
 ### Instalador: actualizar de verdad los asistentes de IA
 
 - Instalar copia la versión a una carpeta fija del usuario (`%USERPROFILE%\.cdcrd-digital\app`)
@@ -32,6 +54,8 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
 
 ### Memoria de cálculo
 
+- Motor de memorias de cálculo en Word desde los archivos del proyecto (`calculo/memoria-diseno`)
+  ([#79](https://github.com/dashy2004/CDCRD-Digital/pull/79)).
 - `calculo/memoria-diseno/sin-internet/empaquetar.ps1` arma un zip con la pantalla de
   MemoriaPlus, el motor, un Python propio y el ejemplo, para usarlo en un equipo sin internet.
 - `armar_datos.py` crea la carpeta de salida si no existe.
@@ -179,4 +203,5 @@ planos, README de instalación) quedan para la siguiente versión.
 - Ejemplos de herramientas publicados; expedientes BIM privados separados del repo
   ([#2](https://github.com/dashy2004/CDCRD-Digital/pull/2)).
 
+[0.2.0]: https://github.com/dashy2004/CDCRD-Digital/releases/tag/v0.2.0
 [0.1.0]: https://github.com/dashy2004/CDCRD-Digital/releases/tag/v0.1.0

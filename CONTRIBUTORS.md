@@ -7,8 +7,8 @@ Las contribuciones concretas se identifican en los commits y pull requests.
 
 | Persona | Rol | Contribución |
 |---|---|---|
-| **Emil Guillen De la Cruz** ([dashy2004](https://github.com/dashy2004)) | Mantenedor | Dirección del proyecto, transcripción y verificación normativa, revisión y fusión de cambios, pruebas reales en Revit, ETABS, SAFE y Civil 3D. |
-| **Rodolfo** (perfil de GitHub por confirmar) | Colaborador | Línea base del puente .NET y servidor MCP de Civil 3D, creación nativa de objetos, exportación sin diálogos, vistas 3D y perfil estratigráfico por receta (octubre de 2026). |
+| **Emil Guillen De la Cruz** ([dashy2004](https://github.com/dashy2004)) | Autor y mantenedor | Idea y dirección del proyecto, digitalización y verificación normativa, herramientas y puentes, revisión y fusión de cambios, pruebas reales en los programas. |
+| **Ing. Arlette Ramírez** | Reglas de modelado | Reglas del flujo AutoCAD ↔ Excel/ETABS (14/10/2026) que aplica [`puentes/losas`](puentes/losas/README.md): biblioteca de losas, cargas por uso, unidades y redondeos. |
 
 Para figurar en esta tabla, o en el panel de contribuidores de GitHub, hay dos vías
 que se combinan:
