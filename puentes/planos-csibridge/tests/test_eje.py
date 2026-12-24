@@ -6,12 +6,13 @@ from pathlib import Path
 
 import ezdxf
 import pytest
+import sintetico
 
 from planos_csibridge import __main__ as cli
-from planos_csibridge import contraste_eje, laminas_eje, obra, salida
+from planos_csibridge import contraste_eje, laminas, laminas_eje, obra, salida
 from planos_csibridge.contraste import _clave
 from planos_csibridge.eje import Eje
-from planos_csibridge.modelo import NoSoportado
+from planos_csibridge.modelo import NoSoportado, desde_tablas
 
 EJEMPLOS = Path(__file__).parent.parent / "ejemplos"
 
@@ -319,3 +320,15 @@ def test_dwg_de_un_puente_en_curva(tmp_path):
         pytest.skip("sin ODA File Converter")
     assert cli.main(["dibujar-eje", *_rutas("curvo"), str(tmp_path / "p.dxf"), "--dwg"]) == 0
     assert "NO PASA" not in (tmp_path / "p-contraste-dwg.md").read_text(encoding="utf-8")
+
+
+def test_la_ventana_principal_de_cada_lamina_va_en_la_capa_0(curvo, tmp_path):
+    """Si no, AUDIT de AutoCAD marca error en el DXF. ODA lo corrige al convertir, y en el DWG no se ve."""
+    for i, doc in enumerate((_dibujo(curvo), laminas.dibujar(desde_tablas(sintetico.datos())))):
+        leido = ezdxf.readfile(salida.guardar_dxf(doc, tmp_path / f"{i}.dxf"))
+        hojas = [h for h in leido.layouts if not h.is_modelspace]
+        assert len(hojas) >= 3
+        for hoja in hojas:
+            principal, *otras = hoja.query("VIEWPORT")
+            assert (principal.dxf.id, principal.dxf.layer) == (1, "0")
+            assert {v.dxf.layer for v in otras} <= {"P-VENTANA"}

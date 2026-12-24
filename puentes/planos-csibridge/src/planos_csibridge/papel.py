@@ -42,6 +42,7 @@ class Papel:
         self.nombre, self.ocupado = nombre, []
         self.hoja = doc.layouts.new(nombre)
         self.hoja.page_setup(size=(ANCHO, ALTO), margins=(0, 0, 0, 0), units="mm")
+        self.hoja.main_viewport().dxf.layer = "0"                       # AutoCAD la exige ahi; ezdxf la pone en otra
         self.hoja.dxf.plot_layout_flags |= 128              # imprimir con grosores de linea
         self.hoja.dxf.layout_flags &= ~1                    # PSLTSCALE se guarda en cada presentacion
         self.hoja.set_plot_style("monochrome.ctb")

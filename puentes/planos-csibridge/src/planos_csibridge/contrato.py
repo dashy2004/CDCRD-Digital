@@ -1,4 +1,4 @@
-"""De la foto del modelo (formato `puente` 1.0) a los dos archivos que se dibujan: el eje y la obra.
+"""De la foto del modelo (formato `puente` 1.0) a lo que se dibuja: las tablas crudas, o el eje y la obra.
 
 Lo que la foto no trae se toma de un complemento escrito a mano, con la forma de un `puente-obra` parcial.
 El complemento solo rellena huecos: si contradice a la foto, es un error. Lo que la foto no define sin
@@ -8,15 +8,39 @@ from __future__ import annotations
 
 import copy
 
+from .lectura import TABLAS, TABLAS_DE_CABLES
 from .modelo import NoSoportado
 
 CERCA = 0.001               # m, entre estaciones y medidas de la foto, del eje y del complemento
 NO_SE_DIBUJAN = {"diafragmas": "diafragmas", "tendones": "tendones"}
 
 
+def _es_foto(puente: dict) -> bool:
+    return puente.get("formato") == "puente" and str(puente.get("version", "")).split(".")[0] == "1"
+
+
+def datos_de(d: dict) -> dict:
+    """Los datos de `leer`. Si llega una foto, los arma con las tablas de CSiBridge que lleva sin interpretar."""
+    if d.get("formato") != "puente":
+        return d
+    if not _es_foto(d):
+        raise ValueError("se esperaba un archivo de formato puente, version 1")
+    unidades = d.get("unidades") or {}
+    if (unidades.get("fuerza"), unidades.get("longitud"), unidades.get("temperatura")) != ("kN", "m", "C"):
+        raise ValueError("la foto debe venir en kN, m, C")
+    tablas = (d.get("extra") or {}).get("tablas_csibridge") or {}
+    faltan = [t for t in TABLAS + (TABLAS_DE_CABLES if d.get("tendones") else ()) if t not in tablas]
+    if faltan:
+        raise ValueError(f"a la foto le faltan {len(faltan)} tablas de CSiBridge en «extra.tablas_csibridge»: {'; '.join(faltan)}")
+    o = d.get("origen") or {}
+    return {"modelo": o.get("archivo") or "sin nombre en la foto", "leido": o.get("extraido") or "sin fecha",
+            "programa": f"{o.get('programa', '')} {o.get('version', '')}".strip(), "unidades": "kN, m, C",
+            "tablas": {**{t: [] for t in TABLAS_DE_CABLES}, **copy.deepcopy(tablas)}}
+
+
 def separar(puente: dict, complemento: dict | None = None, omitir: bool = False) -> tuple[dict, dict]:
     """(eje, obra). Con `omitir`, sigue aunque el modelo tenga piezas que el plano no dibuja."""
-    if puente.get("formato") != "puente" or str(puente.get("version", "")).split(".")[0] != "1":
+    if not _es_foto(puente):
         raise ValueError("se esperaba un archivo de formato puente, version 1")
     sobra = [f"{len(puente[c])} {n}" for c, n in NO_SE_DIBUJAN.items() if puente.get(c)]
     if sobra and not omitir:

@@ -60,7 +60,7 @@ def _sin_laminas_viejas(dxf: Path, doc) -> None:
 
 
 def _dibujar(a) -> int:
-    datos = _leer_json(a.datos)
+    datos = contrato.datos_de(_leer_json(a.datos))
     return _hacer(a, lambda campos: laminas.dibujar(desde_tablas(datos), campos), *_contra_modelo(datos))
 
 
@@ -157,8 +157,8 @@ def main(argv=None) -> int:
     o = sub.add_parser("leer", help="lee el modelo abierto en CSiBridge, sin cambiarlo")
     o.add_argument("datos", type=Path, help="JSON que se escribe")
     o.set_defaults(accion=_leer)
-    o = sub.add_parser("dibujar", help="puente de un vano recto, con los datos de leer; no necesita CSiBridge")
-    o.add_argument("datos", type=Path)
+    o = sub.add_parser("dibujar", help="puente de un vano recto; no necesita CSiBridge")
+    o.add_argument("datos", type=Path, help="JSON de leer, o una foto del modelo (formato puente) con sus tablas")
     _opciones_de_salida(o, _dibujar)
     o = sub.add_parser("dibujar-eje", help="puente de uno o varios vanos sobre un eje con curva y peralte")
     o.add_argument("eje", type=Path, help="JSON del eje (formato eje-puente)")
@@ -175,7 +175,7 @@ def main(argv=None) -> int:
     o = sub.add_parser("contrastar", help="mide un DXF o DWG de «dibujar» contra los datos")
     o.add_argument("datos", type=Path)
     o.add_argument("plano", type=Path)
-    o.set_defaults(accion=lambda a: _contrastar(a.plano, *_contra_modelo(_leer_json(a.datos))))
+    o.set_defaults(accion=lambda a: _contrastar(a.plano, *_contra_modelo(contrato.datos_de(_leer_json(a.datos)))))
     o = sub.add_parser("contrastar-eje", help="mide un DXF o DWG de «dibujar-eje» contra el eje y la obra")
     o.add_argument("eje", type=Path)
     o.add_argument("obra", type=Path)

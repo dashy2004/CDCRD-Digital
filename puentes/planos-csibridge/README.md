@@ -94,6 +94,7 @@ planos-csibridge contrastar datos.json puente.dwg
 1. `leer` guarda en un JSON las tablas del modelo abierto, con su nombre y la hora. No modifica ni guarda
    el modelo, y se detiene si otro programa cambia de modelo durante la lectura.
 2. `dibujar` trabaja solo con ese JSON; no necesita CSiBridge.
+   También acepta una foto `puente` 1.0 que lleve las tablas crudas en `extra.tablas_csibridge`.
 3. `contrastar` mide un plano ya hecho. Sirve para volver a comprobarlo después de editarlo.
 
 `dibujar` y `dibujar-eje` no escriben encima de archivos existentes. Use otro nombre o añada `--reemplazar`.
@@ -146,4 +147,4 @@ python -m pytest
 Usan puentes inventados y no necesitan CSiBridge. Las pruebas del DWG se omiten si falta el conversor de ODA.
 
 Comprobado en Windows 11 con CSiBridge 27.1, Python 3.14, ezdxf 1.4.4, ODA File Converter 27.1 y
-AutoCAD 2027 (abrir, revisar e imprimir el DWG). Otras versiones no se han probado.
+AutoCAD 2027 (abrir y revisar el DXF y el DWG, e imprimir el DWG). Otras versiones no se han probado.

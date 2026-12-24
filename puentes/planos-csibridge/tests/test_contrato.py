@@ -4,9 +4,10 @@ import json
 from pathlib import Path
 
 import pytest
+import sintetico
 
 from planos_csibridge import __main__ as cli
-from planos_csibridge import contrato, obra
+from planos_csibridge import contrato, lectura, obra
 from planos_csibridge.modelo import NoSoportado
 
 EJEMPLOS = Path(__file__).parent.parent / "ejemplos"
@@ -110,3 +111,36 @@ def test_orden_separar(caso, tmp_path, capsys):
     assert cli.main([*orden, "--omitir"]) == 0
     assert json.loads((tmp_path / "o.json").read_text(encoding="utf-8")) == piezas
     assert cli.main([*orden, "--omitir"]) == 2 and "ya existe" in capsys.readouterr().err
+
+
+# ---- las tablas crudas de la foto -----------------------------------------------------------
+def _foto_con_tablas():
+    return {"formato": "puente", "version": "1.0", "unidades": {"longitud": "m", "fuerza": "kN", "temperatura": "C"},
+            "origen": {"archivo": "inventado.bdb", "extraido": "2026-01-15T10:00:00", "programa": "CSiBridge", "version": "27.1.0"},
+            "tendones": [{}], "extra": {"tablas_csibridge": sintetico.datos()["tablas"]}}
+
+
+def test_dibuja_y_contrasta_desde_las_tablas_de_la_foto(tmp_path, capsys):
+    foto = tmp_path / "puente.json"
+    foto.write_text(json.dumps(_foto_con_tablas()), encoding="utf-8")
+    assert cli.main(["dibujar", str(foto), str(tmp_path / "p.dxf")]) == 0
+    assert cli.main(["contrastar", str(foto), str(tmp_path / "p.dxf")]) == 0
+    assert "inventado.bdb" in (tmp_path / "p-contraste-dxf.md").read_text(encoding="utf-8")
+
+
+def test_los_datos_de_leer_pasan_sin_cambios():
+    datos = sintetico.datos()
+    assert contrato.datos_de(datos) is datos
+
+
+@pytest.mark.parametrize("cambiar, mensaje", [
+    (lambda f: f.update(version="2.0"), "version 1"),
+    (lambda f: f["unidades"].update(longitud="mm"), "kN, m, C"),
+    (lambda f: f.pop("extra"), "24 tablas"),
+    (lambda f: f["extra"]["tablas_csibridge"].pop(lectura.TABLAS_DE_CABLES[0]), "1 tablas"),
+])
+def test_rechaza_una_foto_que_no_trae_lo_necesario(cambiar, mensaje):
+    foto = _foto_con_tablas()
+    cambiar(foto)
+    with pytest.raises(ValueError, match=mensaje):
+        contrato.datos_de(foto)
