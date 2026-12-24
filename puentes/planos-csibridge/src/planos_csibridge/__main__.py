@@ -24,7 +24,7 @@ def _leer(a) -> int:
     datos = lectura.leer_modelo()
     a.datos.parent.mkdir(parents=True, exist_ok=True)
     a.datos.write_text(json.dumps(datos, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"datos  {a.datos}")
+    print(f"modelo {datos['modelo']}\ndatos  {a.datos}")
     return 0
 
 
@@ -87,7 +87,8 @@ def _contrastar_uno(ruta: Path, datos: dict) -> tuple[int, Path]:
         doc = ezdxf.readfile(ruta)
     medidas = contraste.comparar(doc, datos)
     informe = ruta.with_name(f"{ruta.stem}-contraste-{ruta.suffix[1:].lower()}.md")
-    informe.write_text(contraste.informe(medidas), encoding="utf-8")
+    origen = f"Modelo: {datos.get('modelo', 'sin nombre en los datos')}. Leído: {datos.get('leido', 'sin fecha')}.\n\n"
+    informe.write_text(origen + contraste.informe(medidas), encoding="utf-8")
     malas = [m for m in medidas if not m.pasa]
     print(f"{'PASA  ' if not malas else 'FALLA '} {ruta.name}: {len(medidas) - len(malas)}/{len(medidas)} medidas")
     for m in malas:

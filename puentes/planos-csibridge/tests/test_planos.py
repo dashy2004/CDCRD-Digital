@@ -303,9 +303,13 @@ def test_puente_sin_cables(datos):
 class ModeloFalso:
     """Solo tiene metodos de lectura: si el lector intentara escribir, fallaria."""
 
-    def __init__(self, datos, unidades=6, codigo=0):
+    def __init__(self, datos, unidades=6, codigo=0, nombres=("inventado.bdb",)):
+        self.nombres = list(nombres)
         self.t, self.unidades, self.codigo = datos["tablas"], unidades, codigo
         self.DatabaseTables = self
+
+    def GetModelFilename(self, con_ruta):
+        return "C:\\modelos\\" + (self.nombres.pop(0) if len(self.nombres) > 1 else self.nombres[0])
 
     def GetPresentUnits(self):
         return self.unidades
@@ -325,6 +329,16 @@ class ModeloFalso:
 def test_lectura_devuelve_lo_mismo(datos):
     leido = lectura.leer_modelo(ModeloFalso(datos))
     assert desde_tablas(leido) == desde_tablas(datos)
+
+
+def test_lectura_dice_de_que_modelo_salio(datos):
+    leido = lectura.leer_modelo(ModeloFalso(datos))
+    assert leido["modelo"] == "inventado.bdb" and leido["leido"]
+
+
+def test_lectura_rechaza_un_cambio_de_modelo_a_mitad(datos):
+    with pytest.raises(lectura.ErrorLectura, match="cambio durante la lectura"):
+        lectura.leer_modelo(ModeloFalso(datos, nombres=("uno.bdb", "otro.bdb")))
 
 
 def test_lectura_de_un_puente_sin_cables(datos):

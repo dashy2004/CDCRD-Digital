@@ -4,6 +4,9 @@ Se conecta a la instancia que ya esta abierta: no arranca, guarda, cierra ni cam
 """
 from __future__ import annotations
 
+import datetime
+from pathlib import PureWindowsPath
+
 KN_M_C = 6  # eUnits.kN_m_C
 
 TABLAS = (
@@ -67,9 +70,15 @@ def leer_tabla(modelo, nombre: str) -> list[dict]:
     return [dict(zip(campos, datos[i * k:(i + 1) * k])) for i in range(n)]
 
 
+def _nombre(modelo) -> str:
+    """Archivo del modelo abierto, sin su carpeta."""
+    return PureWindowsPath(modelo.GetModelFilename(True) or "").name
+
+
 def leer_modelo(modelo=None) -> dict:
     """Todas las tablas del dibujo en un diccionario que se puede guardar como JSON."""
     modelo = modelo or conectar()
+    nombre = _nombre(modelo)
     unidades = modelo.GetPresentUnits()
     if unidades != KN_M_C:
         raise ErrorLectura("ponga las unidades del modelo en kN, m, C (no las cambio yo)")
@@ -77,5 +86,9 @@ def leer_modelo(modelo=None) -> dict:
     faltan = [t for t in TABLAS if t not in disponibles]
     if faltan:
         raise ErrorLectura("el modelo no tiene estas tablas: " + "; ".join(faltan))
-    return {"programa": "CSiBridge " + str(modelo.GetVersion()[0]), "unidades": "kN, m, C",
-            "tablas": {t: leer_tabla(modelo, t) if t in disponibles else [] for t in TABLAS + TABLAS_DE_CABLES}}
+    tablas = {t: leer_tabla(modelo, t) if t in disponibles else [] for t in TABLAS + TABLAS_DE_CABLES}
+    if _nombre(modelo) != nombre:
+        raise ErrorLectura(f"el modelo abierto cambio durante la lectura: empezo en «{nombre}» y termino en «{_nombre(modelo)}»")
+    return {"modelo": nombre, "leido": datetime.datetime.now().isoformat(timespec="seconds"),
+            "programa": "CSiBridge " + str(modelo.GetVersion()[0]), "unidades": "kN, m, C",
+            "tablas": tablas}

@@ -29,10 +29,11 @@ pip install -e ".[leer,png]"
 ```powershell
 planos-csibridge leer datos.json
 planos-csibridge dibujar datos.json puente.dxf --dwg --png
-planos-csibridge contrastar puente.dwg datos.json
+planos-csibridge contrastar datos.json puente.dwg
 ```
 
-1. `leer` guarda en un JSON las tablas del modelo abierto. No modifica ni guarda el modelo.
+1. `leer` guarda en un JSON las tablas del modelo abierto, con su nombre y la hora. No modifica ni guarda
+   el modelo, y se detiene si otro programa cambia de modelo durante la lectura.
 2. `dibujar` trabaja solo con ese JSON; no necesita CSiBridge.
 3. `contrastar` mide un plano ya hecho. Sirve para volver a comprobarlo después de editarlo.
 
