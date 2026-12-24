@@ -6,9 +6,13 @@
   "limites": [
     {"id": "T-C", "nombre": "Compresión al transferir", "punto": ["viga_inf", "viga_sup"], "material": "@viga",
      "sentido": "compresion", "expresion": "0.60·f'ci", "coeficiente": 0.6, "base": "fci", "fuente_U2": "Ejemplo"},
+    {"id": "T-T1", "nombre": "Tracción al transferir, zona precomprimida", "punto": ["viga_inf"], "material": "@viga",
+     "sentido": "traccion", "expresion": "sin valor", "coeficiente": null, "base": null, "fuente_U2": "Ejemplo"},
     {"id": "T-T2", "nombre": "Tracción al transferir", "punto": ["viga_sup"], "material": "@viga",
      "sentido": "traccion", "expresion": "0.25·√f'ci ≤ 1.38", "coeficiente": 0.25, "base": "sqrt_fci",
      "tope_MPa": 1.38, "fuente_U2": "Ejemplo"},
+    {"id": "T-T3", "nombre": "Tracción al transferir, con armadura", "punto": ["viga_sup"], "material": "@viga",
+     "sentido": "traccion", "expresion": "0.60·√f'ci", "coeficiente": 0.6, "base": "sqrt_fci", "fuente_U2": "Ejemplo"},
     {"id": "S-C1", "nombre": "Compresión, pretensado más permanentes", "punto": ["viga_inf", "viga_sup", "losa_sup"],
      "material": "@viga / @losa", "sentido": "compresion", "expresion": "0.45·f'c", "coeficiente": 0.45, "base": "fc",
      "fuente_U2": "Ejemplo"},
@@ -19,6 +23,8 @@
      "sentido": "traccion", "expresion": "0.50·√f'c", "coeficiente": 0.5, "base": "sqrt_fc", "fuente_U2": "Ejemplo"},
     {"id": "S-T2", "nombre": "Tracción en servicio, severa", "punto": ["viga_inf"], "material": "@viga",
      "sentido": "traccion", "expresion": "0.25·√f'c", "coeficiente": 0.25, "base": "sqrt_fc", "fuente_U2": "Ejemplo"},
+    {"id": "S-T3", "nombre": "Tracción en servicio, sin inyectar", "punto": ["viga_inf"], "material": "@viga",
+     "sentido": "traccion", "expresion": "0", "coeficiente": 0.0, "base": "constante", "fuente_U2": "Ejemplo"},
     {"id": "F-C", "nombre": "Compresión en fatiga", "punto": ["viga_sup"], "material": "@viga",
      "sentido": "compresion", "expresion": "0.40·f'c", "coeficiente": 0.4, "base": "fc",
      "combinacion": "camión de fatiga de ejemplo", "fuente_U2": "Ejemplo"},
@@ -26,6 +32,8 @@
      "expresion": "0.90·fpy", "coeficiente": 0.9, "base": "fpy", "fuente_U2": "Ejemplo"},
     {"id": "A-2", "nombre": "Cordón en anclajes", "punto": ["cable"], "material": "acero", "sentido": "traccion",
      "expresion": "0.70·fpu", "coeficiente": 0.7, "base": "fpu", "fuente_U2": "Ejemplo"},
+    {"id": "A-3", "nombre": "Cordón tras la transferencia", "punto": ["cable"], "material": "@viga",
+     "sentido": "traccion", "expresion": "0.74·fpu", "coeficiente": 0.74, "base": "fpu", "fuente_U2": "Ejemplo"},
     {"id": "A-4", "nombre": "Cordón en servicio", "punto": ["cable"], "material": "acero", "sentido": "traccion",
      "expresion": "0.80·fpy", "coeficiente": 0.8, "base": "fpy", "fuente_U2": "Ejemplo"}
   ]

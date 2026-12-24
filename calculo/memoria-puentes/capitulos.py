@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from entradas import OBLIGATORIOS, OPCIONALES
 from limites import PUNTOS
+import servicio
 from nucleo import CUMPLE, NO_APLICA, NO_CUMPLE, NO_EVALUADO, REVISAR, num
 
 NOMBRES = {**OBLIGATORIOS, **OPCIONALES}
@@ -68,6 +69,9 @@ def cumple_no_cumple(d, mem) -> None:
             warn=tuple(i for i, f in enumerate(filas) if f["veredicto"] != CUMPLE))
     d.nota("Las etapas intermedias (entre el tesado y la final) se comparan con el límite de pretensado más "
            "permanentes (S-C1): el borrador no les da fila propia y esa lectura es del generador.")
+    d.nota("Fatiga (F-C): el caso de fatiga del modelo (casos.fatiga) tiene que venir ya multiplicado por 1.50 "
+           "(Fatiga I) y con su impacto. El generador no lo mayora: con un caso sin mayorar, F-C saldría CUMPLE "
+           "sin serlo.")
     origen = {}
     for f in mem.limites:
         origen.setdefault(f["id"], f)
@@ -82,10 +86,22 @@ def cumple_no_cumple(d, mem) -> None:
     if mem.minimos:
         d.h2("Resistencia mínima del hormigón")
         d.tabla("f'c usado contra el mínimo", ["Dato", "Usado (MPa)", "Mínimo (MPa)", "Fuente", "Veredicto"],
-                [[m["que"], num(m["valor"], 1), num(m["minimo"], 1), m["fuente"], m["veredicto"]] for m in mem.minimos],
+                [[m["que"], num(m["valor"], 1), _minimo(m), m["fuente"] or "el archivo no lo trae", m["veredicto"]]
+                 for m in mem.minimos],
                 [4, 2, 2, 6, 2.5], izq=(0, 3), warn=tuple(i for i, m in enumerate(mem.minimos)
                                                           if m["veredicto"] != CUMPLE))
     alternativas(d, mem)
+
+
+def _minimo(m: dict) -> str:
+    return "—" if m["minimo"] is None else num(m["minimo"], 1)
+
+
+def _flexion_con(r: dict, t: str) -> str:
+    if not r or r.get("motivo"):
+        return "no calculada"
+    x = r["flexion"][t]["metodos"][r["metodo"]]
+    return "%s (%s)" % (num(x["uso"], 2), veredicto_flexion(r, r["metodo"], x["uso"]))
 
 
 def alternativas(d, mem) -> None:
@@ -93,8 +109,15 @@ def alternativas(d, mem) -> None:
         return
     d.h2("Qué cambia con otros datos de diseño")
     for alt in mem.alternativas:
-        d.par("Alternativa: %s. Límites: %s." % (alt["nombre"], resumen_limites(alt["memoria"])), 10, True,
+        otra = alt["memoria"]
+        d.par("Alternativa: %s. Límites: %s." % (alt["nombre"], resumen_limites(otra)), 10, True,
               after=3, keep=True)
+        d.par("Resistencia mínima del hormigón: %s." % resumen_minimos(otra), 9.5, after=3, keep=True)
+        for apartado, texto, _ in servicio.resumen(otra.servicio):
+            d.par("%s: %s." % (apartado, texto), 9.5, after=3, keep=True)
+        d.tabla("Flexión con la alternativa (Mu/φMn)", ["Viga", "Con los datos usados", "Con la alternativa"],
+                [[TIPOS[t], _flexion_con(mem.resistencia, t), _flexion_con(otra.resistencia, t)]
+                 for t in ("int", "ext")], [3, 5, 5])
         if not alt["cambios"]:
             d.par("Ningún veredicto de tensión cambia.", italic=True)
             continue
@@ -115,7 +138,7 @@ def veredicto_flexion(r: dict, metodo: str, uso: float) -> str:
 def resumen_minimos(mem) -> str:
     if not mem.minimos:
         return "no evaluada"
-    return "; ".join("%s %s (%s MPa; mínimo %s)" % (m["que"], m["veredicto"], num(m["valor"], 1), num(m["minimo"], 1))
+    return "; ".join("%s %s (%s MPa; mínimo %s)" % (m["que"], m["veredicto"], num(m["valor"], 1), _minimo(m))
                      for m in mem.minimos)
 
 
@@ -137,6 +160,12 @@ def resumen_resistencia(mem) -> str:
     return "; ".join(partes)
 
 
+def origen_vehiculos(mem) -> str:
+    fuente = str(mem.cfg.get("vehiculos_fuente") or "").strip()
+    return "Origen de esos factores: %s." % fuente.rstrip(".") if fuente else \
+        "El origen de esos factores no se declaró (vehiculos_fuente)."
+
+
 def resistencia(d, mem) -> None:
     d.h1("Resistencia última: carga viva por viga, flexión y cortante")
     r = mem.resistencia
@@ -153,7 +182,7 @@ def resistencia(d, mem) -> None:
     d.h2("Carga viva por viga")
     d.par("Un carril en el centro de la luz: M = %s kN·m (peor vehículo más carga de carril). En la sección de "
           "cortante crítica: V = %s kN. Los pesos de los vehículos del modelo ya llevan impacto y factores propios; "
-          "aquí no se vuelven a aplicar." % (num(viva["m_carril"], 1), num(r["v_dv"], 1)))
+          "aquí no se vuelven a aplicar. %s" % (num(viva["m_carril"], 1), num(r["v_dv"], 1), origen_vehiculos(mem)))
     f = viva["formulas"]
     d.tabla("Carriles por viga según las fórmulas (tablas 32, 36, 39 y 40)",
             ["Viga", "Momento, un carril", "Momento, dos o más", "Cortante, un carril", "Cortante, dos o más"],
@@ -199,8 +228,8 @@ def resistencia(d, mem) -> None:
                           veredicto_flexion(r, metodo, x["uso"])])
     d.tabla("Mu contra φMn", ["Viga", "Reparto", "Carriles", "M viva (kN·m)", "Mu (kN·m)", "φMn (kN·m)", "Mu/φMn",
                               "Veredicto"], filas, [2, 4.2, 1.6, 2, 1.8, 1.8, 2, 2.2], izq=(1,), warn=tuple(malas))
-    d.nota("Resistencia IV (solo permanentes): Mu = %s kN·m interior y %s kN·m exterior. No se comprueba la "
-           "armadura mínima ni se cuenta armadura pasiva." % (num(flex["int"]["mu_iv"], 0), num(flex["ext"]["mu_iv"], 0)))
+    d.nota("Resistencia IV (solo permanentes): Mu = %s kN·m interior y %s kN·m exterior. La armadura mínima tiene "
+           "su capítulo; no se cuenta armadura pasiva." % (num(flex["int"]["mu_iv"], 0), num(flex["ext"]["mu_iv"], 0)))
 
     d.h2("Cortante (Resistencia I, método general)")
     d.par("Primera sección a dv del eje del apoyo. Vn = Vc + Vs + Vp ≤ 0.25·f'c·bv·dv + Vp; φ = 0.90. Las fuerzas "

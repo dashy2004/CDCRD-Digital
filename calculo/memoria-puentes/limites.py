@@ -102,17 +102,6 @@ class Limites:
         v = coef * f(x)
         return (min(v, lim["tope_MPa"]) if lim.get("tope_MPa") else v), ""
 
-    def serie(self, caso: str, viga: int, punto: str, sentido: str, indice=None):
-        s = self.mem.tension(caso, viga, punto) if caso else None
-        if not s:
-            return None
-        clave = ("max" if sentido == "traccion" else "min") + "_por_paso"
-        serie = s.get(clave) or s.get("por_paso")
-        if serie:
-            i = len(serie) - 1 if indice is None else indice
-            return serie[i] if i < len(serie) else None
-        return s.get("max" if sentido == "traccion" else "min") if indice is None else None
-
     def vigas(self) -> list:
         t = (self.res.get("tensiones") or {}).values()
         return sorted({int(v) for por_viga in t for v in por_viga})
@@ -167,7 +156,7 @@ class Limites:
             i = indice_por_viga(v)
             if i is False:
                 continue
-            s = self.serie(caso, v, punto, sentido, i)
+            s = self.mem.serie(caso, v, punto, sentido, i)
             if s is not None:
                 salida.append((v, s, "" if i is None else self.nombre_etapa(i)))
         return salida
@@ -199,15 +188,25 @@ class Limites:
 
     def intermedias(self, lim: dict, punto: str) -> list:
         """Etapas entre la transferencia y la final: pretensado y permanentes a medio poner."""
-        leidas, presentes = [], []
+        leidas, presentes, sin_tesado = [], [], []
         for v in self.vigas():
             t = self.mem.paso_transferencia(self.etapas, v)
             s = self.mem.tension(self.etapas, v, punto)
-            if t is None or not s or not s.get("por_paso"):
+            if not s or not s.get("por_paso"):
                 continue
-            presentes.append(v)
-            leidas += [(v, x, self.nombre_etapa(i)) for i, x in enumerate(s["por_paso"][:-1]) if i > t]
-        return [self.completar(self.juzgar(lim, punto, leidas), presentes)] if leidas else []
+            if t is None:
+                sin_tesado.append(v)
+                continue
+            n = self.mem.etapas_esperadas()
+            if len(s["por_paso"]) >= n:
+                presentes.append(v)
+            leidas += [(v, x, self.nombre_etapa(i)) for i, x in enumerate(s["por_paso"][:n - 1]) if i > t]
+        if leidas:
+            return [self.completar(self.juzgar(lim, punto, leidas), presentes)]
+        if not sin_tesado:
+            return []
+        return [fila(lim, punto, NO_EVALUADO, etapa="intermedias", motivo="no se identificó la etapa de tesado en "
+                     "las vigas " + ", ".join(str(v) for v in sin_tesado))]
 
     def fatiga(self, lim: dict) -> list:
         caso = self.casos.get("fatiga")
@@ -215,15 +214,19 @@ class Limites:
             return [fila(lim, "viga_sup", NO_EVALUADO, motivo="el modelo no tiene caso de fatiga (%s)"
                          % lim.get("combinacion", ""))]
         filas = []
+        nota = "el caso %s se toma ya multiplicado por 1.50 (Fatiga I): el generador no lo mayora" % caso
         for punto in lim["punto"]:
             leidas = []
             for v in self.vigas():
-                viva = self.serie(caso, v, punto, "compresion")
-                perm = self.serie(self.etapas, v, punto, "compresion")
+                viva = self.mem.serie(caso, v, punto, "compresion")
+                perm = self.mem.serie(self.etapas, v, punto, "compresion")
                 if viva is not None and perm is not None:
                     leidas.append((v, viva + 0.5 * perm, ""))
-            filas.append(self.completar(self.juzgar(lim, punto, leidas), [v for v, _, _ in leidas]) if leidas else
-                         fila(lim, punto, NO_EVALUADO, motivo="el caso %s no tiene esa tensión" % caso))
+            if not leidas:
+                filas.append(fila(lim, punto, NO_EVALUADO, motivo="el caso %s no tiene esa tensión" % caso))
+                continue
+            f = self.completar(self.juzgar(lim, punto, leidas), [v for v, _, _ in leidas])
+            filas.append({**f, "motivo": "; ".join(x for x in (f["motivo"], nota) if x)})
         return filas
 
     # ---- acero -----------------------------------------------------------
@@ -297,7 +300,35 @@ class Limites:
             return "la tabla no da valor"
         return ""
 
+    def ausentes(self) -> list:
+        """Los limites que el generador conoce y el archivo no trae: salen en la tabla, no desaparecen."""
+        dados = {lim.get("id") for lim in self.archivo.get("limites") or []}
+        filas = []
+        for ident, uso in USO.items():
+            if ident in dados:
+                continue
+            punto = "cable" if ident.startswith("A-") else "viga_inf"
+            lim = {"id": ident, "nombre": "Límite ausente del archivo (%s)" % uso, "punto": [punto],
+                   "coeficiente": 0}
+            motivo = self.no_aplica(lim)
+            filas.append(fila(lim, punto, NO_APLICA if motivo else NO_EVALUADO,
+                              motivo=motivo or "el archivo de límites no trae este límite"))
+        return filas
+
+    def sin_peso(self, filas: list) -> list:
+        """Con hormigon sin peso las tensiones leidas no valen para decir CUMPLE."""
+        materiales = self.mem.materiales_sin_peso()
+        if not materiales:
+            return filas
+        aviso = "material %s con peso cero o sin peso en el modelo" % ", ".join(materiales)
+        return [f if f["punto"] == "cable" or f["veredicto"] == NO_APLICA else
+                {**f, "veredicto": NO_EVALUADO if f["veredicto"] == CUMPLE else f["veredicto"],
+                 "motivo": "; ".join(x for x in (f["motivo"], aviso) if x)} for f in filas]
+
     def evaluar(self) -> list:
+        return self.sin_peso(self.evaluar_archivo()) + self.ausentes()
+
+    def evaluar_archivo(self) -> list:
         filas = []
         for lim in self.archivo.get("limites") or []:
             uso = USO.get(lim.get("id"))

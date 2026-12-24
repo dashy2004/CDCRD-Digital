@@ -14,7 +14,9 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
 import capitulos
-from calculos import NO_CUMPLE, REVISAR, Memoria, num
+import capitulos_servicio
+import servicio
+from calculos import CUMPLE, NO_CUMPLE, REVISAR, Memoria, num
 from nucleo import NO_EVALUADO
 
 F_TXT, F_UI = "Cambria", "Segoe UI"
@@ -171,6 +173,8 @@ def _pendientes_del_documento(mem: Memoria, datos: dict, carpeta_datos: str) -> 
         if fuera:
             mem.pendientes.append("Cargas del modelo que NO están en el caso por etapas y por tanto no entran "
                                   "en sus tensiones ni en los Servicios que lo suman: " + ", ".join(fuera) + ".")
+    if datos.get("vehiculos") and not str(mem.cfg.get("vehiculos_fuente") or "").strip():
+        mem.pendientes.append("Vehículos: no se declaró de dónde salen los factores de sus ejes (vehiculos_fuente).")
     capturas = datos.get("capturas", [])
     mem.pendientes += ["Falta la captura «%s»." % c["titulo"] for c in capturas
                        if not os.path.isfile(os.path.join(carpeta_datos, c["archivo"]))]
@@ -207,18 +211,22 @@ def generar(datos: dict, cfg: dict, salida: str, carpeta_datos: str, archivo_lim
     mal_limites = not mem.limites or any(f["veredicto"] in (NO_CUMPLE, NO_EVALUADO) for f in mem.limites)
     mal_resistencia = any(x in resistencia for x in ("NO CUMPLE", "INSUFICIENTE", "REVISAR", "sin contar",
                                                      "no calculada"))
-    mal_minimos = any(m["veredicto"] == NO_CUMPLE for m in mem.minimos)
-    d.tabla(None, ["Grupo", "Resultado"], [
+    mal_minimos = not mem.minimos or any(m["veredicto"] != CUMPLE for m in mem.minimos)
+    extra = servicio.resumen(mem.servicio)
+    filas = [
         ["Contraste del modelo con el cálculo a mano",
          "%d de %d coinciden" % (len(mem.comprobaciones) - n_rev, len(mem.comprobaciones))],
-        ["Límites de tensión", capitulos.resumen_limites(mem)],
+        ["Límites de tensión (modelo)", capitulos.resumen_limites(mem)],
         ["Resistencia última", resistencia],
         ["Resistencia mínima del hormigón", capitulos.resumen_minimos(mem)],
+        *[[apartado, texto] for apartado, texto, _ in extra],
         ["Datos de diseño sin decidir",
          ", ".join(capitulos.NOMBRES[k] for k, v in mem.entradas.items() if v["valor"] is None) or "ninguno"],
-        ["Puntos sin comprobar", "%d (último capítulo)" % (len(mem.pendientes) + len(FUERA))]],
-        [6, 11], warn=tuple(i for i, malo in enumerate((n_rev, mal_limites, mal_resistencia, mal_minimos)) if malo),
-        pt=9, izq=(0, 1))
+        ["Puntos sin comprobar", "%d (último capítulo)" %
+         (len(mem.pendientes) + len(cfg.get("no_comprobado_extra", [])) + len(FUERA))]]
+    malas = [n_rev, mal_limites, mal_resistencia, mal_minimos] + [not bien for _, _, bien in extra]
+    d.tabla(None, ["Grupo", "Resultado"], filas, [6, 11], warn=tuple(i for i, malo in enumerate(malas) if malo),
+            pt=9, izq=(0, 1))
     d.nota("Documento generado por programa desde el modelo, sin asistente de IA. No sustituye la revisión ni la "
            "firma del ingeniero responsable. " + cfg.get("aviso", ""))
 
@@ -285,6 +293,7 @@ def generar(datos: dict, cfg: dict, salida: str, carpeta_datos: str, archivo_lim
                 [[v["nombre"], "; ".join(num(x, 1) for x in v["ejes"]) or "—",
                   "; ".join(num(x, 2) for x in v["separaciones"]) or "—", "; ".join(num(x, 2) for x in v["carril"]) or "—"]
                  for v in datos["vehiculos"]], [4, 5, 5, 3])
+        d.nota(capitulos.origen_vehiculos(mem))
     if datos.get("combinaciones"):
         d.tabla("Combinaciones", ["Combinación", "Composición"],
                 [[n, " + ".join("%g·%s" % (f, c) for c, f in m)] for n, m in datos["combinaciones"].items()], [5, 12],
@@ -395,6 +404,7 @@ def generar(datos: dict, cfg: dict, salida: str, carpeta_datos: str, archivo_lim
     # ---- 5 y 6. criterios ---------------------------------------------------------
     capitulos.cumple_no_cumple(d, mem)
     capitulos.resistencia(d, mem)
+    capitulos_servicio.todos(d, mem)
 
     # ---- 7. no comprobado -------------------------------------------------------------
     d.h1("Lo no comprobado")
@@ -407,9 +417,10 @@ def generar(datos: dict, cfg: dict, salida: str, carpeta_datos: str, archivo_lim
 
 
 FUERA = [
-    "Armadura mínima a flexión, armadura pasiva, cortante horizontal viga-losa, torsión y zonas de anclaje.",
+    "Armadura pasiva, cortante horizontal viga-losa, torsión y zonas de anclaje.",
     "Secciones distintas del centro de la luz para las tensiones, y la sección de apoyo.",
-    "Flechas y contraflechas contra un límite.",
+    "Flechas permanentes y contraflecha.",
+    "Pérdidas, fatiga y tensiones con pérdidas fuera del centro de la luz.",
     "Apoyos, subestructura, cimentaciones, juntas y barandas.",
     "Sismo, viento, temperatura y frenado.",
     "Vigencia del reglamento y de la carga viva usados en el modelo.",

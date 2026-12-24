@@ -48,7 +48,7 @@ def test_limite_y_uso_salen_del_archivo(datos, cfg, archivo):
     f = una(mem, "S-C1", "viga_sup")
     assert f["limite"] == pytest.approx(-0.45 * 35.0 * 1000)
     assert f["veredicto"] == CUMPLE and f["uso"] == pytest.approx(5200 / 15750)
-    archivo["limites"][2]["coeficiente"] = 0.1
+    next(x for x in archivo["limites"] if x["id"] == "S-C1")["coeficiente"] = 0.1
     assert una(Memoria(datos, cfg, archivo).calcular(), "S-C1", "viga_sup")["veredicto"] == NO_CUMPLE
 
 

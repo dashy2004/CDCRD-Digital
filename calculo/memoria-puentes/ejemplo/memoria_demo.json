@@ -19,6 +19,27 @@
     "ducto_mm": 60.0,
     "fuente": "datos inventados para el ejemplo"
   },
+  "vehiculos_fuente": "datos inventados para el ejemplo",
+  "diferidas": {
+    "humedad_pct": {"valor": 70, "fuente": "dato inventado para el ejemplo"},
+    "t_tesado_dias": {"valor": 14, "fuente": "dato inventado para el ejemplo"},
+    "t_losa_dias": {"valor": 60, "fuente": "dato inventado para el ejemplo"},
+    "t_final_dias": {"valor": 20000, "fuente": "dato inventado para el ejemplo"},
+    "k_e": {"valor": 4700, "fuente": "dato inventado para el ejemplo"},
+    "fci_sobre_fc": {"valor": 0.8, "fuente": "dato inventado para el ejemplo"}
+  },
+  "flecha": {
+    "carriles": {"valor": 2, "fuente": "dato inventado para el ejemplo"},
+    "presencia_multiple": {"valor": 1.0, "fuente": "dato inventado para el ejemplo"},
+    "divisor": {"valor": 800, "fuente": "dato inventado para el ejemplo"}
+  },
+  "fatiga": {
+    "camiones": [{"nombre": "camión de ejemplo", "ejes_kN": [30.0, 120.0, 120.0], "separaciones_m": [4.0, 8.0],
+                  "fuente": "dato inventado para el ejemplo"}],
+    "impacto_pct": {"valor": 15, "fuente": "dato inventado para el ejemplo"},
+    "umbral_acero_MPa": {"valor": 120, "fuente": "dato inventado para el ejemplo"},
+    "coef_fisura": {"valor": 0.25, "fuente": "dato inventado para el ejemplo"}
+  },
   "alternativas": [
     {
       "nombre": "f'ci sin decidir",

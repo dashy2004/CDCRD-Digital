@@ -68,10 +68,74 @@ def plantilla() -> dict:
 CLAVES_RESISTENCIA = {"de_m", "cargas_DC", "cargas_DW", "fy_estribos_MPa", "ducto_mm", "fuente", "k_fps"}
 
 
+# bloques de datos declarados de las comprobaciones de servicio: {"valor": ..., "fuente": "..."}
+BLOQUES = {
+    "diferidas": ("humedad_pct", "t_tesado_dias", "t_losa_dias", "t_final_dias", "k_e", "fci_sobre_fc"),
+    "flecha": ("carriles", "presencia_multiple", "divisor"),
+    "fatiga": ("camiones", "impacto_pct", "umbral_acero_MPa", "coef_fisura"),
+}
+
+
+# intervalos admisibles: fuera de ellos es casi seguro un error de unidad o de tecleo
+RANGOS = {
+    "humedad_pct": (20, 100), "t_tesado_dias": (1, 400), "t_losa_dias": (2, 1000), "t_final_dias": (365, 100000),
+    "k_e": (3000, 7000), "fci_sobre_fc": (0.4, 1.0), "carriles": (1, 12), "presencia_multiple": (0.5, 1.2),
+    "divisor": (100, 5000), "impacto_pct": (1, 100), "umbral_acero_MPa": (20, 250), "coef_fisura": (0.05, 1.0),
+}
+
+
+def _positivo(x) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and x > 0
+
+
+def _faltas_camion(c, n: int) -> list:
+    if not (isinstance(c, dict) and c.get("nombre") and str(c.get("fuente") or "").strip()):
+        return ["fatiga.camiones[%d] necesita «nombre» y «fuente»" % n]
+    ejes, seps = c.get("ejes_kN"), c.get("separaciones_m")
+    if not (isinstance(ejes, list) and ejes and all(map(_positivo, ejes)) and isinstance(seps, list)
+            and len(seps) == len(ejes) - 1 and all(map(_positivo, seps))):
+        return ["fatiga.camiones[%d]: «ejes_kN» positivos y una separación menos que ejes" % n]
+    return []
+
+
+def _faltas_bloques(cfg: dict) -> list:
+    faltas = []
+    for bloque, claves in BLOQUES.items():
+        for clave, dato in (cfg.get(bloque) or {}).items():
+            if clave.startswith(("_", "nota")):
+                continue
+            if clave not in claves:
+                faltas.append("%s: clave desconocida «%s»" % (bloque, clave))
+            elif clave == "camiones":
+                if not isinstance(dato, list):
+                    faltas.append("fatiga.camiones debe ser una lista")
+                    continue
+                faltas += [f for n, c in enumerate(dato, 1) for f in _faltas_camion(c, n)]
+            elif not (isinstance(dato, dict) and "valor" in dato and str(dato.get("fuente") or "").strip()):
+                faltas.append("%s.%s debe ser {\"valor\": ..., \"fuente\": \"...\"}" % (bloque, clave))
+            elif dato["valor"] is not None:
+                menor, mayor = RANGOS[clave]
+                if not (_positivo(dato["valor"]) and menor <= dato["valor"] <= mayor):
+                    faltas.append("%s.%s debe estar entre %s y %s, o ser null" % (bloque, clave, menor, mayor))
+    return faltas
+
+
+def no_finitos(x, ruta: str = "datos") -> list:
+    """Rutas con NaN o infinito: cualquier comparacion con ellos sale falsa y pasaria por CUMPLE."""
+    if isinstance(x, float):
+        return [] if math.isfinite(x) else [ruta]
+    if isinstance(x, dict):
+        return [r for k, v in x.items() for r in no_finitos(v, "%s.%s" % (ruta, k))]
+    if isinstance(x, list):
+        return [r for i, v in enumerate(x) for r in no_finitos(v, "%s[%d]" % (ruta, i))]
+    return []
+
+
 def validar_config(cfg: dict) -> None:
-    """Forma de `resistencia` y `alternativas`: una clave mal escrita no puede pasar en silencio."""
+    """Forma de los bloques declarados: una clave mal escrita no puede pasar en silencio."""
     faltas = ["resistencia: clave desconocida «%s»" % k for k in cfg.get("resistencia") or {}
               if k not in CLAVES_RESISTENCIA and not k.startswith(("_", "nota"))]
+    faltas += _faltas_bloques(cfg)
     for n, alt in enumerate(cfg.get("alternativas") or [], 1):
         if not (isinstance(alt, dict) and alt.get("nombre") and isinstance(alt.get("datos_diseno"), dict)):
             faltas.append("alternativas[%d] necesita «nombre» y «datos_diseno»" % n)

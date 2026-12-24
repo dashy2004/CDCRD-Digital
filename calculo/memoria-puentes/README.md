@@ -22,7 +22,7 @@ La carpeta de salida va **fuera del repositorio**: `datos.json`, capturas y memo
 
 Datos de diseño con su fuente, datos del modelo, capturas, cálculo a mano contrastado con el modelo,
 resultados, límites de tensión (cumple / no cumple / no evaluado), carga viva por viga, flexión y cortante
-últimos y la lista de lo no comprobado. Lo que no se puede leer o calcular se declara; no se supone.
+últimos, pérdidas diferidas, armadura mínima, flecha de sobrecarga, fatiga y la lista de lo no comprobado. Lo que no se puede leer o calcular se declara; no se supone.
 
 El PDF necesita Microsoft Word (`word_pdf.ps1` de `memoria-diseno`). El DOCX no.
 
@@ -74,17 +74,32 @@ Opcionales: `ductos_inyectados`, `phi_w`, `Ep_MPa`, `fpu_MPa`, `fpy_MPa`, `armad
 Ningún límite va en el código. El archivo JSON trae `limites` (con `id`, `punto`, `sentido`, `coeficiente`,
 `base` = `fci`, `sqrt_fci`, `fc`, `phiw_fc`, `sqrt_fc`, `fpy`, `fpu` o `constante`, `tope_MPa`,
 `combinacion`, `expresion`, `fuente_U2`), `parametros` (`fpu_MPa`, `fpy_MPa`) y `minimo_fc.valor_MPa`.
+Un límite que el generador conoce y el archivo no trae, o la falta de `minimo_fc`, salen **NO EVALUADO**.
 El generador solo sabe qué estado del modelo corresponde a cada `id` (`limites.py`, `USO`); ejemplo en
 `ejemplo\limites_demo.json`. Ruta absoluta o relativa a la carpeta de `memoria.json`. Una clave desconocida, un
 `sentido` o `punto` mal escrito o un `id` repetido rechazan el archivo entero. Si falta la tensión de alguna de
-las vigas que se leen, el límite no sale CUMPLE.
+las vigas que se leen, o su serie de etapas viene incompleta, el límite no sale CUMPLE. Con un material de peso
+cero ninguna tensión del hormigón sale CUMPLE.
 
 ### Resistencia (`resistencia`)
 
 `de_m` (eje de la viga exterior a la cara del bordillo), `cargas_DC` y `cargas_DW` (nombres de las cargas
 del modelo, además del peso de viga y losa), `fy_estribos_MPa`, `ducto_mm`, `fuente` y, opcional, `k_fps`.
 Las dos listas de cargas son obligatorias (`[]` si no hay) y las cargas del
-modelo que no estén en ninguna se avisan. Sin estos datos el capítulo dice qué falta.
+modelo que no estén en ninguna se avisan. Sin estos datos el capítulo dice qué falta. `de_m` fuera de
+−0.30 a 1.70 m marca las fórmulas como fuera de rango; `ducto_mm` debe ser mayor que cero y menor que el alma.
+
+### Pérdidas, flecha y fatiga (`diferidas`, `flecha`, `fatiga`)
+
+Cada dato es `{"valor": ..., "fuente": ...}`; sin él, o con `null`, su capítulo sale sin calcular y lo nombra.
+
+| Bloque | Datos |
+|---|---|
+| `diferidas` | `humedad_pct`, `t_tesado_dias`, `t_losa_dias`, `t_final_dias`, `k_e` (E = k·√f'c) y `fci_sobre_fc` (solo si `fci_MPa` está sin decidir) |
+| `flecha` | `carriles` cargados, `presencia_multiple`, `divisor` (límite luz/divisor) |
+| `fatiga` | `camiones` (lista de `{"nombre", "ejes_kN", "separaciones_m", "fuente"}`), `impacto_pct`, `umbral_acero_MPa`, `coef_fisura` |
+
+La armadura mínima no pide datos nuevos. Con un camión de fatiga sin decidir se pueden declarar varios.
 
 ### Lo demás
 
@@ -92,7 +107,8 @@ modelo que no estén en ninguna se avisan. Sin estos datos el capítulo dice qu�
 |---|---|
 | `titulo`, `subtitulo`, `elaboro`, `reviso`, `estado`, `marca`, `aviso` | portada |
 | `puente` | cuál, si el modelo tiene varios |
-| `alternativas` | `[{"nombre": ..., "datos_diseno": {...}}]`: qué veredictos de tensión cambian |
+| `alternativas` | `[{"nombre": ..., "datos_diseno": {...}}]`: qué cambia en límites, mínimo de f'c, flexión y servicio |
+| `vehiculos_fuente` | de dónde salen los factores que ya llevan los ejes de los vehículos del modelo |
 | `casos` | nombres de `servicio_I`, `servicio_III`, `fatiga` y `viva` en el modelo; con varios casos móviles, sin `viva` no hay reparto del modelo |
 | `patrones_en_etapas` | `{"valor": [...], "fuente": ...}` si el `datos.json` es anterior a que se leyera |
 | `combinaciones` | `{"NOMBRE": [["caso", factor]]}`; se crean solo en la copia propia |
@@ -105,11 +121,13 @@ modelo que no estén en ninguna se avisan. Sin estos datos el capítulo dice qu�
 ## Alcance
 
 Un puente de una luz con vigas I prefabricadas. Con otra geometría se leen los datos, pero las fórmulas de
-luz simple no se aplican y queda dicho en el último capítulo. El caso de fatiga, si se indica, debe traer
-solo la carga de fatiga ya mayorada; el generador le suma la mitad de las permanentes.
+luz simple no se aplican y queda dicho en el último capítulo. El caso de fatiga del modelo, si se indica, debe
+traer solo la carga de fatiga **ya multiplicada por 1.50**; el generador le suma la mitad de las permanentes. El
+capítulo de fatiga, en cambio, parte de los camiones declarados y aplica él el 1.50.
 
-No calcula: pérdidas diferidas, ductos sin inyectar en flexión y cortante, armadura mínima, cortante
-horizontal, torsión, anclajes ni flechas. El reparto de cortante sale siempre de las fórmulas.
+Pérdidas, armadura mínima, flecha y fatiga son del centro de la luz. No calcula: ductos sin inyectar en flexión y
+cortante, cortante horizontal, torsión, anclajes, flechas permanentes, cuña ni tesado por orden. El reparto de
+cortante sale siempre de las fórmulas.
 
 ## Pruebas
 

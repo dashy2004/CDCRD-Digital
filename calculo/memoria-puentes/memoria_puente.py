@@ -33,7 +33,8 @@ CFG_DEFECTO = {
     "tolerancia_pct": 1.0, "tolerancia_tension_pct": 3.0,
     "datos_diseno": plantilla(), "limites_archivo": "", "resistencia": {}, "alternativas": [], "casos": {},
     "patrones_en_etapas": None, "paso_transferencia": None, "casos_resultados": [], "combinaciones": {},
-    "no_comprobado_extra": [], "capturas": True,
+    "no_comprobado_extra": [], "capturas": True, "vehiculos_fuente": "",
+    "diferidas": {}, "flecha": {}, "fatiga": {},
 }
 
 
@@ -162,7 +163,11 @@ def main(argv=None) -> int:
         escribir_json(ruta_datos, datos)
 
     docx = os.path.join(args.salida, "memoria-puente.docx")
-    mem = generar(datos, cfg, docx, os.path.dirname(os.path.abspath(ruta_datos)), archivo)
+    try:
+        mem = generar(datos, cfg, docx, os.path.dirname(os.path.abspath(ruta_datos)), archivo)
+    except EntradaIncompleta as e:
+        sys.stdout.write("%s\n" % e)
+        return 1
     sys.stdout.write("DOCX: %s\ncomprobaciones: %d, limites: %d, sin comprobar: %d\n"
                      % (docx, len(mem.comprobaciones), len(mem.limites), len(mem.pendientes)))
     if not args.sin_pdf:

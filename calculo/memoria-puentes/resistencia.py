@@ -90,12 +90,27 @@ class Resistencia:
             raise SinDatos(que)
         return x
 
+    def positivo(self, que: str, x):
+        """Para magnitudes fisicas: un cero escrito en el modelo tampoco vale."""
+        x = self.pedir(que, x)
+        if isinstance(x, bool) or not isinstance(x, (int, float)) or not x > 0:
+            raise SinDatos("%s mayor que cero (se leyó %s)" % (que, x))
+        return x
+
     def preparar(self) -> None:
         m = self.mem
-        self.luz = self.pedir("una luz única", m.L)
+        self.luz = self.positivo("una luz única", m.L)
         self.props = self.pedir("la geometría de una viga I", m.props)
+        for clave in ("area", "inercia", "yb"):
+            self.positivo("geometría de la viga (%s)" % clave, self.props[clave])
         t, v = m.tablero, m.viga
         self.n_vigas, self.sep, self.vuelo, self.ts = t["vigas"], t["separacion"], t["voladizo"], t["losa"]
+        for nombre, x in (("número de vigas", self.n_vigas), ("separación entre vigas", self.sep),
+                          ("espesor de losa", self.ts), ("ancho del tablero", t.get("ancho")),
+                          ("canto de la viga", v["canto"]), ("alma de la viga", v["alma"])):
+            self.positivo(nombre, x)
+        if not self.vuelo >= 0:
+            raise SinDatos("un voladizo que no sea negativo")
         self.viga, self.h_viga = v, v["canto"]
         self.h = self.h_viga + self.ts
         self.fc_viga = self.pedir("f'c de la viga", valor(self.dd, "fc_viga_MPa"))
@@ -103,8 +118,10 @@ class Resistencia:
         self.ep = self.pedir("Ep_MPa", valor(self.dd, "Ep_MPa"))
         self.fpu = self.pedir("fpu", valor(self.dd, "fpu_MPa") or self.par.get("fpu_MPa"))
         self.fpy = self.pedir("fpy", valor(self.dd, "fpy_MPa") or self.par.get("fpy_MPa"))
-        self.fy = self.pedir("resistencia.fy_estribos_MPa", self.opc.get("fy_estribos_MPa"))
-        self.ducto = self.pedir("resistencia.ducto_mm", self.opc.get("ducto_mm")) / 1000
+        self.fy = self.positivo("resistencia.fy_estribos_MPa", self.opc.get("fy_estribos_MPa"))
+        self.ducto = self.positivo("resistencia.ducto_mm", self.opc.get("ducto_mm")) / 1000
+        if self.ducto >= v["alma"]:
+            raise SinDatos("un ducto más estrecho que el alma (resistencia.ducto_mm)")
         self.de = self.pedir("resistencia.de_m (viga exterior a cara del bordillo)", self.opc.get("de_m"))
         self.pedir("resistencia.fuente", self.opc.get("fuente"))
         for clave in ("cargas_DC", "cargas_DW"):
@@ -113,13 +130,19 @@ class Resistencia:
             raise SinDatos("ductos inyectados (las fórmulas para cordones no adheridos no están programadas)")
         mats = self.d.get("materiales", {})
         viga_mat, losa_mat = mats.get(v.get("material")) or {}, mats.get(t.get("material_losa")) or {}
-        self.g_viga = self.pedir("peso del hormigón de la viga", viga_mat.get("peso"))
-        self.g_losa = self.pedir("peso del hormigón de la losa", losa_mat.get("peso"))
-        self.ec_viga = self.pedir("E de la viga", viga_mat.get("E"))
-        self.ec_losa = self.pedir("E de la losa", losa_mat.get("E"))
+        self.g_viga = self.positivo("peso del hormigón de la viga", viga_mat.get("peso"))
+        self.g_losa = self.positivo("peso del hormigón de la losa", losa_mat.get("peso"))
+        self.ec_viga = self.positivo("E de la viga", viga_mat.get("E"))
+        self.ec_losa = self.positivo("E de la losa", losa_mat.get("E"))
         self.vehiculos = self.pedir("vehículos en el modelo", self.d.get("vehiculos") or None)
         if not any(p > 0 for veh in self.vehiculos for p in veh.get("ejes") or []):
             raise SinDatos("vehículos con ejes de peso mayor que cero (la carga viva leída es nula)")
+        for veh in self.vehiculos:
+            pesos, separaciones = veh.get("ejes") or [], veh.get("separaciones") or []
+            if not (all(p > 0 for p in pesos) and len(separaciones) == max(len(pesos) - 1, 0)
+                    and all(d > 0 for d in separaciones) and all(q >= 0 for q in veh.get("carril") or [])):
+                raise SinDatos("el vehículo «%s» completo: ejes positivos y una separación menos que ejes"
+                               % veh.get("nombre"))
         self.tendones = {"int": cables.utiles(self.d.get("tendones"), viga_interior(self.n_vigas)),
                          "ext": cables.utiles(self.d.get("tendones"), 1)}
         if not all(self.tendones.values()):
@@ -136,7 +159,10 @@ class Resistencia:
             for c in suyas:
                 if c["desde"] > 1e-6 or c["hasta"] < self.luz - 1e-6:
                     raise SinDatos("la carga «%s» en toda la luz (las parciales no están programadas)" % nombre)
-                total += c["valor"] * (c.get("ancho") or 1.0)
+                ancho = c.get("ancho") if c.get("tipo") == "superficie" else 1.0
+                if not (ancho or 0) > 0:
+                    raise SinDatos("el ancho de la carga de superficie «%s»" % nombre)
+                total += c["valor"] * ancho
         return total / self.n_vigas
 
     def ancho_tributario(self, tipo: str) -> float:
@@ -177,8 +203,12 @@ class Resistencia:
         eg = self.h - ts / 2 - self.props["yb"]
         kg = self.ec_viga / self.ec_losa * (self.props["inercia"] + self.props["area"] * eg**2)
         formulas = reparto(s, luz, ts, kg, self.de)
+        if not all(g > 0 for t in formulas.values() for par in t.values() for g in par):
+            raise SinDatos("un reparto mayor que cero (revise resistencia.de_m)")
         fuera = [t for t, ok in (("separación 1.1–4.9 m", 1.1 <= s <= 4.9), ("losa 0.11–0.30 m", 0.11 <= ts <= 0.30),
-                                 ("luz 6–73 m", 6 <= luz <= 73), ("4 vigas o más", self.n_vigas >= 4)) if not ok]
+                                 ("luz 6–73 m", 6 <= luz <= 73), ("4 vigas o más", self.n_vigas >= 4),
+                                 ("de −0.30 a 1.70 m, viga exterior (Tabla 36)", -0.30 <= self.de <= 1.70))
+                 if not ok]
         m_carril = envolvente_carril(self.vehiculos, luz / 2, luz)[0]
         caso, fuerzas, aviso = self.fuerzas_viva()
         modelo = [(int(g), f["M_max"] / m_carril) for g, f in sorted(fuerzas.items(), key=lambda kv: int(kv[0]))
@@ -217,7 +247,10 @@ class Resistencia:
         aps = sum(t["area"] for t in ts_)
         yc = sum(t["area"] * cables.altura(t, self.luz / 2, self.luz) for t in ts_) / aps
         dp, fc = self.h - yc, min(self.fc_viga, self.fc_losa)
-        k = self.opc.get("k_fps") or 2 * (1.04 - self.fpy / self.fpu)
+        k = self.opc.get("k_fps")
+        k = 2 * (1.04 - self.fpy / self.fpu) if k is None else k
+        if not (isinstance(k, (int, float)) and 0.25 <= k <= 0.50):
+            raise SinDatos("un k de fps entre 0.25 y 0.50 (Tabla 47); revise k_fps, fpy y fpu")
         beta1 = max(0.65, 0.85 - 0.05 * max(0.0, fc - 28) / 7)
 
         def ancho_en(y):                                     # y desde la cara superior de la losa

@@ -9,8 +9,10 @@ from __future__ import annotations
 import cables
 import entradas as entradas_diseno
 from limites import Limites, cambios, validar_archivo
-from nucleo import COINCIDE, CUMPLE, NO_CUMPLE, REVISAR, num, propiedades_viga_i, valor, viga_interior
+from nucleo import (COINCIDE, CUMPLE, NO_CUMPLE, NO_EVALUADO, REVISAR, num, propiedades_viga_i, valor,
+                    viga_interior)
 from resistencia import Resistencia
+from servicio import Servicio
 
 __all__ = ["COINCIDE", "CUMPLE", "NO_CUMPLE", "REVISAR", "Memoria", "num", "propiedades_viga_i"]
 
@@ -22,6 +24,9 @@ class Memoria:
         self.d, self.cfg = datos, cfg
         self.entradas = entradas_diseno.validar(cfg.get("datos_diseno"))
         entradas_diseno.validar_config(cfg)
+        rotos = entradas_diseno.no_finitos(datos)
+        if rotos:
+            raise entradas_diseno.EntradaIncompleta("los datos leídos traen NaN o infinito en: " + ", ".join(rotos[:5]))
         if archivo_limites is not None:
             validar_archivo(archivo_limites)
         self.archivo = archivo_limites or {}
@@ -30,6 +35,8 @@ class Memoria:
         self.minimos: list[dict] = []          # f'c declarado contra el minimo del archivo
         self.alternativas: list[dict] = []     # que cambia con otros datos de diseno
         self.resistencia: dict = {}
+        self.servicio: dict = {k: {"motivo": "no se llegó a calcular"}            # perdidas diferidas, armadura
+                               for k in ("diferidas", "armadura", "flecha", "fatiga")}    # minima, flecha y fatiga
         self.pretensado: dict = {}
         self.pendientes: list[str] = list(datos.get("no_leido", []))
         p = datos.get("puente") or {}
@@ -61,6 +68,38 @@ class Memoria:
 
     def tension(self, caso: str, viga: int, punto: str) -> dict | None:
         return (((self.d.get("resultados", {}).get("tensiones") or {}).get(caso) or {}).get(str(viga)) or {}).get(punto)
+
+    def materiales_sin_peso(self) -> list:
+        """Materiales de viga o losa sin peso mayor que cero: no consta que las tensiones lleven su peso propio."""
+        nombres = (self.viga.get("material"), self.tablero.get("material_losa"))
+        return sorted({n for n in nombres if n and not (self.peso(n) or 0) > 0})
+
+    def etapas_esperadas(self) -> int:
+        """Cuantas etapas debe traer cada serie del caso por etapas."""
+        caso = self.caso_por_etapas()
+        nombres = next((c.get("etapas") for c in self.d.get("casos", []) if c["nombre"] == caso), None) or []
+        por_viga = ((self.d.get("resultados", {}).get("tensiones") or {}).get(caso) or {}).values()
+        largos = [len(s.get("por_paso") or []) for puntos in por_viga for s in puntos.values()]
+        return max([len(nombres)] + largos)
+
+    def serie(self, caso: str, viga: int, punto: str, sentido: str, indice=None):
+        """Tension en la etapa `indice` (None = la final). None si no esta o si la serie viene incompleta."""
+        s = self.tension(caso, viga, punto) if caso else None
+        if not s:
+            return None
+        serie = s.get(("max" if sentido == "traccion" else "min") + "_por_paso") or s.get("por_paso")
+        if not serie:
+            return s.get("max" if sentido == "traccion" else "min") if indice is None else None
+        if indice is None:
+            if self.serie_incompleta(caso, serie):
+                return None
+            indice = len(serie) - 1
+        return serie[indice] if indice < len(serie) else None
+
+    def serie_incompleta(self, caso: str, serie: list) -> bool:
+        """Un caso sin etapas puede traer un solo valor; el caso por etapas, no."""
+        n = self.etapas_esperadas()
+        return len(serie) < n and (caso == self.caso_por_etapas() or len(serie) > 1)
 
     def caso_por_etapas(self):
         for c in self.d.get("casos", []):
@@ -105,7 +144,7 @@ class Memoria:
     def calcular(self) -> "Memoria":
         for paso in (self._seccion, self._peso_propio, self._cargas, self._etapa_viga_sola,
                      self._pretensado, self._limites_tension, self._minimo_fc, self._resistencia,
-                     self._supuestos):
+                     self._servicio, self._supuestos):
             try:
                 paso()
             except (KeyError, TypeError, IndexError, ZeroDivisionError) as e:
@@ -144,8 +183,12 @@ class Memoria:
 
     def _cargas(self):
         por_patron: dict = {}
+        sin_ancho = {c["patron"] for c in self.d.get("cargas", [])
+                     if c["valor"] and c["tipo"] == "superficie" and not (c.get("ancho") or 0) > 0}
+        for patron in sorted(sin_ancho):
+            self.pendientes.append("Carga «%s»: hay una superficie sin ancho; su reacción no se contrasta." % patron)
         for c in self.d.get("cargas", []):
-            if c["valor"]:
+            if c["valor"] and c["patron"] not in sin_ancho:
                 por_patron.setdefault(c["patron"], []).append(c)
         for patron, cargas in por_patron.items():
             leido = self.d["resultados"]["reacciones_base"].get(patron)
@@ -226,19 +269,27 @@ class Memoria:
                                    "comprobación de cumple / no cumple.")
             return
         self.limites = Limites(self, self.archivo).evaluar()
+        dados = {lim.get("id") for lim in self.archivo["limites"]}
+        ausentes = [f["id"] for f in self.limites if f["id"] not in dados and f["veredicto"] == NO_EVALUADO]
+        if ausentes:
+            self.pendientes.append("El archivo de límites no trae %s: esas comprobaciones no se hicieron."
+                                   % ", ".join(ausentes))
 
     def _minimo_fc(self):
+        if not self.archivo:
+            return                              # ya queda anotado que no hay archivo de limites
         regla = self.archivo.get("minimo_fc") or {}
         minimo = regla.get("valor_MPa")
         if not minimo:
-            if regla:
-                self.pendientes.append("Mínimo de f'c sin evaluar: el archivo de límites no trae su número.")
-            return
+            self.pendientes.append("Mínimo de f'c sin evaluar: el archivo de límites no trae el bloque minimo_fc "
+                                   "con su número.")
         for que, clave in (("f'c de la viga", "fc_viga_MPa"), ("f'c de la losa", "fc_losa_MPa")):
             x = valor(self.entradas, clave)
-            if x is not None:
-                self.minimos.append(dict(que=que, valor=x, minimo=minimo, fuente=regla.get("fuente", ""),
-                                         veredicto=CUMPLE if x >= minimo else NO_CUMPLE))
+            if x is None:
+                continue
+            veredicto = NO_EVALUADO if not minimo else CUMPLE if x >= minimo else NO_CUMPLE
+            self.minimos.append(dict(que=que, valor=x, minimo=minimo, fuente=regla.get("fuente", ""),
+                                     veredicto=veredicto))
 
     def _resistencia(self):
         r = self.resistencia = Resistencia(self, self.archivo).calcular()
@@ -254,8 +305,29 @@ class Memoria:
         if r["viva"]["aviso_modelo"]:
             self.pendientes.append("Reparto del modelo sin calcular: %s." % r["viva"]["aviso_modelo"])
 
+    def _servicio(self):
+        self.servicio = Servicio(self, self.archivo).calcular()
+        nombres = {"diferidas": "Pérdidas diferidas", "armadura": "Armadura mínima",
+                   "flecha": "Flecha de sobrecarga", "fatiga": "Fatiga"}
+        for clave, bloque in self.servicio.items():
+            if bloque.get("motivo"):
+                self.pendientes.append("%s: %s." % (nombres[clave], bloque["motivo"]))
+
+    def _series_incompletas(self):
+        tensiones = self.d.get("resultados", {}).get("tensiones") or {}
+        cortas = sorted({"%s (viga %s)" % (caso, v) for caso, por_viga in tensiones.items()
+                         for v, puntos in por_viga.items() for s in puntos.values()
+                         for clave, x in s.items() if clave.endswith("por_paso") and x
+                         and self.serie_incompleta(caso, x)})
+        if cortas:
+            self.pendientes.append("Serie de etapas incompleta, sin estado final: %s." % ", ".join(cortas))
+
     def _supuestos(self):
         """Lo que el modelo o el calculo dan por hecho y hay que leer junto a los veredictos."""
+        self._series_incompletas()
+        for material in self.materiales_sin_peso():
+            self.pendientes.append("Material «%s» sin peso, o con peso cero, en el modelo: ninguna tensión del "
+                                   "hormigón puede darse por cumplida." % material)
         for clave, papel in (("fc_viga_MPa", self.viga.get("material")),
                              ("fc_losa_MPa", self.tablero.get("material_losa"))):
             dado = valor(self.entradas, clave)
@@ -273,8 +345,11 @@ class Memoria:
             if all(not t.get("cuna") for t in tendones):
                 self.pendientes.append("Penetración de cuña nula en el modelo.")
             if all(not any(t.get("perdidas_diferidas") or []) for t in tendones):
-                self.pendientes.append("Pérdidas diferidas (fluencia, retracción, relajación) en cero en el modelo: "
-                                       "los veredictos de servicio son optimistas.")
+                a_mano = self.servicio.get("diferidas", {}).get("motivo", "sin datos") is None
+                self.pendientes.append(
+                    "Pérdidas diferidas (fluencia, retracción, relajación) en cero en el modelo: los veredictos de "
+                    "la tabla de límites son optimistas" + (" y valen los del capítulo de pérdidas, calculado a mano "
+                                                            "en el centro de la luz." if a_mano else "."))
         self._traccion_intermedia()
         tensiones = self.d.get("resultados", {}).get("tensiones") or {}
         if tensiones:
