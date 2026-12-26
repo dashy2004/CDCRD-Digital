@@ -110,6 +110,22 @@ def test_cli_invokes_real_mass_participation_verifier(tmp_path, sum_uy, expected
     assert source.read_bytes() == original
 
 
+@pytest.mark.parametrize("check", ["evacuacion", "rociadores", "pluvial"])
+def test_cli_invokes_building_verifiers(tmp_path, check):
+    source = REPO / "calculo" / "verificaciones" / "ejemplos" / f"{check}.json"
+    process = run_cli("verificar", check, source, "--repo", REPO)
+    assert process.returncode == 0, process.stderr
+    result = json.loads(process.stdout)
+    assert result["script"] == f"calculo/verificaciones/verificacion_{check}.py"
+    assert result["result"]["veredicto"] == "SIN INCUMPLIMIENTOS EN LO REVISADO"
+
+    broken = tmp_path / "errata.json"
+    broken.write_text('{"clave_con_errata": 1}', encoding="utf-8")
+    process = run_cli("verificar", check, broken, "--repo", REPO)
+    assert process.returncode == 2
+    assert "clave desconocida" in process.stdout + process.stderr
+
+
 def test_real_mcp_stdio_search_path_boundaries_and_dxf(corpus, tmp_path):
     source = corpus / "planta.json"
     source.write_text(json.dumps({

@@ -9,6 +9,20 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
 
 ## Sin publicar
 
+### Verificaciones de edificio
+
+- Tres verificaciones nuevas en `calculo/verificaciones`, con entrada en JSON o CSV y salida en
+  JSON o texto; cada límite cita su cláusula y la página del PDF oficial:
+  - `verificacion_evacuacion.py`: ocupantes, número y capacidad de salidas, anchos y recorridos
+    (Volumen V, Título 5).
+  - `verificacion_rociadores.py`: área que carga cada rociador, tipo según el riesgo, repuestos,
+    detector de flujo y pulsadores (Volumen V, Título 5).
+  - `verificacion_pluvial.py`: bajantes, colectores y canaletas de techo, método racional, tubos y
+    volumen de retención (Volumen II, Títulos 3 y 7).
+- `cdcrd_verificar` (MCP `cdcrd-local`) y `cdcrd verificar` admiten `evacuacion`, `rociadores` y
+  `pluvial`.
+- La integración continua corre las pruebas de `calculo/verificaciones`.
+
 ## [0.2.0] - 2026-12-24
 
 ### Portada y créditos

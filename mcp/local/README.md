@@ -68,7 +68,7 @@ con comprobación de hash, sin certificar sus afirmaciones.
 | PDF → PNG | PDFium: una página elegida; 36–300 DPI, máximo 50 millones de píxeles |
 | Inspección PDF | Páginas, medidas en puntos y texto inicial; sin OCR |
 | Búsqueda CDCRD | SQLite FTS5 sobre los cinco volúmenes; cláusula, título, volumen, páginas y archivo |
-| Verificadores CDCRD | Adaptadores a seis scripts existentes con sus fuentes y resultados originales |
+| Verificadores CDCRD | Adaptadores a nueve scripts existentes con sus fuentes y resultados originales |
 
 Las salidas se crean exclusivamente: un archivo existente produce un error.
 IfcClash, Pint, Pydantic y Shapely también están instalados; IfcClash queda
@@ -120,6 +120,7 @@ normativa.
 .\mcp\local\cdcrd.ps1 buscar "2.10.11" --volumen 1
 .\mcp\local\cdcrd.ps1 buscar "cargas vivas" --limite 5
 .\mcp\local\cdcrd.ps1 verificar masa_modal .\mcp\local\ejemplos\masa-modal.json
+.\mcp\local\cdcrd.ps1 verificar evacuacion .\calculo\verificaciones\ejemplos\evacuacion.json
 ```
 
 Una consulta numérica recupera coincidencias exactas; las palabras usan búsqueda
@@ -130,7 +131,9 @@ pueden ser nulos cuando el archivo no los declara. La búsqueda no selecciona
 el régimen normativo de un expediente ni inventa fuentes ausentes.
 
 Chequeos disponibles: `deriva`, `escalado_cortante`, `torsion`,
-`irregularidades_verticales`, `masa_modal`, `zapata`. Cada entrada debe seguir
+`irregularidades_verticales`, `masa_modal`, `zapata`, `evacuacion`, `rociadores`
+y `pluvial` ([guía de los tres últimos](../../calculo/verificaciones/README.md)).
+Cada entrada debe seguir
 el contrato del script correspondiente en `calculo/verificaciones/`. Los adaptadores
 conservan sus límites; no convierten esos chequeos en una revisión integral.
 La CLI devuelve 0 para una operación de archivos exitosa y 2 ante errores
