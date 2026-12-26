@@ -23,6 +23,14 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
   `pluvial`.
 - La integración continua corre las pruebas de `calculo/verificaciones`.
 
+### Corregido
+
+- `verificacion_zapata.py` daba cerca del doble de la resistencia a cortante en una dirección que
+  admite el Código en una zapata sin estribos y con cuantía cercana a la mínima. Ahora usa la
+  Tabla 25 (c) del Volumen I, Título 5 (5.6.9.15, p. 352-353 del PDF), que depende del acero, y
+  revisa las dos direcciones; antes solo una. **Conviene repetir las zapatas revisadas con la
+  versión 0.2.0 o anterior.** El chequeo pasa a llamarse «Cortante en una direccion X» e «Y».
+
 ## [0.2.0] - 2026-12-24
 
 ### Portada y créditos
