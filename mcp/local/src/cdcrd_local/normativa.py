@@ -20,6 +20,7 @@ CHECKS = {
     "evacuacion": "verificacion_evacuacion.py",
     "rociadores": "verificacion_rociadores.py",
     "pluvial": "verificacion_pluvial.py",
+    "residuales": "verificacion_residuales.py",
 }
 
 

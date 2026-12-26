@@ -68,7 +68,8 @@ def cdcrd_verificar(chequeo: str, entrada_json: str) -> dict:
 
     Estructura: deriva, masa_modal, torsion, escalado_cortante, irregularidades_verticales, zapata.
     Edificio: evacuacion (ocupantes, salidas, anchos, recorridos), rociadores (cobertura, tipo,
-    repuestos, pulsadores) y pluvial (techo, metodo racional, tubos, retencion). Su esquema esta en
+    repuestos, pulsadores), pluvial (techo, metodo racional, tubos, retencion) y residuales (caudal
+    de punta, colector, carcamo y bombeo, pozos filtrantes). Su esquema esta en
     calculo/verificaciones/README.md, con ejemplos en calculo/verificaciones/ejemplos.
     La entrada debe respetar el esquema del verificador. Conserva su alcance y fuentes.
     """

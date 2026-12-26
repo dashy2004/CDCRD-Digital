@@ -110,7 +110,7 @@ def test_cli_invokes_real_mass_participation_verifier(tmp_path, sum_uy, expected
     assert source.read_bytes() == original
 
 
-@pytest.mark.parametrize("check", ["evacuacion", "rociadores", "pluvial"])
+@pytest.mark.parametrize("check", ["evacuacion", "rociadores", "pluvial", "residuales"])
 def test_cli_invokes_building_verifiers(tmp_path, check):
     source = REPO / "calculo" / "verificaciones" / "ejemplos" / f"{check}.json"
     process = run_cli("verificar", check, source, "--repo", REPO)

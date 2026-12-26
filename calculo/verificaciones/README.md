@@ -9,8 +9,9 @@ JSON con cada chequeo, su cláusula y su resultado. No abren ETABS, Revit ni Civ
 | [`verificacion_evacuacion.py`](#evacuación) | Medios de egreso | `limites/evacuacion.json` |
 | [`verificacion_rociadores.py`](#rociadores-y-pulsadores) | Rociadores automáticos y pulsadores | `limites/rociadores.json` |
 | [`verificacion_pluvial.py`](#drenaje-pluvial) | Techo, caudales, tubos y retención | `limites/pluvial.json` |
+| [`verificacion_residuales.py`](#aguas-residuales) | Caudal de punta, colector, bombeo y pozos filtrantes | `limites/residuales.json` |
 
-El resto de esta guía trata de los tres últimos.
+El resto de esta guía trata de los cuatro últimos.
 
 ## Uso
 
@@ -22,7 +23,7 @@ python calculo/verificaciones/verificacion_evacuacion.py calculo/verificaciones/
 - `--csv tabla=archivo.csv` añade las filas de un CSV a esa tabla. Con `;` como separador se admite
   coma decimal; un área como `1,500` se rechaza porque puede ser 1.5 o 1500. Los nombres de columna son los del JSON.
 - `--test` corre las pruebas del guion; `python correr_pruebas.py`, las de todos.
-- Desde el MCP `cdcrd-local`: `cdcrd_verificar` con `evacuacion`, `rociadores` o `pluvial`.
+- Desde el MCP `cdcrd-local`: `cdcrd_verificar` con `evacuacion`, `rociadores`, `pluvial` o `residuales`.
 
 | Código de salida | Significado |
 |---|---|
@@ -122,6 +123,40 @@ CDCRD Volumen II, Títulos 3 y 7. Páginas del PDF oficial (la impresa es la del
 No trae curvas de lluvia: use las aprobadas. No calcula tiempo de concentración, remanso, pérdidas en
 pozos, infiltración ni rebosaderos.
 
+## Aguas residuales
+
+CDCRD Volumen II, Títulos 4, 6 y 7. Páginas del PDF oficial (la impresa es una menos).
+
+| Chequeo | Regla | Cláusula |
+|---|---|---|
+| Colector del edificio | 101.6 mm; 2 %, o la pendiente que garantice 0.60 m/s; cajas cada 15 m | 4.2.1.1, p. 87-88; 4.3.1, p. 91 |
+| Alcantarillado | 200 mm; 0.60 m/s a tubo lleno; Tablas 47 y 49 | 7.4.2.2 a 7.4.5.6, p. 150-154 |
+| Bombas | Tres, dos de ellas para el caudal máximo; o dos en estaciones pequeñas | 7.4.6.4, p. 155 |
+| Cárcamo de agua cruda | No más de 30 min de detención | 7.4.6.1, p. 154 |
+| Cárcamo de agua tratada | Hasta 4 dosis al día; alarma bajo la entrada; impulsión hasta 1.5 m/s | 6.9.7 a 6.9.12, p. 129-130 |
+| Pozos: área | Tabla 34 (carga) o Tabla 29 (A = U × FC × AA) | 6.9.3, p. 128; 6.7.5, p. 122 |
+| Pozos: sistemas | Con más de 18,925 L al día, dos, cada uno con el 75 % del área | 6.7.2, p. 121 |
+| Pozos: terreno | Menos de 30 min por 2.5 cm; 3 m de suelo bajo el fondo | 6.5.2 y 6.5.4, p. 118-119 |
+| Pozos: forma | 1.50 m por dentro; 1.50 m entre pozos | 6.8.3 y 6.8.5, p. 124-125 |
+
+- **Unidades de aparato:** el Volumen II no las da para el desagüe. Se escriben en la entrada, y el
+  caudal sale de la curva de Hunter del IPC. Es un criterio externo y la salida lo declara.
+- **Encadenado:** un tramo suma las salidas que se le indiquen. El cárcamo toma el caudal máximo de un
+  tramo con `tramo_de_llegada`, y la parte del caudal diario que le toque con `fraccion_caudal`.
+- **Área del pozo:** la casilla de la Tabla 31 si existe; si no, π·D·h, con D igual al diámetro interior
+  más 0.60 m, sin salirse de las casillas vecinas. La casilla de 2.1 × 0.9 m imprime 4.4 m² y la geometría
+  da 5.9; se usa la impresa. Avisa si el área solo alcanza por el redondeo de la tabla.
+- **Dos sistemas:** el Código los pide de igual tamaño. Si sus áreas difieren hasta un 5 % avisa; más, no
+  cumple. El 5 % es criterio de la herramienta.
+- **Suelo sin ensayo:** con `tasa_medida` en `false` el resultado queda `INCOMPLETO`.
+- **Arrastre y velocidad de limpieza:** son criterios habituales, no artículos; solo dan avisos.
+
+Dos puntos del Código que conviene consultar:
+
+- **Tabla 34:** las dos columnas de carga no concuerdan. 1.2 gal/pie²·día son 48.9 L/m²·día y la
+  columna métrica imprime 0.03. Se usa la de galones y se avisa en cada resultado.
+- **6.8.5** remite a la Tabla 33 para el área de los pozos; la que la trae es la 31.
+
 ## Límites y procedencia
 
 Los valores están en `limites/*.json` con cláusula y página, leídos en la imagen del PDF oficial.
@@ -132,4 +167,4 @@ está el dato allí:
 |---|---|
 | `coincide` | El corpus trae el mismo texto; una prueba lo compara |
 | `cortado` | La cláusula del corpus se interrumpe antes del valor (los recorridos por grupo) |
-| `ausente` | El valor no está en el corpus (Tabla 8 del Volumen V; Tablas 16, 17, 18 y 51 y la fórmula de 7.5.4 del Volumen II) |
+| `ausente` | El valor no está en el corpus (Tabla 8 del Volumen V; Tablas 16, 17, 18, 19, 29, 31, 34, 47, 49 y 51 y la fórmula de 7.5.4 del Volumen II) |
