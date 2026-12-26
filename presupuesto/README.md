@@ -112,12 +112,20 @@ python presupuesto/cantidades.py --config mi_config.json --libro presupuesto.xls
   se abre para escribir y la salida no puede ser el mismo archivo. Si la salida
   ya existe hay que pasar `--sobrescribir`.
 - **Fórmulas.** Una celda de cantidad con fórmula no se pisa: sale en el informe
-  con la cantidad calculada. Lo mismo las celdas combinadas.
+  con la cantidad calculada. Lo mismo las celdas combinadas (la esquina superior
+  izquierda de una combinación es la celda real y esa sí se escribe).
+- **Sumas parciales.** Si un código tiene filas buenas y además filas no
+  numéricas o de unidad incompatible, su suma estaría incompleta: no se escribe
+  y sale en el informe como suma parcial no escrita.
 - **Errores.** Un código repetido en el libro detiene todo y no se escribe nada.
-  Los códigos se comparan como texto exacto, sin espacios en los extremos.
-- **Informe.** Cantidades escritas (con el valor anterior), fórmulas no pisadas,
-  códigos de la tabla sin partida, partidas sin cantidad, unidades
-  incompatibles, filas sin código, cantidades no numéricas y unidades asumidas.
+  Los códigos se comparan como texto exacto, sin espacios en los extremos. La
+  salida debe conservar la extensión del libro (`.xlsx` con `.xlsx`, `.xlsm` con
+  `.xlsm`), y el `--informe` se niega a escribirse sobre el libro, la salida,
+  las tablas o la configuración.
+- **Informe.** Cantidades escritas (con el valor anterior), sumas parciales no
+  escritas, fórmulas no pisadas, celdas combinadas, códigos de la tabla sin
+  partida, partidas sin cantidad, unidades incompatibles, filas sin código,
+  cantidades no numéricas y unidades asumidas.
 
 ## Límites que conviene saber
 
@@ -134,6 +142,14 @@ python presupuesto/cantidades.py --config mi_config.json --libro presupuesto.xls
   comillas no se admite.
 - Un código numérico en Excel (`101`) se compara como el texto `101`; `1.10`
   guardado como número se lee `1.1`. Es mejor que los códigos sean texto.
+- **Números escritos como texto.** Un número con los miles mal agrupados para el
+  separador declarado (`12,50` con decimal `.`, o `1.234,56` sin declarar la
+  coma) no se acepta: en `cantidades.py` sale en el informe como cantidad no
+  numérica y en `precios.py` la fila no se indexa. Así un `12,50` europeo nunca
+  se convierte en 1250.
+- Los JSON de `ejemplos/` muestran la forma de la configuración; apuntan a
+  libros que no existen en el repositorio, así que no se pueden ejecutar tal
+  cual. Las pruebas generan sus propios libros.
 
 ## Pruebas
 

@@ -153,11 +153,16 @@ class PruebasVolcado(BaseCantidades):
         self.assertAlmostEqual(valores["P-02"], round(10 * P2_POR_M2, 6))
         self.assertAlmostEqual(valores["P-03"], 1234.5)
         self.assertAlmostEqual(valores["P-04"], 20.0)
-        self.assertAlmostEqual(valores["P-05"], 5.0)
         escritas = {e["codigo"]: e for e in self.informe["escritas"]}
         self.assertEqual(escritas["P-01"]["celda"], "D3")
         self.assertEqual(escritas["P-02"]["anterior"], 5)
-        self.assertEqual(len(escritas), 5)
+        self.assertEqual(len(escritas), 4)
+
+    def test_una_suma_parcial_no_se_escribe_y_se_informa(self):
+        # P-05 tiene filas buenas y una fila no numérica: su suma sería parcial.
+        self.assertIsNone(self.valores()["P-05"])
+        parciales = self.informe["sumas_parciales_no_escritas"]
+        self.assertEqual([(p["codigo"], p["cantidad"]) for p in parciales], [("P-05", 5.0)])
 
     def test_no_toca_el_libro_de_entrada_ni_lo_demas(self):
         originales = self.valores(self.libro)
@@ -211,8 +216,47 @@ class PruebasErrores(BaseCantidades):
     def test_la_salida_no_puede_ser_el_libro_de_entrada(self):
         with self.assertRaises(cantidades.ErrorCantidades):
             cantidades.volcar(CONFIG, [self.muros], self.libro, self.libro)
+        if os.path.exists(self.libro.upper()):  # solo donde el sistema no distingue mayúsculas
+            with self.assertRaises(cantidades.ErrorCantidades):
+                cantidades.volcar(CONFIG, [self.muros], self.libro, self.libro.upper())
+
+    def test_la_salida_conserva_la_extension_del_libro(self):
         with self.assertRaises(cantidades.ErrorCantidades):
-            cantidades.volcar(CONFIG, [self.muros], self.libro, self.libro.upper())
+            cantidades.volcar(CONFIG, [self.muros], self.libro, self.salida[:-5] + ".xlsm")
+
+    def test_tabla_binaria_o_truncada_es_error(self):
+        ruta = os.path.join(self.dir, "binaria.txt")
+        with open(ruta, "wb") as archivo:
+            archivo.write(b"\xff\xfeA\x00B")  # UTF-16 con BOM y longitud impar
+        with self.assertRaises(cantidades.ErrorCantidades):
+            cantidades.leer_tabla(ruta, CONFIG["tablas"])
+
+    def test_configuracion_mal_tipada_es_error(self):
+        with self.assertRaises(cantidades.ErrorCantidades):
+            cantidades.tabla_unidades({"saco": ["peso", 0]})
+        mala = {"tablas": CONFIG["tablas"], "libro": dict(CONFIG["libro"], fila_inicial="dos")}
+        with self.assertRaises(cantidades.ErrorCantidades):
+            cantidades.volcar(mala, [self.muros], self.libro, self.salida)
+        mala = {"tablas": CONFIG["tablas"], "libro": dict(CONFIG["libro"], decimales="dos")}
+        with self.assertRaises(cantidades.ErrorCantidades):
+            cantidades.volcar(mala, [self.muros], self.libro, self.salida)
+
+    def test_celda_combinada_no_se_escribe_y_se_informa(self):
+        libro = load_workbook(self.libro)
+        libro["Presupuesto"].merge_cells("D5:D6")  # P-03 es la esquina; P-04 queda combinada
+        libro.save(self.libro)
+        libro.close()
+        informe = cantidades.volcar(CONFIG, [self.varios], self.libro, self.salida)
+        combinadas = informe["celdas_combinadas"]
+        self.assertEqual([c["codigo"] for c in combinadas], ["P-04"])
+        self.assertAlmostEqual(self.valores()["P-03"], 1234.5)
+
+    def test_tabla_con_punto_y_coma(self):
+        ruta = self.escribir(
+            "pyc.csv", "Tipo;Código de partida;Unidad;Cantidad\nRelleno;P-03;m³;1,234.50 m³\n", "utf-8"
+        )
+        lectura = cantidades.leer_tabla(ruta, CONFIG["tablas"])
+        self.assertAlmostEqual(lectura["filas"][0]["cantidad"], 1234.5)
 
     def test_no_sobrescribe_una_salida_existente_sin_permiso(self):
         cantidades.volcar(CONFIG, [self.muros], self.libro, self.salida)
@@ -248,7 +292,19 @@ class PruebasCli(BaseCantidades):
         self.assertIn("X-99", salida)
         self.assertAlmostEqual(self.valores()["P-01"], 20.0)
         with open(informe, encoding="utf-8") as archivo:
-            self.assertEqual(len(json.load(archivo)["escritas"]), 5)
+            self.assertEqual(len(json.load(archivo)["escritas"]), 4)
+
+    def test_cli_no_escribe_el_informe_sobre_los_archivos_del_volcado(self):
+        config = os.path.join(self.dir, "config.json")
+        with open(config, "w", encoding="utf-8") as archivo:
+            json.dump(CONFIG, archivo)
+        codigo, _ = self.ejecutar(
+            ["--config", config, "--libro", self.libro, "--salida", self.salida,
+             "--informe", self.libro, self.muros]
+        )
+        self.assertEqual(codigo, 2)
+        self.assertFalse(os.path.exists(self.salida))
+        load_workbook(self.libro).close()  # el libro sigue siendo un xlsx legible
 
     def test_cli_devuelve_2_si_hay_error(self):
         config = os.path.join(self.dir, "config.json")

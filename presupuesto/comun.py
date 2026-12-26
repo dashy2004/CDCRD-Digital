@@ -25,7 +25,9 @@ def normalizar_unidad(unidad: Any) -> str:
 
 
 def a_numero(valor: Any, separador_decimal: str = ".") -> float | None:
-    """Convierte a número o devuelve None. Los booleanos y el texto libre no son números.
+    """Convierte a número o devuelve None. Los booleanos, el texto libre, los espacios
+    dentro del número y los miles mal agrupados no son números: '12,50' con decimal '.'
+    o '1.234,56' sin declarar la coma devuelven None, no un número multiplicado.
 
     Con separador_decimal '.', la coma es separador de miles; con ',', lo es el punto.
     """
@@ -34,17 +36,25 @@ def a_numero(valor: Any, separador_decimal: str = ".") -> float | None:
     if isinstance(valor, (int, float)):
         return float(valor)
     texto = str(valor).strip()
-    if not _NUMERO.fullmatch(texto):
+    if not _NUMERO.fullmatch(texto) or re.search(r"\d\s+[\d.,]", texto):
         return None
     texto = re.sub(r"[^\d.,\-]", "", texto)
-    if separador_decimal == ",":
-        texto = texto.replace(".", "").replace(",", ".")
-    else:
-        texto = texto.replace(",", "")
-    try:
-        return float(texto)
-    except ValueError:
+    miles, decimal = (",", ".") if separador_decimal != "," else (".", ",")
+    entero, hay_decimal, fraccion = texto.partition(decimal)
+    if hay_decimal and (not fraccion or decimal in fraccion or miles in fraccion):
         return None
+    negativo = entero.startswith("-")
+    cuerpo = entero.lstrip("-")
+    if "-" in cuerpo:
+        return None
+    if miles in cuerpo:
+        grupos = cuerpo.split(miles)
+        if not 1 <= len(grupos[0]) <= 3 or any(len(grupo) != 3 for grupo in grupos[1:]):
+            return None
+        cuerpo = "".join(grupos)
+    if not cuerpo and not fraccion:
+        return None
+    return float(f"{'-' if negativo else ''}{cuerpo or '0'}.{fraccion or '0'}")
 
 
 def cargar_json(ruta: str) -> dict:

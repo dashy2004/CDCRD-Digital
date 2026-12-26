@@ -50,6 +50,8 @@ def _columnas(fuente: dict) -> dict[str, int]:
     if faltan:
         raise ErrorPrecios(f"a la fuente le falta: {', '.join(faltan)}")
     letras = fuente["columnas"]
+    if not isinstance(letras, dict):
+        raise ErrorPrecios("'columnas' debe ser un objeto JSON con una letra por campo")
     if "descripcion" not in letras or not {"precio_sin_itbis", "precio_con_itbis"} & set(letras):
         raise ErrorPrecios("la fuente necesita 'descripcion' y 'precio_sin_itbis' o 'precio_con_itbis'")
     try:
@@ -80,7 +82,15 @@ def _texto(valor: Any) -> str | None:
 def _leer_fuente(fuente: dict, base: str | None) -> list[dict]:
     columnas = _columnas(fuente)
     decimal = fuente.get("separador_decimal", ".")
-    inicio = int(fuente.get("fila_inicial", 2))
+    try:
+        inicio = int(fuente.get("fila_inicial", 2))
+    except (TypeError, ValueError) as error:
+        raise ErrorPrecios(
+            f"'fila_inicial' no es un número en la fuente: {fuente.get('fila_inicial')!r}") from error
+    tasa = fuente.get("tasa_itbis")
+    if tasa is not None and (isinstance(tasa, bool) or not isinstance(tasa, (int, float))
+                             or not 0 <= tasa < 1):
+        raise ErrorPrecios(f"'tasa_itbis' debe ser un número entre 0 y 1 (0.18 = 18 %): {tasa!r}")
     ruta = _ruta(fuente["archivo"], base)
     registros = []
 
@@ -90,7 +100,13 @@ def _leer_fuente(fuente: dict, base: str | None) -> list[dict]:
 
     with closing(_abrir(ruta)) as libro:
         hoja = _hoja(libro, fuente["hoja"], ruta)
-        for numero, fila in enumerate(hoja.iter_rows(min_row=inicio, values_only=True), inicio):
+        try:
+            filas = list(hoja.iter_rows(min_row=inicio, values_only=True))
+        except ErrorEntrada:
+            raise
+        except Exception as error:  # la lectura diferida puede fallar con el archivo dañado
+            raise ErrorPrecios(f"no se pudo leer el archivo {ruta}: {error}") from error
+        for numero, fila in enumerate(filas, inicio):
             sin = a_numero(celda(fila, "precio_sin_itbis"), decimal)
             con = a_numero(celda(fila, "precio_con_itbis"), decimal)
             descripcion = celda(fila, "descripcion")
@@ -98,7 +114,7 @@ def _leer_fuente(fuente: dict, base: str | None) -> list[dict]:
                 continue
             columna = columnas["precio_sin_itbis" if sin is not None else "precio_con_itbis"]
             itbis = a_numero(celda(fila, "itbis"), decimal)
-            sin, itbis, con = _montos(sin, itbis, con, fuente.get("tasa_itbis"))
+            sin, itbis, con = _montos(sin, itbis, con, tasa)
             registros.append({
                 "fuente": fuente.get("nombre", fuente["archivo"]),
                 "archivo": fuente["archivo"], "hoja": fuente["hoja"], "fila": numero,
@@ -140,10 +156,10 @@ def _coordenada(celda: str) -> tuple[int, int] | None:
         return None
 
 
-def _comparar(valor: Any, esperado: float, tolerancia: float) -> dict:
+def _comparar(valor: Any, esperado: float, tolerancia: float, separador_decimal: str = ".") -> dict:
     if valor is None or valor == "":
         return {"motivo": "la celda está vacía"}
-    numero = a_numero(valor)
+    numero = a_numero(valor, separador_decimal)
     if numero is None:
         return {"encontrado": valor, "motivo": f"la celda no es numérica: '{valor}'"}
     diferencia = round(numero - esperado, 6)
@@ -152,27 +168,33 @@ def _comparar(valor: Any, esperado: float, tolerancia: float) -> dict:
     return {"encontrado": numero, "diferencia": diferencia, "coincide": coincide, "motivo": motivo}
 
 
-def _auditar_archivo(ruta: str, por_hoja: dict[str, list[dict]], tolerancia: float) -> None:
+def _auditar_archivo(
+    ruta: str, por_hoja: dict[str, list[dict]], tolerancia: float, separador_decimal: str = "."
+) -> None:
     """Completa los resultados de un archivo leyendo cada hoja en una sola pasada."""
     with closing(_abrir(ruta)) as libro:
         for nombre, grupo in por_hoja.items():
             try:
                 hoja = _hoja(libro, nombre, ruta)
+                pedidas = {_coordenada(resultado["celda"]) for resultado in grupo}
+                primera, ultima = min(f for f, _ in pedidas), max(f for f, _ in pedidas)
+                filas = hoja.iter_rows(min_row=primera, max_row=ultima, values_only=True)
+                valores = {}
+                for numero, fila in enumerate(filas, primera):
+                    for pedida, columna in pedidas:
+                        if pedida == numero and columna <= len(fila):
+                            valores[(numero, columna)] = fila[columna - 1]
             except ErrorPrecios as error:
                 for resultado in grupo:
                     resultado["motivo"] = str(error)
                 continue
-            pedidas = {_coordenada(resultado["celda"]) for resultado in grupo}
-            primera, ultima = min(f for f, _ in pedidas), max(f for f, _ in pedidas)
-            filas = hoja.iter_rows(min_row=primera, max_row=ultima, values_only=True)
-            valores = {}
-            for numero, fila in enumerate(filas, primera):
-                for pedida, columna in pedidas:
-                    if pedida == numero and columna <= len(fila):
-                        valores[(numero, columna)] = fila[columna - 1]
+            except Exception as error:  # la lectura diferida puede fallar con el archivo dañado
+                for resultado in grupo:
+                    resultado["motivo"] = f"no se pudo leer la hoja '{nombre}' de {ruta}: {error}"
+                continue
             for resultado in grupo:
                 valor = valores.get(_coordenada(resultado["celda"]))
-                resultado.update(_comparar(valor, resultado["esperado"], tolerancia))
+                resultado.update(_comparar(valor, resultado["esperado"], tolerancia, separador_decimal))
 
 
 def auditar(
@@ -194,7 +216,7 @@ def auditar(
             hojas.setdefault(resultado["hoja"], []).append(resultado)
     for archivo, por_hoja in por_archivo.items():
         try:
-            _auditar_archivo(_ruta(archivo, base), por_hoja, tolerancia)
+            _auditar_archivo(_ruta(archivo, base), por_hoja, tolerancia, separador_decimal)
         except ErrorPrecios as error:
             for grupo in por_hoja.values():
                 for resultado in grupo:
@@ -245,9 +267,9 @@ def _cli_buscar(args: argparse.Namespace) -> int:
     base = os.path.dirname(os.path.abspath(args.config))
     indice = cargar_indice(cargar_json(args.config), base)
     resultados = buscar(indice, " ".join(args.texto), args.unidad)
-    mostrados = resultados[: args.max] if args.max else resultados
+    mostrados = resultados[: args.max] if args.max > 0 else resultados
     if args.json:
-        print(json.dumps(mostrados, ensure_ascii=False, indent=2))
+        print(json.dumps(mostrados, ensure_ascii=False, indent=2, default=str))
         return 0
     for registro in mostrados:
         print(_linea(registro))
@@ -264,7 +286,8 @@ def _cli_auditar(args: argparse.Namespace) -> int:
         f"NO COINCIDE | {r['archivo']} | {r['hoja']} | {r['celda']} | esperado "
         f"{_monto(r['esperado'])} | encontrado {r['encontrado']} | {r['motivo']}" for r in malos
     ] + [f"Coinciden {len(resultados) - len(malos)} de {len(resultados)}."]
-    print(json.dumps(resultados, ensure_ascii=False, indent=2) if args.json else "\n".join(lineas))
+    print(json.dumps(resultados, ensure_ascii=False, indent=2, default=str)
+          if args.json else "\n".join(lineas))
     return 1 if malos else 0
 
 

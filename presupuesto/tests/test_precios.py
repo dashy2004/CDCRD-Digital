@@ -1,6 +1,7 @@
 """Pruebas de precios.py. Todos los datos son inventados y viven en un directorio temporal."""
 import contextlib
 import csv
+import datetime
 import io
 import json
 import os
@@ -35,6 +36,8 @@ def crear_libro_mano_de_obra(ruta):
     hoja.append(["Colocación de cerámica en piso", "m2", 250])
     hoja.append(["Excavación a mano", "m3", 800])
     hoja.append(["Pintura (exenta)", "m2", True])
+    hoja.append(["Mortero (precio en texto europeo)", "m2", "801,50"])
+    hoja["E2"] = datetime.date(2001, 3, 4)
     libro.save(ruta)
 
 
@@ -143,6 +146,23 @@ class PruebasIndice(BaseConLibros):
         with self.assertRaises(precios.ErrorPrecios):
             precios.cargar_indice({"fuentes": []}, self.dir)
 
+    def test_configuracion_mal_tipada_es_error(self):
+        fuente = dict(self.config["fuentes"][0], fila_inicial="dos")
+        with self.assertRaises(precios.ErrorPrecios):
+            precios.cargar_indice({"fuentes": [fuente]}, self.dir)
+        fuente = dict(self.config["fuentes"][1], tasa_itbis="0.18")
+        with self.assertRaises(precios.ErrorPrecios):
+            precios.cargar_indice({"fuentes": [fuente]}, self.dir)
+        fuente = dict(self.config["fuentes"][1], tasa_itbis=18)
+        with self.assertRaises(precios.ErrorPrecios):
+            precios.cargar_indice({"fuentes": [fuente]}, self.dir)
+        fuente = dict(self.config["fuentes"][0], columnas=["A", "B"])
+        with self.assertRaises(precios.ErrorPrecios):
+            precios.cargar_indice({"fuentes": [fuente]}, self.dir)
+
+    def test_un_precio_con_miles_mal_agrupados_no_se_indexa(self):
+        self.assertEqual(precios.buscar(self.indice, "mortero"), [])
+
     def test_hoja_o_archivo_inexistente_es_error(self):
         fuente = dict(self.config["fuentes"][0], hoja="No existe")
         with self.assertRaises(precios.ErrorPrecios):
@@ -176,6 +196,15 @@ class PruebasAuditoria(BaseConLibros):
         vacia = precios.verificar_celda("materiales.xlsx", "Materiales", "Z99", 10, base=self.dir)
         self.assertFalse(vacia["coincide"])
         self.assertIsNone(vacia["encontrado"])
+
+    def test_auditar_una_celda_de_texto_respeta_el_separador_decimal(self):
+        fila = {"archivo": "mano de obra.xlsx", "hoja": "MO", "celda": "C6", "precio": "801,50"}
+        con_coma = precios.auditar([fila], base=self.dir, separador_decimal=",")
+        self.assertTrue(con_coma[0]["coincide"])
+        self.assertAlmostEqual(con_coma[0]["encontrado"], 801.5)
+        con_punto = precios.auditar([dict(fila, precio="801.50")], base=self.dir)
+        self.assertFalse(con_punto[0]["coincide"])
+        self.assertIn("no es numérica", con_punto[0]["motivo"])
 
     def test_auditar_varias_filas_y_errores(self):
         filas = [
@@ -236,6 +265,13 @@ class PruebasCli(BaseConLibros):
         self.assertEqual(codigo, 1)
         self.assertIn("1 de 2", salida)
         self.assertIn("C4", salida)
+
+    def test_auditar_json_admite_celdas_con_fecha(self):
+        ruta = self.escribir_csv([["mano de obra.xlsx", "MO", "E2", "1"]])
+        codigo, salida = self.ejecutar(["auditar", ruta, "--json"])
+        self.assertEqual(codigo, 1)
+        datos = json.loads(salida)
+        self.assertIn("no es numérica", datos[0]["motivo"])
 
     def test_auditar_csv_sin_columnas_devuelve_2(self):
         ruta = os.path.join(self.dir, "malo.csv")

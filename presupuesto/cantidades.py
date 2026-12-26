@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import os
 import re
 import sys
@@ -31,9 +32,9 @@ UNIDADES = {alias: (familia, factor) for familia, factor, lista in _GRUPOS for a
 PREFIJOS_TOTAL = ("total general", "grand total")
 DELIMITADORES = ("\t", ";", ",")
 _CANTIDAD = re.compile(r"([-+]?[\d.,\s]*\d)\s*(.*)", re.S)
-LISTAS = ("escritas", "formulas_no_pisadas", "celdas_combinadas", "codigos_sin_partida",
-          "partidas_sin_cantidad", "unidades_incompatibles", "filas_sin_codigo",
-          "cantidades_no_numericas", "unidades_asumidas")
+LISTAS = ("escritas", "sumas_parciales_no_escritas", "formulas_no_pisadas", "celdas_combinadas",
+          "codigos_sin_partida", "partidas_sin_cantidad", "unidades_incompatibles",
+          "filas_sin_codigo", "cantidades_no_numericas", "unidades_asumidas")
 
 
 class ErrorCantidades(ErrorEntrada):
@@ -46,9 +47,12 @@ def tabla_unidades(extra: dict | None = None) -> dict[str, tuple[str, float]]:
     for alias, definicion in (extra or {}).items():
         try:
             familia, factor = definicion
-            unidades[normalizar_unidad(alias)] = (str(familia), float(factor))
+            factor = float(factor)
         except (TypeError, ValueError) as error:
             raise ErrorCantidades(f"unidad mal definida en la configuración: '{alias}'") from error
+        if not math.isfinite(factor) or factor <= 0:
+            raise ErrorCantidades(f"el factor de la unidad '{alias}' debe ser mayor que cero: {factor!r}")
+        unidades[normalizar_unidad(alias)] = (str(familia), factor)
     return unidades
 
 
@@ -78,14 +82,19 @@ def _leer_texto(ruta: str) -> str:
             datos = archivo.read()
     except OSError as error:
         raise ErrorCantidades(f"no se pudo leer la tabla {ruta}: {error}") from error
-    if datos[:2] in (b"\xff\xfe", b"\xfe\xff"):
-        return datos.decode("utf-16")
-    if b"\x00" in datos[:200]:
-        return datos.decode("utf-16-le")
     try:
-        return datos.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return datos.decode("cp1252")
+        if datos[:2] in (b"\xff\xfe", b"\xfe\xff"):
+            return datos.decode("utf-16")
+        if b"\x00" in datos[:200]:
+            return datos.decode("utf-16-le")
+        try:
+            return datos.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            return datos.decode("cp1252")
+    except UnicodeDecodeError as error:
+        raise ErrorCantidades(
+            f"la tabla {ruta} no es texto legible (¿es un archivo binario o está truncado?): {error}"
+        ) from error
 
 
 def _celdas(linea: str, delimitador: str) -> list[str]:
@@ -152,9 +161,13 @@ def _partidas(hoja, config: dict) -> dict[str, dict]:
                    for clave in ("codigo", "unidad", "cantidad")}
     except (KeyError, ValueError) as error:
         raise ErrorCantidades(f"en 'libro' falta o no es válida la columna: {error}") from error
+    try:
+        inicio = int(config.get("fila_inicial", 2))
+    except (TypeError, ValueError) as error:
+        raise ErrorCantidades(f"'fila_inicial' no es un número: {config.get('fila_inicial')!r}") from error
     partidas: dict[str, dict] = {}
     repetidos: dict[str, list[int]] = {}
-    for fila in range(int(config.get("fila_inicial", 2)), hoja.max_row + 1):
+    for fila in range(inicio, hoja.max_row + 1):
         codigo = _codigo(hoja.cell(fila, columna["codigo"]).value)
         if not codigo:
             continue
@@ -192,7 +205,9 @@ def _sumar(filas: list[dict], partidas: dict, unidades: dict, informe: dict) -> 
     return sumas
 
 
-def _escribir(sumas: dict[str, float], partidas: dict, decimales: int, informe: dict) -> None:
+def _escribir(
+    sumas: dict[str, float], partidas: dict, decimales: int, informe: dict, parciales: set[str]
+) -> None:
     for codigo, partida in partidas.items():
         celda = partida["celda"]
         dato = {"codigo": codigo, "fila": partida["fila"], "celda": celda.coordinate, "unidad": partida["unidad"]}
@@ -200,7 +215,9 @@ def _escribir(sumas: dict[str, float], partidas: dict, decimales: int, informe: 
             informe["partidas_sin_cantidad"].append(dato)
             continue
         dato["cantidad"] = round(sumas[codigo], decimales)
-        if isinstance(celda, MergedCell):
+        if codigo in parciales:
+            informe["sumas_parciales_no_escritas"].append(dato)
+        elif isinstance(celda, MergedCell):
             informe["celdas_combinadas"].append(dato)
         elif celda.data_type == "f":
             informe["formulas_no_pisadas"].append({**dato, "formula": str(celda.value)})
@@ -217,6 +234,9 @@ def _comprobar_rutas(libro: str, salida: str, sobrescribir: bool) -> None:
         raise ErrorCantidades("la salida no puede ser el libro de entrada: se escribe en una copia")
     if os.path.exists(salida) and not sobrescribir:
         raise ErrorCantidades(f"la salida ya existe: {salida} (use --sobrescribir si es intencional)")
+    extension = os.path.splitext(libro)[1].lower()
+    if os.path.splitext(salida)[1].lower() != extension:
+        raise ErrorCantidades(f"la salida debe conservar la extensión del libro ({extension}): {salida}")
 
 
 def volcar(config: dict, tablas: list[str], libro: str, salida: str, sobrescribir: bool = False) -> dict:
@@ -243,9 +263,15 @@ def volcar(config: dict, tablas: list[str], libro: str, salida: str, sobrescribi
     try:
         if en_libro["hoja"] not in excel.sheetnames:
             raise ErrorCantidades(f"no existe la hoja '{en_libro['hoja']}' en el libro")
+        try:
+            decimales = int(en_libro.get("decimales", 6))
+        except (TypeError, ValueError) as error:
+            raise ErrorCantidades(f"'decimales' no es un número: {en_libro.get('decimales')!r}") from error
         partidas = _partidas(excel[en_libro["hoja"]], en_libro)
         sumas = _sumar(filas, partidas, unidades, informe)
-        _escribir(sumas, partidas, int(en_libro.get("decimales", 6)), informe)
+        parciales = {f["codigo"] for f in informe["unidades_incompatibles"]} | {
+            f["codigo"] for f in informe["cantidades_no_numericas"]}
+        _escribir(sumas, partidas, decimales, informe, parciales)
         excel.save(salida)
     finally:
         excel.close()
@@ -273,6 +299,14 @@ def main(argumentos: list[str] | None = None) -> int:
     analizador.add_argument("--informe", help="guarda además el informe en JSON")
     analizador.add_argument("--sobrescribir", action="store_true", help="permite reemplazar la salida")
     args = analizador.parse_args(argumentos)
+    if args.informe:
+        objetivo = os.path.normcase(os.path.abspath(args.informe))
+        for ruta in (args.config, args.libro, args.salida, *args.tablas):
+            misma = objetivo == os.path.normcase(os.path.abspath(ruta))
+            if misma or (os.path.exists(args.informe) and os.path.exists(ruta)
+                         and os.path.samefile(args.informe, ruta)):
+                print(f"Error: el informe no puede escribirse sobre {ruta}", file=sys.stderr)
+                return 2
     try:
         informe = volcar(cargar_json(args.config), args.tablas, args.libro, args.salida, args.sobrescribir)
         if args.informe:

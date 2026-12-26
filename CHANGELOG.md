@@ -18,7 +18,9 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
 - `presupuesto/cantidades.py` pasa las cantidades de tablas de planificación de
   Revit (CSV o TSV) a las partidas de un libro de Excel: suma por código,
   convierte unidades, escribe en una copia sin pisar fórmulas ni celdas
-  combinadas e informa todo lo que no pudo asignar.
+  combinadas e informa todo lo que no pudo asignar. Una suma que quedaría
+  incompleta no se escribe, y un número con los miles mal agrupados
+  (`12,50` con decimal `.`) se rechaza en vez de leerse multiplicado.
 
 ## [0.2.0] - 2026-12-24
 
