@@ -60,3 +60,9 @@ jobs:
         run: python -m pytest mcp/civil3d/tests -q
         env:
           PYTHONPATH: mcp/civil3d/src
+      - name: Install budget tools test dependencies
+        run: python -m pip install openpyxl
+      - name: Budget price tracing and quantities tests (no Excel)
+        run: python -m unittest discover -s presupuesto/tests -v
+        env:
+          PYTHONPATH: presupuesto

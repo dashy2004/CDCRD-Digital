@@ -9,6 +9,13 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
 
 ## Sin publicar
 
+### Presupuesto
+
+- Herramientas de presupuesto (`presupuesto/`): `precios.py` busca precios en
+  libros xlsx con rastro hasta su celda de origen (archivo, hoja, celda, fecha,
+  ITBIS) y audita un presupuesto contra esas celdas, solo lectura. Pruebas
+  offline con libros inventados.
+
 ## [0.2.0] - 2026-12-24
 
 ### Portada y créditos
