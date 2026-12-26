@@ -4,8 +4,8 @@
 Se ejecuta dentro de Revit (pyRevit Routes / IronPython 3), POR ETAPAS, para que cada
 llamada dure poco. Variables globales que espera:
   DATOS  ruta del JSON (metros)
-  ETAPAS lista con: nuevo, base, vigas, tablero, apoyos, estribos, pilas, cables,
-         vistas, cotas, tablas, laminas, exportar
+  ETAPAS lista con: nuevo, base, vigas, tablero, apoyos, estribos, pilotes, pilas, cables,
+         vistas, cotas, tablas, laminas, exportar, comprobar, entregar
   CODIGO carpeta de este script (para importar puente_datos)
   LIB    (opcional) carpeta de la libreria de familias de Revit
 Cada etapa anota su avance en la carpeta 'salida', junto al .rvt (archivo *-progreso.log).
@@ -18,10 +18,13 @@ from System.Collections.Generic import List
 
 import sys
 sys.path.insert(0, CODIGO)
+sys.modules.pop("puente_datos", None)
 import puente_datos
 
 sys.modules.pop("revit_comun", None)  # registro y avisos nuevos en cada llamada
 import revit_comun
+sys.modules.pop("revit_entrega", None)
+import revit_entrega
 from revit_comun import (DB, M, LOG, AVISOS, P, seq, log, transaccion, tipos, nombre_de, cargar_familia, comentar, marcar,
                          marca, tipo_vista, seccion, vista, nota)
 
@@ -100,6 +103,7 @@ N, SEP, GAP, YS, W = PU.n, PU.sep, PU.holgura, PU.ys, PU.ancho
 E_LOSA, CANTO = PU.e_losa, PU.canto
 Z_VIGA_TOP, Z_FONDO, Z_ASIENTO, Z_CIM = PU.z_viga_top, PU.z_fondo, PU.z_asiento, PU.z_cim
 EST = D["estribo"]
+VUELO = D.get("vuelo_tablero_m", 0.0)
 
 def buscar_doc():
     for d in APP.Documents:
@@ -138,6 +142,7 @@ def e_nuevo():
         for d in APP.Documents:
             if d.PathName and d.PathName.lower() == SALIDA.lower():
                 raise Exception("ya hay un proyecto abierto en %s: cambia 'salida' o cierralo" % SALIDA)
+    revit_entrega.limpiar_salidas(CARPETA, BASE_NOM)
     log("creando proyecto desde la plantilla")
     doc = APP.NewProjectDocument(BASE + r"\Templates\English\Structural Analysis-DefaultMetric.rte")
     log("proyecto creado, guardando")
@@ -195,109 +200,169 @@ def e_tablero(doc):
         niv = niveles(doc)
         ft = tipo_compuesto(doc, DB.FloorType, lambda t: not t.IsFoundationSlab and t.GetCompoundStructure() is not None,
                             "LOSA-TABLERO-%dcm" % round(E_LOSA * 100), E_LOSA)
-        piso = DB.Floor.Create(doc, seq(DB.CurveLoop, [rect_loop(0.0, -W / 2, L, W / 2, 0.0)]), ft.Id, niv["TABLERO"].Id, True, None, 0.0)
+        piso = DB.Floor.Create(doc, seq(DB.CurveLoop, [rect_loop(-VUELO, -W / 2, L + VUELO, W / 2, 0.0)]), ft.Id, niv["TABLERO"].Id, True, None, 0.0)
         comentar(piso, "Losa de tablero")
+        marcar(piso, "losa")
         br = D["baranda"]
         wt = tipo_compuesto(doc, DB.WallType, muro_basico, "BARANDA-%dcm" % round(br["ancho_m"] * 100), br["ancho_m"])
-        for y in (-W / 2 + br["ancho_m"] / 2, W / 2 - br["ancho_m"] / 2):
-            w = DB.Wall.Create(doc, DB.Line.CreateBound(P(0, y, 0), P(L, y, 0)), wt.Id, niv["TABLERO"].Id, br["alto_m"] * M, 0.0, False, False)
+        for lado, y in (("der", -W / 2 + br["ancho_m"] / 2), ("izq", W / 2 - br["ancho_m"] / 2)):
+            w = DB.Wall.Create(doc, DB.Line.CreateBound(P(-VUELO, y, 0), P(L + VUELO, y, 0)), wt.Id, niv["TABLERO"].Id, br["alto_m"] * M, 0.0, False, False)
             comentar(w, "Baranda (dimension supuesta)")
+            marcar(w, "barrera-%s" % lado)
 
     transaccion(doc, "losa y barandas", f)
 
 
-def familia_apoyo():
-    """Familia propia del apoyo: prisma centrado. Devuelve la ruta .rfa."""
-    a = D["apoyo"]
+def familia_prisma(nombre, categoria, alto, curvas):
+    """Familia propia de un prisma vertical desde z = 0. `curvas` da el contorno. Devuelve la ruta .rfa."""
     carpeta = os.path.join(os.path.dirname(SALIDA), "familias")
     if not os.path.isdir(carpeta):
         os.makedirs(carpeta)
-    destino = os.path.join(carpeta, "APOYO-%dx%d.rfa" % (round(a["largo_m"] * 100), round(a["ancho_m"] * 100)))
-    log("familia de apoyo: documento nuevo")
-    fdoc = APP.NewFamilyDocument(BASE + r"\Family Templates\English\Metric Generic Model.rft")
+    destino = os.path.join(carpeta, nombre + ".rfa")
+    log("familia %s: documento nuevo" % nombre)
+    plantilla = BASE + r"\Family Templates\English\Metric %s.rft" % (
+        "Structural Foundation" if categoria == "OST_StructuralFoundation" else "Generic Model")
+    fdoc = APP.NewFamilyDocument(plantilla)
 
     def f():
         try:
-            cat = fdoc.Settings.Categories.get_Item(DB.BuiltInCategory.OST_BridgeBearings)
+            cat = fdoc.Settings.Categories.get_Item(getattr(DB.BuiltInCategory, categoria))
             fdoc.OwnerFamily.FamilyCategory = cat
             log("categoria de la familia: %s" % cat.Name)
         except Exception as e:
-            log("categoria de puente no admitida: %s" % str(e)[:150])
+            log("categoria %s no admitida: %s" % (categoria, str(e)[:150]))
         plano = DB.SketchPlane.Create(fdoc, DB.Plane.CreateByNormalAndOrigin(DB.XYZ.BasisZ, DB.XYZ.Zero))
-        lx, ly = a["largo_m"] / 2, a["ancho_m"] / 2
-        esq = [(-lx, -ly), (lx, -ly), (lx, ly), (-lx, ly)]
         lazo = DB.CurveArray()
-        for i in range(4):
-            p, q = esq[i], esq[(i + 1) % 4]
-            lazo.Append(DB.Line.CreateBound(P(p[0], p[1], 0), P(q[0], q[1], 0)))
+        for c in curvas():
+            lazo.Append(c)
         perfil = DB.CurveArrArray()
         perfil.Append(lazo)
-        fdoc.FamilyCreate.NewExtrusion(True, perfil, plano, a["alto_m"] * M)
+        fdoc.FamilyCreate.NewExtrusion(True, perfil, plano, alto * M)
 
     # solo se cierra el documento de familia que esta funcion acaba de crear
     try:
-        transaccion(fdoc, "familia de apoyo", f)
+        transaccion(fdoc, "familia " + nombre, f)
         so = DB.SaveAsOptions()
         so.OverwriteExistingFile = True
         fdoc.SaveAs(destino, so)
     finally:
         fdoc.Close(False)
-    log("familia de apoyo guardada %s" % destino)
+    log("familia guardada %s" % destino)
     return destino
+
+
+def familia_apoyo():
+    a = D["apoyo"]
+
+    def curvas():
+        lx, ly = a["largo_m"] / 2, a["ancho_m"] / 2
+        esq = [(-lx, -ly), (lx, -ly), (lx, ly), (-lx, ly)]
+        return [DB.Line.CreateBound(P(esq[i][0], esq[i][1], 0), P(esq[(i + 1) % 4][0], esq[(i + 1) % 4][1], 0)) for i in range(4)]
+
+    return familia_prisma("APOYO-%dx%d" % (round(a["largo_m"] * 100), round(a["ancho_m"] * 100)), "OST_BridgeBearings", a["alto_m"], curvas)
+
+
+def colocar(doc, rfa, puntos, nivel, tipo_estructural):
+    """Coloca la familia en (marca, x, y, z base) y corrige la cota si Revit la toma del nivel."""
+    fam = cargar_familia(doc, rfa)
+    tipo = doc.GetElement(list(fam.GetFamilySymbolIds())[0])
+    if not tipo.IsActive:
+        tipo.Activate()
+        doc.Regenerate()
+    puestos = []
+    for nombre, x, y, z in puntos:
+        inst = doc.Create.NewFamilyInstance(P(x, y, z), tipo, nivel, tipo_estructural)
+        marcar(inst, nombre)
+        puestos.append((inst, z))
+    doc.Regenerate()
+    movidos = 0
+    for inst, z in puestos:
+        dz = z - inst.get_BoundingBox(None).Min.Z / M
+        if abs(dz) > 1e-4:
+            DB.ElementTransformUtils.MoveElement(doc, inst.Id, P(0, 0, dz))
+            movidos += 1
+    log("colocados %d (corregidos en cota: %d)" % (len(puestos), movidos))
+    return [inst for inst, z in puestos]
 
 
 def e_apoyos(doc):
     rfa = familia_apoyo()
 
     def f():
-        niv = niveles(doc)
-        a = D["apoyo"]
-        fam = cargar_familia(doc, rfa)
-        tipo = doc.GetElement(list(fam.GetFamilySymbolIds())[0])
-        if not tipo.IsActive:
-            tipo.Activate()
-            doc.Regenerate()
-        puestos = []
-        for x, y, viga, tramo, extremo in PU.apoyos():
-            inst = doc.Create.NewFamilyInstance(P(x, y, Z_ASIENTO), tipo, niv["ASIENTO"], DB.Structure.StructuralType.NonStructural)
-            marcar(inst, "AP-V%02d-T%d-%s" % (viga, tramo, extremo))
-            puestos.append(inst)
-        doc.Regenerate()
-        movidos = 0
-        for inst in puestos:
-            dz = Z_ASIENTO - inst.Location.Point.Z / M
-            if abs(dz) > 1e-4:
-                DB.ElementTransformUtils.MoveElement(doc, inst.Id, P(0, 0, dz))
-                movidos += 1
-        log("apoyos colocados %d (corregidos en cota: %d)" % (len(puestos), movidos))
+        puntos = [("AP-V%02d-T%d-%s" % (viga, tramo, extremo), x, y, Z_ASIENTO) for x, y, viga, tramo, extremo in PU.apoyos()]
+        colocar(doc, rfa, puntos, niveles(doc)["ASIENTO"], DB.Structure.StructuralType.NonStructural)
 
     transaccion(doc, "apoyos", f)
+
+
+def clase_ifc(e, clase):
+    p = e.get_Parameter(DB.BuiltInParameter.IFC_EXPORT_ELEMENT_AS)
+    if p is None or p.IsReadOnly:
+        log("no se puede fijar la clase IFC %s" % clase)
+    else:
+        p.Set(clase)
+
+
+def muro_de_caja(doc, caja, nombre_tipo, nivel, z_nivel):
+    """Muro que ocupa la caja (x0, x1, y0, y1, z0, z1); corre por su lado largo en planta."""
+    x0, x1, y0, y1, z0, z1 = caja
+    a_lo_ancho = (y1 - y0) >= (x1 - x0)
+    espesor = (x1 - x0) if a_lo_ancho else (y1 - y0)
+    tipo = tipo_compuesto(doc, DB.WallType, muro_basico, "%s-%dcm" % (nombre_tipo, round(espesor * 100)), espesor)
+    if a_lo_ancho:
+        eje = DB.Line.CreateBound(P((x0 + x1) / 2.0, y0, z0), P((x0 + x1) / 2.0, y1, z0))
+    else:
+        eje = DB.Line.CreateBound(P(x0, (y0 + y1) / 2.0, z0), P(x1, (y0 + y1) / 2.0, z0))
+    muro = DB.Wall.Create(doc, eje, tipo.Id, nivel.Id, (z1 - z0) * M, (z0 - z_nivel) * M, False, True)
+    for k in (0, 1):
+        DB.WallUtils.DisallowWallJoinAtEnd(muro, k)
+    return muro
 
 
 def e_estribos(doc):
     def f():
         niv = niveles(doc)
-        cuerpo = tipo_compuesto(doc, DB.WallType, muro_basico, "ESTRIBO-CUERPO-%dcm" % round(EST["cuerpo_m"] * 100), EST["cuerpo_m"])
-        esp = tipo_compuesto(doc, DB.WallType, muro_basico, "ESTRIBO-ESPALDAR-%dcm" % round(EST["espaldar_m"] * 100), EST["espaldar_m"])
         zap = tipo_compuesto(doc, DB.FloorType, losa_fundacion, "ZAPATA-%dcm" % round(EST["zapata_alto_m"] * 100), EST["zapata_alto_m"])
-        ancho = W + 2 * EST["sobreancho_m"]
-        for x, hacia in ((0.0, -1.0), (L, 1.0)):
-            xc = x + hacia * (EST["cuerpo_m"] / 2 - 0.50)
-            w = DB.Wall.Create(doc, DB.Line.CreateBound(P(xc, -ancho / 2, Z_CIM), P(xc, ancho / 2, Z_CIM)), cuerpo.Id,
-                               niv["CIMENTACION"].Id, EST["altura_m"] * M, 0.0, False, True)
-            xe = x + hacia * (EST["espaldar_m"] / 2)
-            b = DB.Wall.Create(doc, DB.Line.CreateBound(P(xe, -ancho / 2, Z_ASIENTO), P(xe, ancho / 2, Z_ASIENTO)), esp.Id,
-                               niv["ASIENTO"].Id, -Z_ASIENTO * M, 0.0, False, True)
-            for e in (w, b):
-                for k in (0, 1):
-                    DB.WallUtils.DisallowWallJoinAtEnd(e, k)
-            z = DB.Floor.Create(doc, seq(DB.CurveLoop, [rect_loop(xc - EST["zapata_largo_m"] / 2, -ancho / 2 - 0.3,
-                                                                    xc + EST["zapata_largo_m"] / 2, ancho / 2 + 0.3, Z_CIM)]),
-                                zap.Id, niv["CIMENTACION"].Id)
-            for e, t in ((w, "Estribo: cuerpo"), (b, "Estribo: espaldar"), (z, "Estribo: zapata")):
-                comentar(e, t + " (dimension supuesta)")
+        for i, estribo in enumerate(PU.estribos()):
+            for pieza, caja in sorted(estribo["piezas"].items()):
+                if pieza == "zapata":
+                    e = DB.Floor.Create(doc, seq(DB.CurveLoop, [rect_loop(caja[0], caja[2], caja[1], caja[3], caja[5])]),
+                                        zap.Id, niv["CIMENTACION"].Id)
+                else:
+                    nivel, z = ("ASIENTO", Z_ASIENTO) if pieza == "espaldar" else ("CIMENTACION", Z_CIM)
+                    e = muro_de_caja(doc, caja, "ESTRIBO-%s" % pieza.split("-")[0].upper(), niv[nivel], z)
+                marcar(e, "E%d-%s" % (i + 1, pieza))
+                if pieza == "zapata":
+                    clase_ifc(e, "IfcFooting")
+                comentar(e, "Estribo: %s (dimension supuesta)" % pieza.split("-")[0])
 
     transaccion(doc, "estribos", f)
+
+
+def e_pilotes(doc):
+    pil = EST.get("pilotes")
+    if not pil:
+        log("sin pilotes en los datos")
+        return
+    r = pil["diametro_m"] / 2.0
+
+    def curvas():
+        medio = [DB.Arc.Create(DB.XYZ.Zero, r * M, a, a + math.pi, DB.XYZ.BasisX, DB.XYZ.BasisY) for a in (0.0, math.pi)]
+        return medio
+
+    rfa = familia_prisma("PILOTE-D%d-L%d" % (round(pil["diametro_m"] * 100), round(pil["largo_m"] * 10)),
+                         "OST_StructuralFoundation", pil["largo_m"], curvas)
+
+    def f():
+        puntos = [("PIL-E%d-%s" % (i + 1, ident), x, y, z0) for i, estribo in enumerate(PU.estribos())
+                  for ident, x, y, z0, z1 in estribo["pilotes"]]
+        base = DB.Level.Create(doc, puntos[0][3] * M)
+        base.Name = "BASE DE PILOTES"
+        for inst in colocar(doc, rfa, puntos, base, DB.Structure.StructuralType.Footing):
+            comentar(inst, "Pilote (dimension supuesta)")
+            clase_ifc(inst, "IfcPile")
+
+    transaccion(doc, "pilotes", f)
 
 
 def e_pilas(doc):
@@ -695,9 +760,17 @@ def e_exportar(doc):
     resumen(doc)
 
 
+def e_comprobar(doc):
+    revit_entrega.comprobar(doc, PU, CARPETA, BASE_NOM, APP.VersionName)
+
+
+def e_entregar(doc):
+    revit_entrega.entregar(doc, CARPETA, BASE_NOM)
+
+
 ORDEN = [("base", e_base), ("vigas", e_vigas), ("tablero", e_tablero), ("apoyos", e_apoyos), ("estribos", e_estribos),
-         ("pilas", e_pilas), ("cables", e_cables), ("vistas", e_vistas), ("cotas", e_cotas), ("tablas", e_tablas),
-         ("laminas", e_laminas), ("exportar", e_exportar)]
+         ("pilotes", e_pilotes), ("pilas", e_pilas), ("cables", e_cables), ("vistas", e_vistas), ("cotas", e_cotas), ("tablas", e_tablas),
+         ("laminas", e_laminas), ("exportar", e_exportar), ("comprobar", e_comprobar), ("entregar", e_entregar)]
 try:
     log("--- etapas %s" % ETAPAS)
     if "nuevo" in ETAPAS:

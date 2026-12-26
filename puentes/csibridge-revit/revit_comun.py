@@ -14,12 +14,22 @@ M = 1.0 / 0.3048
 T0 = time.time()
 LOG, AVISOS = [], []
 _ARCHIVO = [None]
+_ARCHIVO_AVISOS = [None]
 # textos de relleno que trae el cajetin de la biblioteca
 RELLENO = ("consultant", "address", "phone", "fax", "e-mail", "www.")
 
 
 def iniciar(carpeta, base):
     _ARCHIVO[0] = os.path.join(carpeta, base + "-progreso.log")
+    _ARCHIVO_AVISOS[0] = os.path.join(carpeta, base + "-avisos.txt")
+
+
+def anotar_aviso(texto):
+    """Silencio borra el aviso del modelo: aqui queda para la comprobacion final."""
+    AVISOS.append(texto)
+    if _ARCHIVO_AVISOS[0]:
+        with open(_ARCHIVO_AVISOS[0], "a", encoding="utf-8") as f:
+            f.write(texto.replace("\n", " ") + "\n")
 
 
 def log(msg):
@@ -45,10 +55,10 @@ class Silencio(DB.IFailuresPreprocessor):
     def PreprocessFailures(self, fa):
         for f in list(fa.GetFailureMessages()):
             if f.GetSeverity() == DB.FailureSeverity.Warning:
-                AVISOS.append(f.GetDescriptionText())
+                anotar_aviso(f.GetDescriptionText())
                 fa.DeleteWarning(f)
             else:
-                AVISOS.append("ERROR: " + f.GetDescriptionText())
+                anotar_aviso("ERROR: " + f.GetDescriptionText())
                 return DB.FailureProcessingResult.ProceedWithRollBack
         return DB.FailureProcessingResult.Continue
 

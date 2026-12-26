@@ -31,8 +31,11 @@ exec(compile(open(p, encoding="utf-8").read(), p, "exec"), dict(
     ETAPAS=["nuevo", "base", "vigas", "tablero"]))
 ```
 
-Etapas: `nuevo`, `base`, `vigas`, `tablero`, `apoyos`, `estribos`, `pilas`, `cables`, `vistas`, `cotas`,
-`tablas`, `laminas`, `exportar`.
+Etapas: `nuevo`, `base`, `vigas`, `tablero`, `apoyos`, `estribos`, `pilotes`, `pilas`, `cables`, `vistas`, `cotas`,
+`tablas`, `laminas`, `exportar`, `comprobar`, `entregar`.
+
+`comprobar` mide los sólidos del modelo y los contrasta con las cantidades que dan los datos (`*-resumen.json`; no cubre
+pilas ni cables). `entregar` saca IFC4 con cantidades base y dos imágenes 3D.
 
 Las etapas `vistas`, `tablas` y `laminas` se pueden repetir sobre el mismo proyecto (`cotas` va después de `vistas`,
 que borra las vistas con sus cotas). La escala de planta y elevación sale del largo del puente; con más de una luz
@@ -46,6 +49,12 @@ reemplaza documentos abiertos: si ya hay uno en esa ruta, se detiene.
 Ver [ejemplo.json](ejemplo.json) (valores inventados). Unidades en metros. Origen en la cara superior de la losa,
 al inicio del puente, sobre el eje del tablero. La viga 1 es la de +Y (a la izquierda
 mirando hacia estaciones crecientes), como en el contrato `puente.json`.
+
+Opcionales: `vuelo_tablero_m` (losa y barandas pasan los ejes de apoyo), `apoyo.retiro_m` (del extremo de la viga al
+centro del apoyo) y, en `estribo`, `atras_m` (del eje de apoyos a la cara trasera), `zapata_talon_m` +
+`zapata_punta_m` + `zapata_ancho_m`, `aleta` (`largo_m`, `espesor_m`) y `pilotes` (dos filas: `diametro_m`, `largo_m`,
+`por_fila`, `separacion_m`, `borde_m`). Las vigas que pasan del eje de apoyos se piden con `holgura_extremo_m`
+negativa. Las cotas y láminas no acotan aletas ni pilotes.
 
 ## Entrada desde `puente.json`
 

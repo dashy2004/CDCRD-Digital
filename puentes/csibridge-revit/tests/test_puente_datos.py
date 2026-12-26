@@ -128,3 +128,58 @@ def test_la_viga_1_va_a_la_izquierda_mirando_hacia_estaciones_crecientes():
     assert ys[0] == pytest.approx(4.5)
     assert ys[-1] == pytest.approx(-4.5)
     assert ys == sorted(ys, reverse=True)
+
+
+def _con_subestructura():
+    """Puente inventado de una luz con vuelo, aletas, punta y talon y pilotes."""
+    d = copy.deepcopy(EJEMPLO)
+    d["vigas"].update({"n": 4, "separacion_m": 2.6, "holgura_extremo_m": -0.3,
+                       "seccion": {"canto": 1.6, "ala_sup": 1.0, "t_ala_sup": 0.15, "cartela_sup": 0.10, "alma": 0.2,
+                                   "cartela_inf": 0.2, "bulbo": 0.6, "t_bulbo": 0.25}})
+    d.update({"losa": {"espesor_m": 0.2, "ancho_m": 10.0}, "vuelo_tablero_m": 0.3, "cables": [],
+              "apoyo": {"largo_m": 0.5, "ancho_m": 0.4, "alto_m": 0.08, "retiro_m": 0.3},
+              "baranda": {"ancho_m": 0.4, "alto_m": 0.9},
+              "estribo": {"cuerpo_m": 1.2, "altura_m": 5.0, "espaldar_m": 0.35, "atras_m": 0.7, "zapata_alto_m": 1.2,
+                          "zapata_talon_m": 1.6, "zapata_punta_m": 1.2, "zapata_ancho_m": 11.0,
+                          "aleta": {"largo_m": 3.0, "espesor_m": 0.4},
+                          "pilotes": {"diametro_m": 0.9, "largo_m": 12.0, "por_fila": 4, "separacion_m": 3.0,
+                                      "borde_m": 0.8}}})
+    return d
+
+
+def test_cantidades_con_aletas_y_pilotes():
+    d = _con_subestructura()
+    assert pd.validar(d) == []
+    q = pd.Puente(d).cantidades()
+    esperado = {"vigas": (4, 75.888), "losa": (1, 61.2), "barreras": (2, 22.032), "apoyos": (8, 0.128),
+                "estribos": (8, 166.184), "zapatas": (2, 105.6), "pilotes": (16, 16 * math.pi * 0.45 ** 2 * 12)}
+    assert set(q) == set(esperado)
+    for grupo, (n, v) in esperado.items():
+        assert q[grupo][0] == n, grupo
+        assert q[grupo][1] == pytest.approx(v, abs=1e-6), grupo
+
+
+def test_estribos_simetricos_y_cotas():
+    p = pd.Puente(_con_subestructura())
+    inicio, fin = p.estribos()
+    assert inicio["piezas"]["cuerpo"][:2] == pytest.approx((-0.7, 0.5))
+    assert fin["piezas"]["cuerpo"][:2] == pytest.approx((29.5, 30.7))
+    assert inicio["piezas"]["aleta-izq"][2:4] == pytest.approx((4.6, 5.0))
+    assert p.z_minimo() == pytest.approx(-20.08)
+    assert sorted(set(round(a[0], 6) for a in p.apoyos())) == [0.0, 30.0]
+
+
+def test_pilotes_fuera_de_la_zapata():
+    d = _con_subestructura()
+    d["estribo"]["pilotes"]["separacion_m"] = 4.0
+    assert any("pilotes" in e for e in pd.validar(d))
+
+
+def test_estribo_sin_medidas_opcionales_no_cambia():
+    p = pd.Puente(EJEMPLO)
+    piezas = p.estribos()[0]["piezas"]
+    assert set(piezas) == {"cuerpo", "espaldar", "zapata"}
+    assert piezas["cuerpo"][:2] == pytest.approx((-0.5, 0.5))
+    assert piezas["espaldar"][:2] == pytest.approx((-0.3, 0.0))
+    assert piezas["zapata"][:4] == pytest.approx((-1.5, 1.5, -6.2, 6.2))
+    assert p.estribos()[0]["pilotes"] == []
