@@ -15,6 +15,10 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
   libros xlsx con rastro hasta su celda de origen (archivo, hoja, celda, fecha,
   ITBIS) y audita un presupuesto contra esas celdas, solo lectura. Pruebas
   offline con libros inventados.
+- `presupuesto/cantidades.py` pasa las cantidades de tablas de planificación de
+  Revit (CSV o TSV) a las partidas de un libro de Excel: suma por código,
+  convierte unidades, escribe en una copia sin pisar fórmulas ni celdas
+  combinadas e informa todo lo que no pudo asignar.
 
 ## [0.2.0] - 2026-12-24
 

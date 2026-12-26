@@ -1,4 +1,4 @@
-# Presupuesto: precios con rastro
+# Presupuesto: cantidades y precios con rastro
 
 Herramientas de línea de órdenes en Python 3 para presupuestos de construcción.
 Usan la biblioteca estándar y `openpyxl`. No traen datos de ningún proyecto: todo
@@ -7,6 +7,7 @@ lo propio entra por un JSON de configuración o por argumentos.
 | Archivo | Qué hace |
 |---|---|
 | `precios.py` | Busca precios en libros xlsx y dice de qué celda sale cada uno. Audita un presupuesto contra esas celdas. Solo lee. |
+| `cantidades.py` | Pasa las cantidades de tablas de planificación de Revit (CSV o TSV) a las partidas de un libro de Excel, en una copia. |
 | `comun.py` | Texto normalizado, números escritos como texto y lectura del JSON. |
 | `tests/` | Pruebas con `unittest`. Crean sus propios libros inventados en un directorio temporal. |
 | `ejemplos/` | Configuraciones de ejemplo con datos inventados. |
@@ -71,13 +72,68 @@ python presupuesto/precios.py auditar auditoria.csv --base carpeta_de_los_libros
 Devuelve 0 si todo coincide, 1 si alguna fila no coincide y 2 si la entrada no
 sirve. Desde Python: `precios.verificar_celda(archivo, hoja, celda, esperado)`.
 
+## cantidades.py
+
+```json
+{
+  "tablas": {
+    "columna_codigo": "Código de partida",
+    "columna_unidad": "Unidad",
+    "columna_cantidad": "Cantidad"
+  },
+  "libro": {
+    "hoja": "Presupuesto",
+    "fila_inicial": 3,
+    "columna_codigo": "A",
+    "columna_unidad": "C",
+    "columna_cantidad": "D",
+    "decimales": 2
+  },
+  "unidades": { "yd3": ["volumen", 0.764554857984] }
+}
+```
+
+```console
+python presupuesto/cantidades.py --config mi_config.json --libro presupuesto.xlsx --salida presupuesto_con_cantidades.xlsx --informe informe.json muros.txt pisos.csv
+```
+
+- **Tablas.** Acepta UTF-16 con tabuladores (lo que exporta Revit), UTF-8 y coma
+  o punto y coma. La fila de encabezados es la primera que trae las columnas de
+  código y cantidad; lo anterior se toma como título. Se saltan las filas vacías
+  y las de total (`prefijos_total`).
+- **Cantidad.** Admite la unidad al final: `12.50 m²`. La unidad de una fila es,
+  en este orden: la que acompaña al número, la columna de unidad,
+  `unidad_por_defecto`. Si no hay ninguna se asume la unidad de la partida y la
+  fila sale en el informe como unidad asumida.
+- **Unidades.** Convierte a la unidad de la partida: m2 y p2, m3 y p3, m o ml y
+  pie, und. Se añaden otras en `unidades` como `"alias": ["familia", factor a la
+  unidad base]`. Dos unidades desconocidas solo se aceptan si se escriben igual.
+- **Escritura.** Suma por código y escribe en `--salida`. El libro de entrada no
+  se abre para escribir y la salida no puede ser el mismo archivo. Si la salida
+  ya existe hay que pasar `--sobrescribir`.
+- **Fórmulas.** Una celda de cantidad con fórmula no se pisa: sale en el informe
+  con la cantidad calculada. Lo mismo las celdas combinadas.
+- **Errores.** Un código repetido en el libro detiene todo y no se escribe nada.
+  Los códigos se comparan como texto exacto, sin espacios en los extremos.
+- **Informe.** Cantidades escritas (con el valor anterior), fórmulas no pisadas,
+  códigos de la tabla sin partida, partidas sin cantidad, unidades
+  incompatibles, filas sin código, cantidades no numéricas y unidades asumidas.
+
 ## Límites que conviene saber
 
-- **Valores de las fórmulas.** `openpyxl` no calcula. Una celda cuyo precio sea
-  una fórmula sin valor guardado (un libro que Excel no ha recalculado y
-  guardado) no se indexa, y en la auditoría sale como celda vacía.
-- Las tablas CSV se leen línea a línea: un campo con salto de línea dentro de
+- **Valores de las fórmulas.** `openpyxl` no calcula. El libro que guarda
+  `cantidades.py` conserva las fórmulas, pero pierde sus valores calculados
+  hasta que Excel lo abra, recalcule y lo guarde. Hasta entonces, quien lea ese
+  libro sin Excel (incluido `precios.py`) verá esas celdas vacías: una fila cuyo
+  precio sea una fórmula sin valor guardado no se indexa y en la auditoría sale
+  como celda vacía.
+- `openpyxl` puede no conservar todo lo que no entiende de un libro (algunos
+  gráficos, imágenes o controles). Por eso se escribe siempre en una copia;
+  conviene revisarla en Excel.
+- Las tablas se leen línea a línea: un campo con salto de línea dentro de
   comillas no se admite.
+- Un código numérico en Excel (`101`) se compara como el texto `101`; `1.10`
+  guardado como número se lee `1.1`. Es mejor que los códigos sean texto.
 
 ## Pruebas
 
