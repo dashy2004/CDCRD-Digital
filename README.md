@@ -72,6 +72,7 @@ los mismos pasos con la versión nueva.
 | [Civil 3D y AutoCAD](mcp/civil3d/README.md) | Superficies, corredores, drenaje, cubicación y geotecnia |
 | [Tekla](mcp/tekla/README.md) | Piezas, uniones y planos de acero |
 | [Word y Excel](calculo/memoria-diseno/README.md) | Memorias de cálculo a partir de los archivos del proyecto |
+| [Excel de presupuesto](presupuesto/README.md) | Vuelca cantidades de Revit a las partidas y rastrea cada precio hasta su celda |
 
 Cada guía indica qué se probó y qué falta. Hay capturas y casos resueltos en
 [Ejemplos y pruebas](docs/EJEMPLOS.md).

@@ -1,0 +1,32 @@
+{
+  "fuentes": [
+    {
+      "nombre": "materiales (ejemplo)",
+      "archivo": "precios/materiales_ejemplo.xlsx",
+      "hoja": "Materiales",
+      "fecha": "2001-02-03",
+      "fila_inicial": 2,
+      "columnas": {
+        "codigo": "A",
+        "descripcion": "B",
+        "unidad": "C",
+        "precio_sin_itbis": "D",
+        "precio_con_itbis": "F"
+      }
+    },
+    {
+      "nombre": "mano de obra (ejemplo)",
+      "archivo": "precios/mano_de_obra_ejemplo.xlsx",
+      "hoja": "MO",
+      "fecha": "2001-03-04",
+      "fila_inicial": 3,
+      "separador_decimal": ".",
+      "tasa_itbis": 0.18,
+      "columnas": {
+        "descripcion": "A",
+        "unidad": "B",
+        "precio_sin_itbis": "C"
+      }
+    }
+  ]
+}

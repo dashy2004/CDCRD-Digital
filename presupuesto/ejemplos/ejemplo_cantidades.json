@@ -1,0 +1,23 @@
+{
+  "tablas": {
+    "columna_codigo": "Código de partida",
+    "columna_unidad": "Unidad",
+    "columna_cantidad": "Cantidad",
+    "separador_decimal": ".",
+    "unidad_por_defecto": "",
+    "prefijos_total": ["Total general", "Grand total"]
+  },
+  "libro": {
+    "hoja": "Presupuesto",
+    "fila_inicial": 3,
+    "columna_codigo": "A",
+    "columna_unidad": "C",
+    "columna_cantidad": "D",
+    "decimales": 2
+  },
+  "unidades": {
+    "yd3": ["volumen", 0.764554857984],
+    "qq": ["peso", 45.359237],
+    "kg": ["peso", 1.0]
+  }
+}
