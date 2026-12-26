@@ -50,8 +50,9 @@ class Residuales(CotejoCorpus, LineaDeComandos, unittest.TestCase):
         self.assertEqual(re_.verificar(entrada)["tramos"][0]["caudal_l_s"], 4.732)
 
     def test_curva_no_se_aplana_en_el_extremo(self):
-        # 901 u: 177 + 151/250 x 31 = 195.72 gpm = 12.348 L/s. Cortar la curva en 800 u daria 11.4.
-        self.assertAlmostEqual(re_.caudal_de_punta(901, "fluxometro"), 12.348, 3)
+        # 875 u: a medio camino entre 750 (177) y 1000 (208): 192.5 gpm = 12.145 L/s.
+        self.assertAlmostEqual(re_.caudal_de_punta(875, "fluxometro"), 12.145, 3)
+        self.assertAlmostEqual(re_.caudal_de_punta(5000, "fluxometro"), 593 * 0.0630902, 6)
         self.assertAlmostEqual(re_.caudal_de_punta(2, "fluxometro"), 15 * 0.0630902, 6)
         with self.assertRaises(comun.ErrorEntrada):
             re_.caudal_de_punta(5001, "tanque")
