@@ -1,0 +1,22 @@
+{
+  "id": "EJEMPLO SINTETICO - oficina de dos plantas",
+  "edificio": {"rociadores": false, "riesgo": "ordinario"},
+  "niveles": [
+    {"nombre": "PB", "grupo": "O", "recorrido_max_m": 38, "personas_de_otros_niveles": 104},
+    {"nombre": "N2", "grupo": "O", "recorrido_max_m": 42}
+  ],
+  "recintos": [
+    {"nivel": "PB", "nombre": "Oficinas", "uso": "oficina", "area_m2": 500},
+    {"nivel": "PB", "nombre": "Auditorio", "asientos": 80},
+    {"nivel": "N2", "nombre": "Oficinas", "uso": "oficina", "area_m2": 500},
+    {"nivel": "N2", "nombre": "Sala de reuniones", "uso": "reunion_menos_concentrada", "area_m2": 70}
+  ],
+  "salidas": [
+    {"nivel": "PB", "nombre": "Norte", "tipo": "puerta", "ancho_m": 1.80},
+    {"nivel": "PB", "nombre": "Sur", "tipo": "puerta", "ancho_m": 0.95},
+    {"nivel": "N2", "nombre": "Escalera 1", "tipo": "puerta", "ancho_m": 0.95},
+    {"nivel": "N2", "nombre": "Escalera 1", "tipo": "escalera", "ancho_m": 1.20, "personas_servidas": 104},
+    {"nivel": "N2", "nombre": "Escalera 2", "tipo": "puerta", "ancho_m": 0.95},
+    {"nivel": "N2", "nombre": "Escalera 2", "tipo": "escalera", "ancho_m": 1.20, "personas_servidas": 104}
+  ]
+}

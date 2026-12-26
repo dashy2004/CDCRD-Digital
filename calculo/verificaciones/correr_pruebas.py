@@ -5,6 +5,7 @@ Solo usa la biblioteca estandar. Se ejecuta con el mismo Python que invoca
 este corredor y devuelve codigo distinto de cero ante cualquier falla.
 """
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -20,6 +21,8 @@ def main():
         try:
             proceso = subprocess.run([sys.executable, str(script), "--test"],
                                      capture_output=True, text=True, timeout=60,
+                                     encoding="utf-8", errors="replace",
+                                     env=dict(os.environ, PYTHONIOENCODING="utf-8"),
                                      cwd=str(script.parent), check=False)
             ok = proceso.returncode == 0
             detalle = (proceso.stdout + proceso.stderr).strip()
