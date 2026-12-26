@@ -144,6 +144,24 @@ class Pluvial(CotejoCorpus, LineaDeComandos, unittest.TestCase):
         self.assertEqual(correr(400, (10, 150), (60, 60), (240, 15))["veredicto"], "NO CUMPLE")
         self.assertEqual(correr(460, (10, 150), (30, 90), (60, 60), (240, 15))["veredicto"], comun.SIN_FALLOS)
 
+    def test_retencion_sin_datos_desde_tc(self):
+        # Volumen 0 en una curva que empieza tarde: entre tc y su primer punto no se sabe nada.
+        for salida, puntos in ((50, [(1440, 5)]), (60, [(120, 20), (240, 11)])):
+            idf = [{"duracion_min": t, "intensidad_mm_h": i} for t, i in puntos]
+            r = pl.verificar({"retencion": {"area_m2": 10000, "c": 0.9, "tc_min": 10, "idf": idf,
+                                            "caudal_salida_l_s": salida, "volumen_disponible_m3": 0}})
+            self.assertEqual((r["retencion"]["critica"]["volumen_m3"], r["veredicto"]), (0, "INCOMPLETO"))
+
+    def test_retencion_con_intensidad_casi_constante(self):
+        curva = pl.volumen_retencion(9000, 0.025, 10, [(10, 100), (20, 99.9999999)])
+        self.assertEqual([p["duracion_min"] for p in curva], [10, 20])
+
+    def test_retencion_que_no_es_objeto(self):
+        for malo in ("x", [1], 5):
+            with self.assertRaises(comun.ErrorEntrada):
+                pl.verificar({"cuencas": [{"nombre": "C"}], "retencion": malo,
+                              "superficies": [{"cuenca": "C", "c": 1, "area_m2": 10}]})
+
     def test_retencion_interpola_en_tc(self):
         curva = pl.volumen_retencion(1000, 0, 45, [(30, 120), (60, 60)])
         self.assertEqual([p["duracion_min"] for p in curva], [45, 60])

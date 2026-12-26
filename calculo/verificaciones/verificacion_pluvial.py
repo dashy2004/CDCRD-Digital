@@ -29,6 +29,8 @@ from comun_edificio import (AVISO, CUMPLE, INCOMPLETO, NO_CUMPLE, ErrorEntrada, 
                             cargar_limites, comparar, ejecutar, fila, lista, nombre, nombres_unicos, numero,
                             objeto, opcion, salida)
 
+CLAVES_RETENCION = ("cuenca", "area_m2", "c", "tc_min", "caudal_salida_l_s",
+                    "volumen_disponible_m3", "idf")
 SALTO_MAXIMO = 4  # razon entre duraciones vecinas a partir de la cual interpolar no es fiable
 HOLGURA_DIAMETRO = 0.5  # mm; el Codigo imprime 152.0 y 152.4 para el mismo tubo de 6"
 LITROS_POR_M3 = 1000
@@ -272,7 +274,9 @@ def volumen_retencion(ca_m2, salida_m3_s, tc_min, idf):
         candidatas = [tc_min]
         if 0 < exponente < 1 and salida_m3_s:
             entra = ca_m2 * i1 / 1000 * t1 / 60 * exponente
-            candidatas.append(t1 * (entra / (salida_m3_s * t1 * 60)) ** (1 / (1 - exponente)))
+            avance = math.log(entra / (salida_m3_s * t1 * 60)) / (1 - exponente)  # ln(t/t1) del maximo
+            if 0 < avance < math.log(t2 / t1):
+                candidatas.append(t1 * math.exp(avance))
         puntos += [(t, i1 * (t / t1) ** (exponente - 1), True) for t in candidatas
                    if t1 < t < t2 and t >= tc_min]
     return [{"duracion_min": t, "intensidad_mm_h": i, "interpolado": interpolado,
@@ -282,14 +286,14 @@ def volumen_retencion(ca_m2, salida_m3_s, tc_min, idf):
 
 def _curva_insuficiente(curva, critica, tc_min, duraciones):
     """Motivo por el que la curva dada no basta para fiarse del maximo, o None."""
-    if not critica["volumen_m3"]:
-        return None
-    if critica is curva[-1]:
-        return ("El volumen aun crece en la ultima duracion (%g min): alargue la curva."
-                % critica["duracion_min"])
     if critica is curva[0] and curva[0]["duracion_min"] > tc_min + 1e-9:
         return ("El maximo cae en la primera duracion (%g min), mayor que 'tc_min': anada duraciones "
                 "mas cortas." % critica["duracion_min"])
+    if not critica["volumen_m3"] and not critica["interpolado"]:
+        return None  # en tc ya sale mas de lo que entra, y la intensidad solo baja despues
+    if critica is curva[-1]:
+        return ("El volumen aun crece en la ultima duracion (%g min): alargue la curva."
+                % critica["duracion_min"])
     for t1, t2 in zip(duraciones, duraciones[1:]):
         if t1 <= critica["duracion_min"] <= t2 and t2 / t1 > SALTO_MAXIMO:
             return ("La curva salta de %g a %g min junto al maximo: anada duraciones intermedias."
@@ -328,8 +332,6 @@ def _retencion(entrada, cuencas):
     dato = entrada.get("retencion")
     if dato is None:
         return None, []
-    objeto(dato, "retencion", ("cuenca", "area_m2", "c", "tc_min", "caudal_salida_l_s",
-                               "volumen_disponible_m3", "idf"))
     tc = numero(dato, "tc_min", "retencion", 0, 1440, True, obligatorio=True)
     salida_ = numero(dato, "caudal_salida_l_s", "retencion", 0, 1e7, obligatorio=True)
     idf = _curva(lista(dato, "idf", True))
@@ -354,6 +356,8 @@ def verificar(entrada):
     limites = documento["limites"]
     objeto(entrada, "Entrada", ("id", "lluvia_techo", "bajantes", "colectores", "canaletas",
                                 "superficies", "cuencas", "tramos", "retencion"))
+    if entrada.get("retencion") is not None:
+        objeto(entrada["retencion"], "retencion", CLAVES_RETENCION)
     chequeos = _techo(entrada, limites)
     cuencas, filas = _cuencas(entrada, limites)
     chequeos += filas
