@@ -2,8 +2,9 @@
 """Solidos descritos por secciones consecutivas, como malla de triangulos cerrada.
 
 Cada seccion es una lista par de puntos (x, y, z) que rodea la figura, de modo que el punto i
-queda enfrentado al n-1-i. Compatible con IronPython 3.4 (sin f-strings).
+queda enfrentado al n-1-i. Compatible con IronPython 2.7 y 3.4 (sin f-strings).
 """
+from __future__ import division  # IronPython 2.7: entero/entero no trunca
 
 
 def _tapa(n):

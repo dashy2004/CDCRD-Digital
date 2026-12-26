@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Puente de vigas I (luces rectas) -> proyecto Revit nuevo con vistas acotadas y laminas.
 
-Se ejecuta dentro de Revit (pyRevit Routes / IronPython 3), POR ETAPAS, para que cada
+Se ejecuta dentro de Revit (pyRevit Routes, IronPython 2.7 o 3), POR ETAPAS, para que cada
 llamada dure poco. Variables globales que espera:
   DATOS  ruta del JSON (metros)
   ETAPAS lista con: nuevo, base, vigas, tablero, apoyos, estribos, pilotes, pilas, cables,
@@ -10,6 +10,7 @@ llamada dure poco. Variables globales que espera:
   LIB    (opcional) carpeta de la libreria de familias de Revit
 Cada etapa anota su avance en la carpeta 'salida', junto al .rvt (archivo *-progreso.log).
 """
+from __future__ import division  # IronPython 2.7: entero/entero no trunca
 import math
 import os
 import clr

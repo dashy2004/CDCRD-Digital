@@ -2,8 +2,10 @@
 """Geometria de un puente de vigas I de luces rectas, sin dependencias de Revit.
 
 Todo en metros. Origen: cara superior de la losa (z = 0), inicio del puente (x = 0),
-eje del tablero (y = 0). Compatible con IronPython 3.4 (sin f-strings).
+eje del tablero (y = 0). Compatible con IronPython 2.7 y 3.4 (sin f-strings).
 """
+from __future__ import division  # IronPython 2.7: entero/entero no trunca
+from io import open  # IronPython 2.7: el open propio no acepta encoding
 import json
 import math
 

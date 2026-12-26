@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Comprobacion del modelo contra los datos y entrega (IFC e imagenes). Dentro de Revit (IronPython 3).
+"""Comprobacion del modelo contra los datos y entrega (IFC e imagenes). Dentro de Revit (IronPython 2.7 y 3).
 
 Los volumenes salen de los solidos de cada elemento, no de los parametros: asi se ve cualquier
 union o corte que Revit haya hecho por su cuenta.
 """
+from __future__ import division  # IronPython 2.7: entero/entero no trunca
 import io
 import json
 import os

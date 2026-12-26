@@ -21,12 +21,13 @@ El armado (acero pasivo) no se modela.
 
 ## Uso
 
-Se ejecuta dentro de Revit (pyRevit, IronPython 3) con las variables `DATOS`, `CODIGO` y `ETAPAS`.
+Se ejecuta dentro de Revit (pyRevit, IronPython 2.7 o 3) con las variables `DATOS`, `CODIGO` y `ETAPAS`.
 Las etapas se pueden correr de una en una para que cada llamada dure poco.
 
 ```python
+import io  # en IronPython 2.7 el open propio no acepta encoding
 p = r"<repo>\puentes\csibridge-revit\puente_revit.py"
-exec(compile(open(p, encoding="utf-8").read(), p, "exec"), dict(
+exec(compile(io.open(p, encoding="utf-8").read(), p, "exec"), dict(
     globals(), DATOS=r"<datos>.json", CODIGO=r"<repo>\puentes\csibridge-revit",
     ETAPAS=["nuevo", "base", "vigas", "tablero"]))
 ```

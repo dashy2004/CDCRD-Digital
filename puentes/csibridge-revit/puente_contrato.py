@@ -4,10 +4,11 @@
 La foto trae la geometria del analisis; lo que el analisis no modela (medidas de apoyos,
 estribos, pilas, barandas, holgura de viga, ruta de salida) llega en `complementos`.
 Se supone que el eje del puente va por la cara superior de la losa. Compatible con
-IronPython 3.4 (sin f-strings).
+IronPython 2.7 y 3.4 (sin f-strings).
 
 Uso sin Revit: python puente_contrato.py foto.puente.json complementos.json datos.json
 """
+from __future__ import division  # IronPython 2.7: entero/entero no trunca
 import copy
 import io
 import json

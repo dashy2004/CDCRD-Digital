@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 """Utiles de Revit que comparten los generadores: registro, transacciones, vistas y laminas.
 
-IronPython 3.4 dentro de Revit (sin f-strings). `iniciar` fija el archivo de avance.
+IronPython 2.7 y 3.4 dentro de Revit (sin f-strings). `iniciar` fija el archivo de avance.
 """
+from __future__ import division  # IronPython 2.7: entero/entero no trunca
+from io import open  # IronPython 2.7: el open propio no acepta encoding
 import os
 import time
 import clr

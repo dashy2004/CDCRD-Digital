@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 """Levanta en Revit un puente sobre un eje (curva, peralte, esviaje) como solidos DirectShape.
 
-Lee la geometria que escribe puente_eje.py. Corre dentro de Revit (IronPython 3.4):
+Lee la geometria que escribe puente_eje.py. Corre dentro de Revit (IronPython 2.7 o 3.4):
 
     exec(cod, dict(globals(), DATOS=r"geometria.json", CODIGO=r"carpeta", ETAPAS=[...]))
 
 Los solidos tienen las cotas del eje, pero no son parametricos: para cambiar algo se vuelven a generar.
 """
+from __future__ import division  # IronPython 2.7: entero/entero no trunca
+from io import open  # IronPython 2.7: el open propio no acepta encoding
 import json
 import math
 import os
