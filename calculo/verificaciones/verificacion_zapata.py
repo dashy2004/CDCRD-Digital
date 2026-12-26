@@ -38,6 +38,7 @@ from pathlib import Path
 
 PHI_CORTE = 0.75      # ACI 318-19 Tabla 21.2.1
 PHI_FLEXION = 0.90    # ACI 318-19 Tabla 21.2.1
+RAIZ_FC_MAX = 8.3     # MPa, tope de raiz(f'c) en cortante: CDCRD T5 5.6.9.12, p. 351
 LAMBDA = 1.0          # hormigon de peso normal, ACI 318-19 19.2.4.2
 ALFA_S = {"interior": 40, "borde": 30, "esquina": 20}   # ACI 318-19 Tabla 22.6.5.3
 RUTA_FS = Path(__file__).resolve().parents[2] / "datos" / "machine" / "seguridad_cimentaciones.json"
@@ -75,6 +76,36 @@ def _chk(nombre, demanda, capacidad, unidad, clausula, mayor_es_peor=True):
         "estado": "CUMPLE" if ratio <= 1.0 else "NO CUMPLE",
         "clausula": clausula,
     }
+
+
+def _acero(eje, z, qu, voladizo, ancho, d, h, fy):
+    """Acero a flexion en la cara de la columna: calculado, minimo, requerido y provisto (mm2)."""
+    Mu = qu * ancho * voladizo * voladizo / 2.0
+    As = Mu * 1e6 / (PHI_FLEXION * fy * 0.95 * d * 1000.0)     # brazo jd~0.95d
+    As_min = 0.0018 * ancho * 1000.0 * h * 1000.0
+    return {"eje": eje, "voladizo": voladizo, "ancho": ancho, "Mu": Mu, "As": As, "As_min": As_min,
+            "As_req": max(As, As_min), "As_provisto": z.get("As_provisto_" + eje + "_mm2")}
+
+
+def _cortante_una_direccion(a, qu, d, raiz):
+    """phi Vc sin refuerzo de cortante. El factor de tamano se ignora en cimientos (T5 5.14.8, p. 450)."""
+    nombre = "Cortante en una direccion " + a["eje"]
+    clausula = "CDCRD T5 5.6.9.15, Tabla 25 (c), p. 352-353; 5.14.8, p. 450 / phi ACI 318-19 21.2.1"
+    if d <= 0 or a["ancho"] <= 0:
+        return _incompleto(nombre, None, None, "kN", clausula, "Peralte efectivo o ancho nulo o negativo.")
+    xv = a["voladizo"] - d
+    if xv <= 0:
+        return _incompleto(nombre, None, None, "kN", clausula, "La seccion critica calculada cae dentro "
+                           "de la columna; este modelo no puede verificarla.")
+    declarado = a["As_provisto"] is not None
+    area = max(0.0, float(a["As_provisto"])) if declarado else a["As_req"]
+    rho = area / (a["ancho"] * d * 1e6)
+    vc = min(0.66 * rho ** (1.0 / 3.0), 0.42) * LAMBDA * min(raiz, RAIZ_FC_MAX)     # MPa
+    ch = _chk(nombre, qu * a["ancho"] * xv, PHI_CORTE * vc * a["ancho"] * d * 1000.0, "kN", clausula)
+    ch["cuantia"] = round(rho, 6)
+    if not declarado:
+        ch["supuesto_acero"] = "Sin As_provisto_%s_mm2: se usa el acero requerido por flexion." % a["eje"]
+    return ch
 
 
 def verificar(e):
@@ -149,17 +180,14 @@ def verificar(e):
     Pu = float(car["Pu"])
     qu = Pu / A
 
-    # --- 3. Cortante en una direccion: ACI 318-19 22.5.5.1
-    xv = (B - cx) / 2.0 - d
-    if xv > 0:
-        Vu1 = qu * L * xv
-        phiVc1 = PHI_CORTE * 0.17 * LAMBDA * raiz * (L * 1000.0) * (d * 1000.0) / 1000.0
-        r["chequeos"].append(_chk("Cortante en una direccion", Vu1, phiVc1, "kN",
-                                  "ACI 318-19 22.5.5.1 / phi 21.2.1"))
-    else:
-        r["avisos"].append("La seccion critica de cortante en una direccion cae dentro de la columna.")
-        r["chequeos"].append(_incompleto("Cortante en una direccion", None, None, "kN",
-            "ACI 318-19 22.5.5.1", "La seccion critica calculada cae dentro de la columna; este modelo no puede verificarla."))
+    if car.get("Mux") or car.get("Muy"):
+        r["avisos"].append("Mux y Muy no se usan: cortante, punzonamiento y flexion se revisan solo con Pu centrada.")
+    acero = {eje: _acero(eje, z, qu, bl, ancho, d, h, fy)
+             for eje, bl, ancho in (("X", (B - cx) / 2.0, L), ("Y", (L - cy) / 2.0, B))}
+
+    # --- 3. Cortante en una direccion, sin estribos: CDCRD Vol. I T5, Tabla 25 (c)
+    for a in acero.values():
+        r["chequeos"].append(_cortante_una_direccion(a, qu, d, raiz))
 
     # --- 4. Punzonamiento (dos direcciones): ACI 318-19 22.6.5.2
     b0 = 2.0 * (cx + d) + 2.0 * (cy + d)
@@ -178,12 +206,9 @@ def verificar(e):
     r["chequeos"].append(ch)
 
     # --- 5. Flexion en la cara de la columna: ACI 318-19 22.2 + As_min 7.6.1.1
-    for eje, bl, ancho in (("X", (B - cx) / 2.0, L), ("Y", (L - cy) / 2.0, B)):
-        Mu = qu * ancho * bl * bl / 2.0
-        As = Mu * 1e6 / (PHI_FLEXION * fy * 0.95 * d * 1000.0)     # mm2, brazo jd~0.95d
-        As_min = 0.0018 * ancho * 1000.0 * h * 1000.0
-        As_req = max(As, As_min)
-        As_provisto = z.get("As_provisto_" + eje + "_mm2")
+    for eje, a in acero.items():
+        Mu, As, As_min, As_req, As_provisto, ancho = (
+            a["Mu"], a["As"], a["As_min"], a["As_req"], a["As_provisto"], a["ancho"])
         if As_provisto is None:
             ch = _incompleto("Flexion direccion " + eje + " (As requerido vs provisto)",
                             round(As_req, 1), None, "mm2", "ACI 318-19 22.2 / As_min 7.6.1.1",
