@@ -47,9 +47,9 @@ python .\mcp\local\ejemplos\lectura-laminas\generar_lamina.py ejemplo.dxf
 ```
 
 ```text
-# dimensions=6  mismatches=1  count=1  warnings=  path=...\ejemplo.dxf
-orientation  line  from  to   count  sum  coherent  closes_with  values
-horizontal   -1    0.2   7.7  4      10   True      10           0.4 | 4.6 | 0.4 | 4.6
+# dimensions=6  mismatches=1  unreadable_labels=0  count=1  warnings=  path=...\ejemplo.dxf
+orientation  line  from  to   count  sum  coherent  closes_with  unreadable_labels  values
+horizontal   -1    0.2   7.7  4      10   True      10           0                  0.4 | 4.6 | 0.4 | 4.6
 ```
 
 Cuatro cotas en cadena suman 10.00 y cierran con la cota total de 10.00.
@@ -59,13 +59,17 @@ con su geometría; `lamina cotas` dice cuál.
 ## Qué comprueba cada una
 
 **Textos.** Abre los bloques insertados hasta cuatro niveles y lee sus
-atributos. Lo dibujado en la capa 0 dentro de un bloque toma la capa del
-bloque, como en el programa de CAD. `--espacios todos` incluye las
+atributos; un bloque en matriz se abre copia a copia. Lo dibujado en la capa
+0 dentro de un bloque toma la capa del bloque, como en el programa de CAD, y
+lo espejado sale en el lado en que se ve. `--espacios todos` incluye las
 presentaciones.
 
-**Buscar.** Devuelve la carpeta entera: láminas con resultado, sin resultado
-e ilegibles. Antes de decidir entre dos fuentes conviene saber qué más hay
-en la carpeta, y una búsqueda que solo enseña los aciertos no lo dice.
+**Buscar.** Devuelve la carpeta entera: láminas con resultado, sin
+resultado, leídas a medias e ilegibles. Antes de decidir entre dos fuentes
+conviene saber qué más hay en la carpeta, y una búsqueda que solo enseña los
+aciertos no lo dice. Una lámina sin resultado pero con avisos va a
+`incomplete`: no encontrar nada donde no se pudo leer todo no es lo mismo
+que no haberlo.
 
 **Cotas.** Una cota llega como entidad `DIMENSION` o, en láminas explotadas
 o convertidas desde PDF, como un texto numérico suelto. Se leen las dos
@@ -77,7 +81,11 @@ números distintos:
   escala de su estilo);
 - `value`: lo que la lámina rotula.
 
-`mismatch` marca el rótulo escrito a mano que no coincide con `measured`.
+`mismatch` marca el rótulo escrito a mano que no coincide con `measured`;
+admite «2.50 m» y «3,00». `unreadable_label` marca el que no es un número
+(«VAR.», «2½»): ahí `value` es la medida, no lo rotulado. El factor de escala
+se toma de la propia cota antes que de su estilo, y uno negativo solo vale en
+las presentaciones.
 Los textos sin decimales no se toman por cotas salvo con `--enteros`, para no
 confundir marcas de eje o cantidades.
 
@@ -91,12 +99,13 @@ línea no se sumen juntas. De cada cadena da:
 - `coherent`: si la separación dibujada sigue a los valores rotulados. Una
   cadena no coherente tiene un rótulo corrido o mezcla dos cadenas.
 
-**Rectángulos.** Reconoce poligonales cerradas de cuatro vértices, en
-cualquier ángulo. Con `--lados EN_X EN_Y` busca además rectángulos armados
+**Rectángulos.** Reconoce poligonales cerradas de cuatro vértices con sus
+lados en ángulo recto, en cualquier giro; tres lados sin cerrar o cuatro
+vértices cruzados no cuentan. Con `--lados EN_X EN_Y` busca además rectángulos armados
 con líneas sueltas, alineados con los ejes. Contar por geometría tiene una
 trampa: dos poligonales superpuestas dan dos elementos donde hay uno. Por
-eso `duplicates` agrupa las que se solapan casi por completo y `unique`
-cuenta cada grupo una vez. `rows_of_runs` ordena los únicos en filas y
+eso `duplicates` agrupa las que coinciden en sitio, tamaño y dirección, y
+`unique` cuenta cada grupo una vez. Dos barras en cruz no son un duplicado. `rows_of_runs` ordena los únicos en filas y
 corridas contiguas, con el paso entre elementos.
 
 **Recorte.** Negro sobre blanco, o con `--color CAPA=COLOR` (repetible) esas
@@ -124,5 +133,5 @@ nunca sobrescribe un archivo.
 .\mcp\local\instalar.ps1 -Pruebas
 ```
 
-`tests/test_sheets.py`: 33 pruebas sobre la lámina de ejemplo, sin abrir
+`tests/test_sheets.py`: 44 pruebas sobre la lámina de ejemplo, sin abrir
 ningún programa.

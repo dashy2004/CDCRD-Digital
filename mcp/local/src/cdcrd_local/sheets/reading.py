@@ -91,25 +91,43 @@ def walk(entities, space: str, warnings: list[str], *, blocks: bool = True,
         if entity.dxftype() != "INSERT" or not blocks:
             continue
         name = f"{_path}/{entity.dxf.name}"
-        for attribute in entity.attribs:
-            yield Found(attribute, name, space, _effective_layer(attribute, layer))
         if _depth >= MAX_BLOCK_DEPTH:
             warnings.append(f"Bloque {name}: no se abrió más allá de {MAX_BLOCK_DEPTH} niveles.")
             continue
         try:
-            children = list(entity.virtual_entities())
+            # Un bloque en matriz (MINSERT) se abre copia a copia.
+            copies = list(entity.multi_insert()) if entity.mcount > 1 else [entity]
+            children = [(copy, list(copy.attribs), list(copy.virtual_entities()))
+                        for copy in copies]
         except Exception as exc:  # ezdxf lanza tipos distintos según el bloque dañado
             warnings.append(f"Bloque {name}: no se pudo abrir ({exc}).")
             continue
-        yield from walk(children, space, warnings, blocks=True, _depth=_depth + 1,
-                        _path=name, _layer=layer)
+        for _copy, attributes, inner in children:
+            for attribute in attributes:
+                yield Found(attribute, name, space, _effective_layer(attribute, layer))
+            yield from walk(inner, space, warnings, blocks=True, _depth=_depth + 1,
+                            _path=name, _layer=layer)
+
+
+def wcs_xy(entity, point) -> tuple[float, float]:
+    """Pasa un punto del sistema de la entidad al del dibujo.
+
+    Un texto o una poligonal espejados guardan sus puntos en un sistema
+    propio, con el eje X invertido. Sin convertirlos saldrían en el lado
+    contrario del dibujo.
+    """
+    ocs = entity.ocs()
+    if ocs.transform:
+        point = ocs.to_wcs((point[0], point[1], point[2] if len(point) > 2 else 0.0))
+    return float(point[0]), float(point[1])
 
 
 def _position(entity) -> tuple[float, float] | None:
-    for attribute in ("insert", "align_point", "text_midpoint", "defpoint"):
+    """Posición de un TEXT o ATTRIB, que se guarda en el sistema de la entidad."""
+    for attribute in ("insert", "align_point"):
         point = entity.dxf.get(attribute)
         if point is not None:
-            return float(point[0]), float(point[1])
+            return wcs_xy(entity, point)
     return None
 
 
@@ -132,11 +150,11 @@ def text_of(entity) -> tuple[str, tuple[float, float], float, float] | None:
         return (entity.plain_text(), position, float(entity.dxf.get("height", 0.0)),
                 float(entity.dxf.get("rotation", 0.0)))
     if kind == "MTEXT":
-        position = _position(entity)
-        if position is None:
+        point = entity.dxf.get("insert")  # el MTEXT ya guarda su punto en el dibujo
+        if point is None:
             return None
-        return (entity.plain_text(), position, float(entity.dxf.get("char_height", 0.0)),
-                float(entity.get_rotation()))
+        return (entity.plain_text(), (float(point[0]), float(point[1])),
+                float(entity.dxf.get("char_height", 0.0)), float(entity.get_rotation()))
     if kind in ("MULTILEADER", "MLEADER"):
         return _multileader_text(entity)
     return None
@@ -252,7 +270,7 @@ def structure(source: Path, *, window: Window | None = None) -> dict:
     }
 
 
-def _matches(source: Path, regex: re.Pattern, which: str) -> list[dict]:
+def _matches(source: Path, regex: re.Pattern, which: str) -> tuple[list[dict], list[str]]:
     warnings: list[str] = []
     seen: dict[str, dict] = {}
     for row in text_rows(load(source), blocks=True, which=which, warnings=warnings):
@@ -261,7 +279,7 @@ def _matches(source: Path, regex: re.Pattern, which: str) -> list[dict]:
                                                 "x": row["x"], "y": row["y"],
                                                 "layer": row["layer"], "space": row["space"]})
             hit["count"] += 1
-    return list(seen.values())
+    return list(seen.values()), warnings
 
 
 def search_folder(folder: Path, pattern: str, *, recursive: bool = False,
@@ -269,8 +287,11 @@ def search_folder(folder: Path, pattern: str, *, recursive: bool = False,
     """Busca un texto en todas las láminas DXF de una carpeta.
 
     Devuelve la carpeta entera: las láminas con resultado, las que no lo
-    tienen y las que no se pudieron leer. Así queda a la vista lo que hay,
-    y no solo las láminas que ya se conocían.
+    tienen, las leídas a medias y las que no se pudieron leer. Así queda a la
+    vista lo que hay, y no solo las láminas que ya se conocían. Una lámina
+    sin resultado pero con avisos va a ``incomplete``, no a
+    ``without_matches``: no haber encontrado nada donde no se pudo leer todo
+    no es lo mismo que no haberlo.
     """
     folder = Path(folder)
     if not folder.is_dir():
@@ -281,20 +302,22 @@ def search_folder(folder: Path, pattern: str, *, recursive: bool = False,
         raise ValueError(f"Expresión regular no válida: {exc}") from exc
     files = sorted(path for path in (folder.rglob("*") if recursive else folder.iterdir())
                    if path.is_file() and path.suffix.lower() == ".dxf")
-    with_hits, without_hits, unreadable = [], [], []
+    with_hits, without_hits, incomplete, unreadable = [], [], [], []
     for path in files:
         name = str(path.relative_to(folder))
         try:
-            hits = _matches(path, regex, which)
+            hits, warnings = _matches(path, regex, which)
         except ValueError as exc:
             unreadable.append({"file": name, "error": str(exc)})
             continue
         finally:
             gc.collect()  # las láminas grandes no deben acumularse en memoria
         if hits:
-            with_hits.append({"file": name, "matches": hits})
+            with_hits.append({"file": name, "matches": hits, "warnings": warnings})
+        elif warnings:
+            incomplete.append({"file": name, "warnings": warnings})
         else:
             without_hits.append(name)
     return {"folder": str(folder.resolve()), "pattern": pattern, "files": len(files),
             "with_matches": with_hits, "without_matches": without_hits,
-            "unreadable": unreadable}
+            "incomplete": incomplete, "unreadable": unreadable}

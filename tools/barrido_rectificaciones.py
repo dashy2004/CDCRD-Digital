@@ -14,17 +14,23 @@ cada aparición del dato:
 - ``en_correccion``: la propia unidad, o su encabezado, es una corrección.
 
 No edita nada y no decide qué es cierto: una aparición viva puede referirse
-a otra cosa que mide lo mismo. Sale con 1 si queda alguna viva.
+a otra cosa que mide lo mismo. Sale con 1 si queda alguna viva o si algún
+archivo no se pudo leer, y con 2 si no había nada que barrer.
 
 Ante la duda, viva: mirar de más cuesta un vistazo y dar por corregido lo
-que no lo está esconde el error. Por eso un párrafo corriente solo cuenta
-como corrección con unas pocas marcas inequívocas («estaba mal», «era
-falso», texto tachado); las marcas más abiertas («corrección», «está mal»,
-«ya no») valen solo en una cita o en un encabezado, que es donde se escriben
-a propósito. «El perfil está mal» dentro de un párrafo no es una marca.
+que no lo está esconde el error. Por eso las palabras de un párrafo corriente
+nunca lo dan por corregido: «el perfil está mal» o «hay tres falsos techos»
+hablan de otra cosa. Una aparición solo deja de estar viva si:
 
-    python tools/barrido_rectificaciones.py --numero 4.50 --contexto "rampa|ancho" notas/
-    python tools/barrido_rectificaciones.py --frase "manda el taller" notas/ registro.md
+- el propio dato está tachado (``~~4.50~~``);
+- está dentro de una cita (``>``) que lleva una marca de corrección;
+- cuelga, hasta dos niveles, de un encabezado que es una corrección
+  («Corrección…», «Lunes — RECTIFICO: …») y no un pendiente («por corregir»);
+- o la unidad siguiente, en la misma sección, es una cita con marca.
+
+Cada aparición que no sale viva dice por qué. La regla del encabezado es la
+más débil —«Corrección de los ejes» corrige un modelo, no una nota—, así que
+esas conviene repasarlas también.
 
 Solo biblioteca estándar.
 """
@@ -32,6 +38,7 @@ Solo biblioteca estándar.
 from __future__ import annotations
 
 import argparse
+import codecs
 import json
 import re
 import sys
@@ -43,20 +50,33 @@ from pathlib import Path
 EXTENSIONS = (".md", ".txt")
 SKIPPED = {".git", ".obsidian", ".venv", "node_modules", "__pycache__"}
 MAX_BYTES = 5 * 1024 * 1024
-# Valen en cualquier unidad: casi no aparecen fuera de una rectificación.
-STRONG_MARKS = (r"estaba mal", r"era falso", r"es falso", r"se corrige", r"rectific", r"~~")
-# Valen solo en una cita o en un encabezado: en un párrafo corriente son frases normales.
-DELIBERATE_MARKS = STRONG_MARKS + (
-    r"esta mal", r"correcc", r"correg", r"corrig", r"mal planteado", r"no modelar",
-    r"sin efecto", r"no es cierto", r"error (propio|mio)", r"ya no",
+# Marcas que valen dentro de una cita: ahí se escriben a propósito.
+QUOTE_MARKS = (
+    r"\bestaba mal\b", r"\besta mal\b", r"\b(?:es|era) falso\b", r"\bse corrige\b",
+    r"\bcorrecci", r"\bcorregid", r"\bcorrijo\b", r"\brectific", r"\bmal planteado\b",
+    r"\bno modelar\b", r"\bsin efecto\b", r"\bno es cierto\b", r"\berror (?:propio|mio)\b",
+    r"\bya no\b",
 )
+# En un encabezado solo valen las formas que afirman una corrección hecha, y solo si lo
+# abren o siguen a un separador («Lunes — RECTIFICO: …»). «Ejes corregidos a la cadena» o
+# «barrido de rectificaciones» hablan de otra cosa.
+HEADING_MARKS = (
+    r"correccion(?:es)?\b", r"corregid[oa]s?\b", r"corrijo\b",
+    r"rectific(?:o|a|acion|aciones|ado|ada)\b", r"fe de erratas\b",
+)
+HEADING_ANCHOR = r"(?:^|[—–:·)\-]\s*)"
+PENDING = re.compile(r"\bpendientes?\b|\b(?:por|sin|a) (?:corregir|rectificar)\b")
+HEADING_LEVELS = 2  # el encabezado más cercano y su padre; uno más lejano cubre demasiado
 _LIST = re.compile(r"\s*(?:[-*+]|\d+[.)])\s+")
 _HEADING = re.compile(r"(#{1,6})\s+(.*)")
+_STRUCK = re.compile(r"~~.+?~~", re.DOTALL)
+_QUOTE_PREFIX = re.compile(r"^[ \t]*(?:>[ \t]?)+", re.MULTILINE)
+_EMPHASIS = re.compile(r"\*+|`+|__+")
 
 
 @dataclass
 class Unit:
-    """Un trozo que se lee suelto: párrafo, renglón de lista, fila de tabla o cita."""
+    """Un trozo que se lee suelto: párrafo, renglón de lista, fila, cita o encabezado."""
 
     line: int
     text: str
@@ -73,6 +93,11 @@ def unaccent(text: str) -> str:
 def fold(text: str) -> str:
     """Minúsculas y sin acentos, para comparar marcas y frases."""
     return unaccent(text).lower()
+
+
+def readable(text: str) -> str:
+    """El texto como se lee: sin los «>» de cita ni los signos de énfasis."""
+    return _EMPHASIS.sub("", _QUOTE_PREFIX.sub("", text))
 
 
 def number_pattern(number: str) -> str:
@@ -114,6 +139,8 @@ def split_units(text: str) -> list[Unit]:
             level = len(heading.group(1))
             headings = {k: v for k, v in headings.items() if k < level}
             headings[level] = heading.group(2).strip()
+            units.append(Unit(number, heading.group(2).strip(), "heading",
+                              tuple(headings[k] for k in sorted(headings))))
             current = None
             continue
         if not line.strip():
@@ -133,31 +160,59 @@ def split_units(text: str) -> list[Unit]:
 
 @dataclass(frozen=True)
 class Marks:
-    """Marcas de corrección: las inequívocas y las que piden cita o encabezado."""
+    """Marcas de corrección: las de cita y las de encabezado."""
 
-    strong: re.Pattern
-    deliberate: re.Pattern
+    quote: re.Pattern
+    heading: re.Pattern
 
 
 def mark_patterns(extra: tuple[str, ...] = ()) -> Marks:
-    """Marcas por defecto; las añadidas valen en citas y encabezados."""
+    """Marcas por defecto; las añadidas valen en citas y en encabezados."""
     more = tuple(unaccent(mark) for mark in extra)
-    return Marks(re.compile("|".join(STRONG_MARKS), re.IGNORECASE),
-                 re.compile("|".join(DELIBERATE_MARKS + more), re.IGNORECASE))
+    return Marks(re.compile("|".join(QUOTE_MARKS + more), re.IGNORECASE),
+                 re.compile(HEADING_ANCHOR + "(?:" + "|".join(HEADING_MARKS + more) + ")",
+                            re.IGNORECASE))
 
 
-def classify(units: list[Unit], index: int, marks: Marks) -> str:
-    """Decide si la unidad es una corrección, lleva la marca pegada o sigue viva."""
+def is_correction_heading(heading: str, marks: Marks) -> bool:
+    """Un encabezado que afirma una corrección, no uno que la deja pendiente."""
+    plain = fold(heading)
+    return bool(marks.heading.search(plain)) and not PENDING.search(plain)
+
+
+def classify(units: list[Unit], index: int, marks: Marks,
+             found: Callable[[str], bool]) -> tuple[str, str]:
+    """Estado de la unidad y por qué: corrección, marca pegada o viva."""
     unit = units[index]
-    own = marks.deliberate if unit.kind == "quote" else marks.strong
-    if own.search(fold(unit.text)) or any(marks.deliberate.search(fold(heading))
-                                          for heading in unit.headings):
-        return "en_correccion"
+    if not found(_STRUCK.sub(" ", unit.text)):
+        return "en_correccion", "el dato está tachado"
+    if unit.kind == "quote" and marks.quote.search(fold(readable(unit.text))):
+        return "en_correccion", "cita con marca"
+    for heading in reversed(unit.headings[-HEADING_LEVELS:]):
+        if is_correction_heading(heading, marks):
+            return "en_correccion", f"encabezado «{heading}»"
     following = units[index + 1] if index + 1 < len(units) else None
-    if (following and following.kind == "quote"
-            and marks.deliberate.search(fold(following.text))):
-        return "marcada"
-    return "viva"
+    if (following and following.kind == "quote" and following.headings == unit.headings
+            and marks.quote.search(fold(readable(following.text)))):
+        return "marcada", f"cita con marca en la línea {following.line}"
+    return "viva", ""
+
+
+def read_text(path: Path) -> tuple[str | None, str | None]:
+    """Texto del archivo y, si lo hubo, el aviso de cómo se leyó.
+
+    Un archivo que no se pudo decodificar devuelve ``None``: decir «cero
+    apariciones» de algo que no se leyó sería mentir.
+    """
+    data = path.read_bytes()
+    try:
+        if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+            return data.decode("utf-16"), None
+        if b"\x00" in data[:4096]:
+            return None, "parece UTF-16 sin marca de orden o un binario: no se leyó."
+        return data.decode("utf-8-sig"), None
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="replace"), "no es UTF-8: se leyó como cp1252."
 
 
 def files_under(roots: list[Path], extensions: tuple[str, ...]) -> list[Path]:
@@ -177,26 +232,28 @@ def files_under(roots: list[Path], extensions: tuple[str, ...]) -> list[Path]:
 def sweep(roots: list[Path], found: Callable[[str], bool], *, marks: Marks,
           extensions: tuple[str, ...] = EXTENSIONS) -> dict:
     """Clasifica cada unidad de lectura en la que ``found`` reconoce el dato."""
-    hits, warnings = [], []
+    hits, warnings, unread = [], [], []
     files = files_under(roots, extensions)
     for path in files:
-        if path.stat().st_size > MAX_BYTES:
-            warnings.append(f"{path}: más de 5 MB, no se leyó.")
+        text, warning = (None, "más de 5 MB: no se leyó.") if (
+            path.stat().st_size > MAX_BYTES) else read_text(path)
+        if warning:
+            warnings.append(f"{path}: {warning}")
+        if text is None:
+            unread.append(str(path))
             continue
-        try:
-            units = split_units(path.read_text(encoding="utf-8", errors="replace"))
-        except OSError as exc:
-            warnings.append(f"{path}: no se pudo leer ({exc}).")
-            continue
+        units = split_units(text)
         for index, unit in enumerate(units):
             if found(unit.text):
-                hits.append({"file": str(path), "line": unit.line,
-                             "state": classify(units, index, marks),
+                state, reason = classify(units, index, marks, found)
+                hits.append({"file": str(path), "line": unit.line, "state": state,
+                             "reason": reason,
                              "heading": unit.headings[-1] if unit.headings else "",
                              "text": " ".join(unit.text.split())})
     counts = {state: sum(hit["state"] == state for hit in hits)
               for state in ("viva", "marcada", "en_correccion")}
-    return {"files": len(files), "counts": counts, "hits": hits, "warnings": warnings}
+    return {"files": len(files), "unread": unread, "counts": counts, "hits": hits,
+            "warnings": warnings}
 
 
 def matcher(*, number: str | None = None, phrase: str | None = None,
@@ -219,9 +276,8 @@ def matcher(*, number: str | None = None, phrase: str | None = None,
     near = re.compile(unaccent(context), re.IGNORECASE) if context else None
 
     def found(text: str) -> bool:
-        plain = fold(text)
-        return bool(datum.search(text if number is not None else plain)) and (
-            near is None or bool(near.search(plain)))
+        plain = fold(readable(text))
+        return bool(datum.search(plain)) and (near is None or bool(near.search(plain)))
 
     return found
 
@@ -229,11 +285,13 @@ def matcher(*, number: str | None = None, phrase: str | None = None,
 def _report(result: dict, limit: int) -> str:
     counts = result["counts"]
     lines = [f"archivos={result['files']}  vivas={counts['viva']}  "
-             f"marcadas={counts['marcada']}  en_correccion={counts['en_correccion']}"]
+             f"marcadas={counts['marcada']}  en_correccion={counts['en_correccion']}"
+             + (f"  SIN_LEER={len(result['unread'])}" if result["unread"] else "")]
     for hit in sorted(result["hits"], key=lambda hit: (hit["state"] != "viva", hit["file"],
                                                        hit["line"])):
         text = hit["text"] if len(hit["text"]) <= limit else hit["text"][:limit] + "…"
-        lines.append(f"{hit['state'].upper():14}{hit['file']}:{hit['line']}  "
+        why = f"  ({hit['reason']})" if hit["reason"] else ""
+        lines.append(f"{hit['state'].upper():14}{hit['file']}:{hit['line']}{why}  "
                      f"[{hit['heading']}]  {text}")
     lines += [f"AVISO  {warning}" for warning in result["warnings"]]
     return "\n".join(lines)
@@ -259,14 +317,17 @@ def main(argv: list[str] | None = None) -> int:
     try:
         found = matcher(number=args.numero, phrase=args.frase, regex=args.regex,
                         context=args.contexto)
+        extensions = tuple("." + ext.lower().lstrip(".") for ext in args.ext)
         result = sweep(args.rutas, found, marks=mark_patterns(tuple(args.marca)),
-                       extensions=tuple(ext.lower() for ext in args.ext))
-    except (ValueError, re.error) as exc:
+                       extensions=extensions)
+        if result["files"] == 0:
+            raise ValueError("No hay ningún archivo que barrer con esas rutas y extensiones.")
+    except (ValueError, re.error, OSError) as exc:
         print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False), file=sys.stderr)
         return 2
     print(json.dumps(result, ensure_ascii=False, indent=2) if args.json
           else _report(result, args.largo))
-    return 1 if result["counts"]["viva"] else 0
+    return 1 if result["counts"]["viva"] or result["unread"] else 0
 
 
 if __name__ == "__main__":

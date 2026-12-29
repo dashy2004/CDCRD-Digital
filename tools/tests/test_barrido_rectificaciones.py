@@ -84,7 +84,10 @@ class Units(unittest.TestCase):
         self.assertEqual(kinds.count("row"), 4)
         self.assertEqual(kinds.count("quote"), 1)
         self.assertEqual(kinds.count("code"), 1)
-        first = units[0]
+        self.assertEqual(kinds.count("heading"), 4)
+        self.assertEqual((units[0].kind, units[0].line, units[0].headings),
+                         ("heading", 1, ("Registro de la nave de ejemplo",)))
+        first = next(unit for unit in units if unit.kind == "text")
         self.assertEqual((first.line, first.headings),
                          (5, ("Registro de la nave de ejemplo", "Lunes: lectura de la planta")))
         self.assertEqual(units[-1].headings[-1], "Miércoles: pendientes")
@@ -112,6 +115,10 @@ class Sweep(unittest.TestCase):
             (30, "viva"),           # bloque de código
         ])
         self.assertEqual(result["counts"], {"viva": 5, "marcada": 1, "en_correccion": 1})
+        reasons = {hit["line"]: hit["reason"] for hit in result["hits"]}
+        self.assertEqual(reasons[5], "")
+        self.assertEqual(reasons[17], "cita con marca en la línea 19")
+        self.assertEqual(reasons[23], "encabezado «Martes: RECTIFICO el ancho de la rampa»")
 
     def test_context_narrows_to_the_subject(self):
         result = sweep(NOTE, number="4.50", context="rampa")
@@ -121,26 +128,57 @@ class Sweep(unittest.TestCase):
         text = "La rampa mide 4.50.\n\nOtra cosa.\n\n> ESTABA MAL: mide 3.20.\n"
         self.assertEqual(self.states(sweep(text, number="4.50")), [(1, "viva")])
 
-    def test_the_mark_itself_and_struck_text_count_as_correction(self):
+    def test_the_mark_itself_and_the_struck_datum_count_as_correction(self):
         text = ("> ESTO ESTABA MAL: dije 4.50 y son 3.20.\n\n"
-                "La rampa mide ~~4.50~~ 3.20.\n\n> Corrección: no eran 4.50.\n\n"
-                "Dije 4.50 y era falso.\n")
+                "La rampa mide ~~4.50~~ 3.20.\n\n> Corrección: no eran 4.50.\n")
         self.assertEqual([state for _, state in self.states(sweep(text, number="4.50"))],
-                         ["en_correccion"] * 4)
+                         ["en_correccion"] * 3)
 
-    def test_ordinary_words_in_a_paragraph_do_not_hide_a_live_statement(self):
-        # Caso real: «el perfil está mal» hablaba de otra cosa y tapaba la frase falsa.
-        for text in ("El perfil está mal. La rampa mide 4.50, y eso manda.\n",
-                     "Tras la corrección del eje, la rampa mide 4.50.\n",
-                     "Ya no hay duda: la rampa mide 4.50.\n",
-                     "No es cierto que falte la baranda. La rampa mide 4.50.\n"):
-            self.assertEqual(self.states(sweep(text, number="4.50")), [(1, "viva")], text)
+    def test_words_in_a_plain_paragraph_never_hide_a_live_statement(self):
+        # Casos reales y de revisión: la marca hablaba de otra cosa y tapaba la frase falsa.
+        for text in ("El perfil está mal. La rampa mide 4.50, y eso manda.",
+                     "Tras la corrección del eje, la rampa mide 4.50.",
+                     "Ya no hay duda: la rampa mide 4.50.",
+                     "No es cierto que falte la baranda. La rampa mide 4.50.",
+                     "Hay tres falsos techos y la rampa mide 4.50.",
+                     "El cielo es falso techo; la rampa mide 4.50.",
+                     "~~Puerta 0.90~~ 1.00. La rampa mide 4.50.",
+                     "La pendiente se corrige en obra. La rampa mide 4.50.",
+                     "Bloque rectificado; la rampa mide 4.50.",
+                     "Dije 3.10 y era falso. La rampa mide 4.50.",
+                     "La rampa mide ~~4.50~~ y luego otra vez 4.50."):
+            self.assertEqual(self.states(sweep(text + "\n", number="4.50")), [(1, "viva")], text)
 
-    def test_headings_accept_the_wider_marks(self):
-        for heading in ("CORRECCION a la entrada del lunes", "Corregir sin tocar la vieja",
-                        "Rectifico"):
+    def test_headings_must_affirm_a_correction(self):
+        for heading in ("CORRECCION a la entrada del lunes", "Corregido el martes",
+                        "Rectifico", "Rectificación del ancho",
+                        "Martes (B) — RECTIFICO: la rampa", "2026-01-05 - corrección"):
             text = f"## {heading}\n\nLa rampa no mide 4.50.\n"
-            self.assertEqual(self.states(sweep(text, number="4.50")), [(3, "en_correccion")])
+            result = sweep(text, number="4.50")
+            self.assertEqual(self.states(result), [(3, "en_correccion")], heading)
+            self.assertEqual(result["hits"][0]["reason"], f"encabezado «{heading}»")
+        for heading in ("Pendiente de corregir", "Por corregir", "Corregir la rampa",
+                        "Bloque rectificador", "Correcciones pendientes",
+                        "Lunes — Ejes A y H corregidos a la cadena",
+                        "Lectura, sonda y barrido de rectificaciones"):
+            text = f"## {heading}\n\nLa rampa mide 4.50.\n"
+            self.assertEqual(self.states(sweep(text, number="4.50")), [(3, "viva")], heading)
+
+    def test_a_correction_heading_covers_two_levels_and_no_more(self):
+        text = ("# Correcciones\n\n## Lunes\n\nUno: 4.50.\n\n### Detalle\n\nDos: 4.50.\n")
+        self.assertEqual(self.states(sweep(text, number="4.50")),
+                         [(5, "en_correccion"), (9, "viva")])
+
+    def test_a_mark_in_another_section_does_not_cover_the_sentence(self):
+        text = "La rampa mide 4.50.\n\n## Puertas\n\n> Corrección: la puerta es 1.00.\n"
+        self.assertEqual(self.states(sweep(text, number="4.50")), [(1, "viva")])
+
+    def test_the_datum_is_found_in_headings_quotes_and_emphasis(self):
+        text = ("## La rampa mide 4.50\n\n> manda\n> el **taller**, se dijo.\n\n"
+                "- Entre los dos *manda* el `taller`.\n")
+        self.assertEqual(self.states(sweep(text, number="4.50")), [(1, "viva")])
+        self.assertEqual(self.states(sweep(text, phrase="manda el taller")),
+                         [(3, "viva"), (6, "viva")])
 
     def test_marks_are_strict_but_can_be_extended(self):
         text = "La rampa mide 4.50.\n\n> OJO: dato superado el martes.\n"
@@ -182,6 +220,20 @@ class Files(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "No existe"):
                 mod.sweep([root / "falta"], found, marks=marks)
 
+    def test_other_encodings_are_read_or_reported_never_silently_empty(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "bom.md").write_bytes("La rampa medía 4.50.\n".encode("utf-8-sig"))
+            (root / "utf16.md").write_bytes("La rampa medía 4.50.\n".encode("utf-16"))
+            (root / "ansi.md").write_bytes("La rampa medía 4.50.\n".encode("cp1252"))
+            (root / "binario.md").write_bytes(b"\x00\x01\x02 4.50 \x00")
+            result = mod.sweep([root], mod.matcher(phrase="rampa medía"),
+                               marks=mod.mark_patterns())
+            self.assertEqual(sorted(Path(hit["file"]).name for hit in result["hits"]),
+                             ["ansi.md", "bom.md", "utf16.md"])
+            self.assertEqual([Path(name).name for name in result["unread"]], ["binario.md"])
+            self.assertEqual(len(result["warnings"]), 2)  # el cp1252 y el binario
+
 
 class CommandLine(unittest.TestCase):
     def run_main(self, *argv):
@@ -200,10 +252,22 @@ class CommandLine(unittest.TestCase):
             self.assertEqual(lines[0], "archivos=1  vivas=4  marcadas=1  en_correccion=1")
             self.assertTrue(lines[1].startswith("VIVA"))
             self.assertTrue(lines[-1].startswith("EN_CORRECCION"))
+            code, out, _ = self.run_main(folder, "--numero", "4.50", "--ext", "MD")
+            self.assertEqual(code, 1)  # la extensión vale con o sin punto
             code, out, _ = self.run_main(str(path), "--frase", "medía 4.50", "--json")
             self.assertEqual(code, 0)
             self.assertEqual(json.loads(out)["counts"],
                              {"viva": 0, "marcada": 0, "en_correccion": 1})
+
+    def test_nothing_to_sweep_or_unread_files_are_not_a_clean_result(self):
+        with tempfile.TemporaryDirectory() as folder:
+            code, _, err = self.run_main(folder, "--numero", "4.50")
+            self.assertEqual(code, 2)
+            self.assertIn("ningún archivo", json.loads(err)["error"])
+            (Path(folder) / "binario.md").write_bytes(b"\x00\x01")
+            code, out, _ = self.run_main(folder, "--numero", "4.50")
+            self.assertEqual(code, 1)
+            self.assertIn("SIN_LEER=1", out)
 
     def test_usage_errors_exit_2(self):
         code, _, err = self.run_main("x.md")

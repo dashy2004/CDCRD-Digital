@@ -14,11 +14,23 @@ from collections.abc import Iterable
 from pathlib import Path
 from statistics import median
 
-from .reading import Window, check_window, inside, layer_matches, load, spaces, text_of, walk
+from .reading import (
+    MODEL,
+    Window,
+    check_window,
+    inside,
+    layer_matches,
+    load,
+    spaces,
+    text_of,
+    walk,
+    wcs_xy,
+)
 
 _NUMBER = re.compile(r"[-+]?\d+(?:[.,]\d+)?")
 _DECIMAL = re.compile(r"[-+]?\d+[.,]\d+")
 _ALIGNED_PREFIX = re.compile(r"\\A\d;")
+_LABEL = re.compile(r"(?:\\A\d;)?\s*([-+]?\d+(?:[.,]\d+)?)\s*(?:mm|cm|m|\"|')?\s*")
 LINEAR, ALIGNED = 0, 1
 GAP_FACTOR = 1.5  # un salto mayor que 1,5 veces lo esperado separa dos cadenas
 COHERENCE = 0.10  # dispersión admitida entre lo rotulado y lo dibujado
@@ -44,23 +56,41 @@ def _dimension_angle(entity) -> float:
     return float(entity.dxf.get("angle", 0.0))
 
 
-def _scale_factor(entity) -> float:
+def parse_label(text: str) -> float | None:
+    """Número de un rótulo de cota escrito a mano: admite «2.50 m» y el prefijo «\\A1;»."""
+    match = _LABEL.fullmatch(text.strip())
+    return float(match.group(1).replace(",", ".")) if match else None
+
+
+def _scale_factor(entity, space: str, warnings: list[str]) -> float:
+    """Factor de escala de la cota: el propio de la entidad antes que el de su estilo.
+
+    Un factor negativo vale solo en una presentación; en el espacio modelo la
+    cota imprime su medida tal cual.
+    """
     try:
-        return float(entity.get_dim_style().dxf.get("dimlfac", 1.0))
-    except Exception:
+        factor = float(entity.override().get("dimlfac", 1.0))
+    except Exception as exc:
+        warnings.append(f"DIMENSION en {space}: sin factor de escala legible, se tomó 1 ({exc}).")
         return 1.0
+    if factor < 0:
+        return 1.0 if space == MODEL else abs(factor)
+    return factor or 1.0
 
 
-def _from_dimension(entity, layer: str, tolerance: float) -> dict | None:
+def _from_dimension(entity, layer: str, space: str, tolerance: float,
+                    warnings: list[str]) -> dict | None:
     """Lee una cota lineal o alineada; las angulares y radiales no forman cadenas."""
     if entity.dimtype not in (LINEAR, ALIGNED):
         return None
     geometry = float(entity.get_measurement())
-    measured = geometry * _scale_factor(entity)
+    measured = geometry * _scale_factor(entity, space, warnings)
     override = entity.dxf.get("text", "").strip()
-    labeled = None if override in ("", "<>") else parse_number(override, decimals_only=False)
+    written = override not in ("", "<>") and "<>" not in override
+    labeled = parse_label(override) if written else None
     angle = _dimension_angle(entity)
-    point = entity.dxf.get("text_midpoint") or entity.dxf.defpoint
+    middle = entity.dxf.get("text_midpoint")
+    point = wcs_xy(entity, middle) if middle is not None else entity.dxf.defpoint
     line = entity.dxf.defpoint
     horizontal = _orientation(angle) == "horizontal"
     return {
@@ -70,7 +100,7 @@ def _from_dimension(entity, layer: str, tolerance: float) -> dict | None:
         "geometry": round(geometry, 6),
         "label": override or None,
         "mismatch": labeled is not None and abs(labeled - measured) > tolerance,
-        "unreadable_label": override not in ("", "<>") and labeled is None,
+        "unreadable_label": written and labeled is None,
         "orientation": "horizontal" if horizontal else "vertical",
         "x": round(float(point[0]), 4),
         "y": round(float(point[1]), 4),
@@ -119,7 +149,9 @@ def read_dimensions(source: Path, *, layers: Iterable[str] = (), window: Window 
     en unidades de dibujo, ``measured`` lo que la cota imprime por sí sola
     (geometría por el factor de escala de su estilo) y ``value`` lo que la
     lámina rotula. ``mismatch`` marca el rótulo escrito a mano que no
-    coincide con ``measured``.
+    coincide con ``measured``. ``unreadable_label`` marca el rótulo escrito a
+    mano que no es un número («VAR.», «2½»): ahí ``value`` es la medida, no
+    lo rotulado, y hay que mirar la cota.
     """
     if origin not in ("todas", "dimension", "texto"):
         raise ValueError("origen debe ser 'todas', 'dimension' o 'texto'.")
@@ -133,7 +165,8 @@ def read_dimensions(source: Path, *, layers: Iterable[str] = (), window: Window 
             kind = found.entity.dxftype()
             try:
                 if kind == "DIMENSION" and origin != "texto":
-                    row = _from_dimension(found.entity, found.layer, tolerance)
+                    row = _from_dimension(found.entity, found.layer, name, tolerance,
+                                          warnings)
                 elif kind in ("TEXT", "MTEXT") and origin != "dimension":
                     row = _from_text(found.entity, found.layer, decimals_only)
                 else:
@@ -145,7 +178,8 @@ def read_dimensions(source: Path, *, layers: Iterable[str] = (), window: Window 
                 rows.append(row)
     rows.sort(key=lambda row: (row["orientation"], row["line"], row["along"]))
     return {"path": str(source.resolve()), "count": len(rows),
-            "mismatches": sum(row["mismatch"] for row in rows), "rows": rows,
+            "mismatches": sum(row["mismatch"] for row in rows),
+            "unreadable_labels": sum(row["unreadable_label"] for row in rows), "rows": rows,
             "warnings": warnings}
 
 
@@ -206,6 +240,7 @@ def _chain(rows: list[dict], others: list[dict]) -> dict:
         and all(abs(ratio - scale) <= COHERENCE * scale for ratio in ratios),
         "closes_with": closes,
         "mismatches": sum(row["mismatch"] for row in rows),
+        "unreadable_labels": sum(row["unreadable_label"] for row in rows),
     }
 
 
@@ -220,6 +255,8 @@ def dimension_chains(source: Path, *, minimum: int = 3, line_tolerance: float = 
     """
     if minimum < 2:
         raise ValueError("Una cadena necesita al menos 2 cotas.")
+    if line_tolerance < 0:
+        raise ValueError("La tolerancia de línea no puede ser negativa.")
     listing = read_dimensions(source, **options)
     chains = []
     for orientation in ("horizontal", "vertical"):
@@ -232,5 +269,6 @@ def dimension_chains(source: Path, *, minimum: int = 3, line_tolerance: float = 
                     chains.append(_chain(piece, [r for r in same if id(r) not in members]))
     chains.sort(key=lambda chain: (chain["orientation"], chain["line"], chain["from"]))
     return {"path": listing["path"], "dimensions": listing["count"],
-            "mismatches": listing["mismatches"], "count": len(chains), "chains": chains,
-            "warnings": listing["warnings"]}
+            "mismatches": listing["mismatches"],
+            "unreadable_labels": listing["unreadable_labels"], "count": len(chains),
+            "chains": chains, "warnings": listing["warnings"]}

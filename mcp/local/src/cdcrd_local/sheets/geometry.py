@@ -13,7 +13,7 @@ from collections import Counter
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
-from .reading import Window, check_window, inside, layer_matches, load, walk
+from .reading import Window, check_window, inside, layer_matches, load, walk, wcs_xy
 
 Range = tuple[float, float]
 Point = tuple[float, float]
@@ -23,18 +23,23 @@ def _points(entity) -> tuple[list[tuple[float, float, float]], bool] | None:
     """Vértices con su curvatura; None si la entidad no es una poligonal 2D."""
     kind = entity.dxftype()
     if kind == "LWPOLYLINE":
-        return [(p[0], p[1], p[2]) for p in entity.get_points("xyb")], bool(entity.closed)
-    if kind == "POLYLINE" and entity.is_2d_polyline:
-        return [(v.dxf.location.x, v.dxf.location.y, v.dxf.get("bulge", 0.0))
-                for v in entity.vertices], bool(entity.is_closed)
-    return None
+        raw = [(p[0], p[1], p[2]) for p in entity.get_points("xyb")]
+        closed = bool(entity.closed)
+    elif kind == "POLYLINE" and entity.is_2d_polyline:
+        raw = [(v.dxf.location.x, v.dxf.location.y, v.dxf.get("bulge", 0.0))
+               for v in entity.vertices]
+        closed = bool(entity.is_closed)
+    else:
+        return None
+    # Una poligonal espejada guarda sus vértices en un sistema propio: se pasan al del dibujo.
+    return [(*wcs_xy(entity, (x, y)), float(bulge)) for x, y, bulge in raw], closed
 
 
 def _segments(entity) -> Iterator[tuple[Point, Point]]:
     """Tramos rectos de una línea o poligonal; los arcos no son segmentos."""
     if entity.dxftype() == "LINE":
         start, end = entity.dxf.start, entity.dxf.end
-        yield (start.x, start.y), (end.x, end.y)
+        yield (float(start.x), float(start.y)), (float(end.x), float(end.y))
         return
     polyline = _points(entity)
     if polyline is None:
@@ -44,6 +49,11 @@ def _segments(entity) -> Iterator[tuple[Point, Point]]:
     for a, b in pairs:
         if a[2] == 0 and (a[0], a[1]) != (b[0], b[1]):
             yield (a[0], a[1]), (b[0], b[1])
+
+
+def _check_tolerance(tolerance: float) -> None:
+    if not tolerance > 0:
+        raise ValueError("La precisión debe ser mayor que cero.")
 
 
 def _in_range(value: float, limits: Range | None, tolerance: float) -> bool:
@@ -73,6 +83,7 @@ def find_segments(source: Path, *, length: Range | None = None, direction: str |
     """
     if direction not in (None, "horizontal", "vertical", "oblique"):
         raise ValueError("direccion debe ser horizontal, vertical u oblique.")
+    _check_tolerance(tolerance)
     source, window = Path(source), check_window(window)
     warnings: list[str] = []
     rows = []
@@ -95,23 +106,33 @@ def find_segments(source: Path, *, length: Range | None = None, direction: str |
             "warnings": warnings}
 
 
-def _rectangle(points: list[tuple[float, float, float]], tolerance: float) -> dict | None:
-    """Reconoce un rectángulo de cuatro vértices, en cualquier ángulo."""
+def _rectangle(points: list[tuple[float, float, float]], closed: bool,
+               tolerance: float) -> dict | None:
+    """Reconoce un rectángulo cerrado de cuatro vértices, en cualquier ángulo.
+
+    Exige que esté cerrado y que los lados vecinos sean perpendiculares: tres
+    lados sin cerrar, o cuatro vértices cruzados en forma de moño, no lo son.
+    """
     corners = [(p[0], p[1]) for p in points]
     if len(corners) == 5 and math.dist(corners[0], corners[-1]) <= tolerance:
-        corners = corners[:-1]
-    if len(corners) != 4 or any(p[2] != 0 for p in points):
+        corners, closed = corners[:-1], True
+    if not closed or len(corners) != 4 or any(p[2] != 0 for p in points):
         return None
-    sides = [math.dist(corners[i], corners[(i + 1) % 4]) for i in range(4)]
-    diagonals = math.dist(corners[0], corners[2]), math.dist(corners[1], corners[3])
-    if (abs(sides[0] - sides[2]) > tolerance or abs(sides[1] - sides[3]) > tolerance
-            or abs(diagonals[0] - diagonals[1]) > tolerance or min(sides) <= tolerance):
+    edges = [(corners[(i + 1) % 4][0] - corners[i][0], corners[(i + 1) % 4][1] - corners[i][1])
+             for i in range(4)]
+    sides = [math.hypot(*edge) for edge in edges]
+    if min(sides) <= tolerance or abs(sides[0] - sides[2]) > tolerance or abs(
+            sides[1] - sides[3]) > tolerance:
         return None
-    a, b = (corners[0], corners[1]) if sides[0] >= sides[1] else (corners[1], corners[2])
+    for i in range(4):
+        a, b = edges[i], edges[(i + 1) % 4]
+        if abs(a[0] * b[0] + a[1] * b[1]) > tolerance * max(sides):
+            return None
+    long_edge = edges[0] if sides[0] >= sides[1] else edges[1]
     xs, ys = [c[0] for c in corners], [c[1] for c in corners]
     return {"x": sum(xs) / 4.0, "y": sum(ys) / 4.0, "length": max(sides[:2]),
             "width": min(sides[:2]),
-            "angle": math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])) % 180.0,
+            "angle": math.degrees(math.atan2(long_edge[1], long_edge[0])) % 180.0,
             "box": (min(xs), min(ys), max(xs), max(ys)), "source": "polyline"}
 
 
@@ -160,23 +181,40 @@ def _overlap(a, b) -> float:
     return common / union if union > 0 else 0.0
 
 
+def _same_shape(a: dict, b: dict, threshold: float) -> bool:
+    """Mismo sitio, mismo tamaño y misma dirección: dos barras en cruz no son un duplicado."""
+    if _overlap(a["box"], b["box"]) < threshold:
+        return False
+    slack = (1.0 - threshold) * max(a["length"], b["length"])
+    if abs(a["length"] - b["length"]) > slack or abs(a["width"] - b["width"]) > slack:
+        return False
+    square = abs(a["length"] - a["width"]) <= slack  # en un cuadrado el ángulo es ambiguo
+    period = 90.0 if square else 180.0
+    turn = abs(a["angle"] - b["angle"]) % period
+    return min(turn, period - turn) <= 2.0
+
+
 def _duplicates(rows: list[dict], threshold: float) -> list[list[int]]:
     """Grupos de rectángulos casi coincidentes: dibujo duplicado, no dos elementos."""
+    parent = list(range(len(rows)))
+
+    def root(index: int) -> int:
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
     order = sorted(range(len(rows)), key=lambda index: rows[index]["box"][0])
-    group_of: dict[int, int] = {}
-    groups: list[list[int]] = []
     for position, i in enumerate(order):
         for j in order[position + 1:]:
             if rows[j]["box"][0] > rows[i]["box"][2]:
                 break
-            if _overlap(rows[i]["box"], rows[j]["box"]) >= threshold:
-                target = group_of.setdefault(i, len(groups))
-                if target == len(groups):
-                    groups.append([i])
-                if j not in group_of:
-                    group_of[j] = target
-                    groups[target].append(j)
-    return [sorted(group) for group in groups]
+            if _same_shape(rows[i], rows[j], threshold):
+                parent[root(j)] = root(i)
+    groups: dict[int, list[int]] = {}
+    for index in range(len(rows)):
+        groups.setdefault(root(index), []).append(index)
+    return sorted(group for group in groups.values() if len(group) > 1)
 
 
 def _runs(rows: list[dict], axis: str, tolerance: float, gap: float) -> list[dict]:
@@ -227,12 +265,13 @@ def find_rectangles(source: Path, *, length: Range | None = None, width: Range |
     """
     if axis not in ("x", "y"):
         raise ValueError("eje debe ser x o y.")
+    _check_tolerance(tolerance)
     source, window = Path(source), check_window(window)
     warnings: list[str] = []
     rows, loose = [], []
     for entity, layer in _entities(source, tuple(layers), blocks, warnings):
         polyline = None if entity.dxftype() == "LINE" else _points(entity)
-        shape = _rectangle(polyline[0], tolerance) if polyline else None
+        shape = _rectangle(*polyline, tolerance) if polyline else None
         if shape is not None:
             rows.append(dict(shape, layer=layer))
         else:

@@ -36,6 +36,14 @@ class Bridge(BaseHTTPRequestHandler):
             self.release.wait(5)
         code = 200 if self.path in ("/ligera", "/api") else 500
         with contextlib.suppress(ConnectionError):  # la sonda ya colgó: es lo que se prueba
+            if self.path == "/redirige":
+                self.send_response(302)
+                self.send_header("Location", f"http://{mod.HOST}:{self.server.server_port}/ligera")
+                self.end_headers()
+                return
+            if self.path == "/basura":
+                self.wfile.write(b"esto no es HTTP\r\n\r\n")
+                return
             self.send_response(code)
             self.end_headers()
             self.wfile.write(b"{}")
@@ -125,11 +133,43 @@ class WithBridge(unittest.TestCase):
         self.assertEqual(dead["state"], "puente_sin_respuesta")
         self.assertEqual(dead["bridge"]["light"]["status"], 500)
 
+    def test_redirects_and_garbage_are_failures_not_exceptions(self):
+        moved = mod.fetch(self.port, "/redirige", 2.0)
+        self.assertEqual((moved["ok"], moved["status"]), (False, 302))
+        garbage = mod.fetch(self.port, "/basura", 2.0)
+        self.assertFalse(garbage["ok"])
+        self.assertIn("no es HTTP", garbage["error"])
+        for route in ("ligera", "/con espacio", "//otro.host/x\n"):
+            with self.assertRaises(ValueError):
+                mod.fetch(self.port, route, 1.0)
+        for port in (0, 70000, -1):
+            with self.assertRaisesRegex(ValueError, "fuera de rango"):
+                mod.fetch(port, "/ligera", 1.0)
+
+    def test_environment_proxy_is_ignored(self):
+        previous = os.environ.get("HTTP_PROXY")
+        os.environ["HTTP_PROXY"] = f"http://{mod.HOST}:{free_port()}"  # nadie escucha ahí
+        try:
+            self.assertTrue(mod.fetch(self.port, "/ligera", 2.0)["ok"])
+        finally:
+            if previous is None:
+                del os.environ["HTTP_PROXY"]
+            else:
+                os.environ["HTTP_PROXY"] = previous
+
     def test_profile_without_bridge_cannot_be_probed_over_http(self):
         with self.assertRaisesRegex(ValueError, "no declara puerto"):
             self.run_probe([OPEN], bridge=True, profile=mod.Profile("Programa", PATTERN))
         with self.assertRaisesRegex(ValueError, "empezar por"):
             mod.fetch(self.port, "ligera", 1.0)
+
+    def test_expected_version_picks_among_several_open_documents(self):
+        older = dict(OPEN, pid=1, title="Programa 2025 - [Otra nave - Planta]",
+                     exe=r"C:\Programas\Programa 2025\Programa.exe")
+        result = self.run_probe([older, OPEN], expected_version="2027")
+        self.assertEqual((result["state"], result["chosen"]["pid"]), ("documento_abierto", 4242))
+        self.assertEqual(self.run_probe([older, OPEN], expected_version="2024")["state"],
+                         "proceso_distinto")
 
 
 class Waiting(unittest.TestCase):
@@ -187,6 +227,15 @@ class Processes(unittest.TestCase):
                               "exe": r"C:\Tekla\2026.0\bin\TeklaStructures.exe"},
                              mod.PROFILES["tekla"])
         self.assertEqual((empty["document"], empty["version"]), (None, "2026.0"))
+        loaded = mod.describe({"pid": 3, "title": "Nave 1500 - modelo de ejemplo",
+                               "exe": r"C:\Tekla\2026.0\bin\TeklaStructures.exe"},
+                              mod.PROFILES["tekla"])
+        self.assertEqual(loaded["version"], "2026.0")  # del ejecutable, no del título
+
+    @unittest.skipUnless(os.name == "nt", "PowerShell de Windows")
+    def test_powershell_output_keeps_accents(self):
+        text = mod.run_powershell("'{\"title\":\"Cimentación - Añadido\"}'")
+        self.assertEqual(mod.parse_processes(text), [{"title": "Cimentación - Añadido"}])
 
     @unittest.skipUnless(os.name == "nt", "PowerShell de Windows")
     def test_real_process_table(self):

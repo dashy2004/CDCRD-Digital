@@ -41,7 +41,8 @@ Sale con 0 si el estado es sano, 1 si no y 2 si la orden está mal escrita.
 
 **Por defecto no toca el programa.** Solo lee la tabla de procesos del
 sistema: título de la ventana, ejecutable y hora de arranque. `--puente` y
-`--api` sí hablan con el servidor del puente, siempre en `127.0.0.1`. Si su
+`--api` sí hablan con el servidor del puente, siempre en `127.0.0.1`: sin
+proxy del entorno y sin seguir redirecciones. Si su
 equipo reparte el programa por turnos, esas dos opciones se usan con el
 turno tomado. `--api` añade una llamada a la cola del programa: una vez,
 nunca en bucle.
@@ -82,10 +83,12 @@ fila de tabla, cita— y clasifica cada aparición:
 | Estado | Significa |
 |---|---|
 | `VIVA` | Sin marca. Hay que mirarla: o se marca, o sigue siendo cierta |
-| `MARCADA` | La unidad siguiente es una cita con una marca de corrección |
-| `EN_CORRECCION` | La propia unidad, o su encabezado, es una corrección |
+| `MARCADA` | La unidad siguiente, en la misma sección, es una cita con marca |
+| `EN_CORRECCION` | El dato está tachado, o está en una cita con marca, o cuelga de un encabezado de corrección |
 
-Sale con 1 si queda alguna viva. No edita nada.
+Cada aparición que no sale viva dice por qué. Sale con 1 si queda alguna viva
+o si algún archivo no se pudo leer, y con 2 si no había nada que barrer. No
+edita nada.
 
 - `--numero 4.50` encuentra 4.5, 4,50 y 4.500; no 14.50, 4.505 ni un 4 suelto.
 - `--frase` y `--regex` no distinguen mayúsculas ni acentos.
@@ -93,11 +96,18 @@ Sale con 1 si queda alguna viva. No edita nada.
   lo que mide lo mismo.
 - `--marca` añade marcas propias, válidas en citas y encabezados.
 
-Ante la duda, viva. Un párrafo corriente solo cuenta como corrección con
-marcas inequívocas («estaba mal», «era falso», texto tachado). Las más
-abiertas («corrección», «está mal», «ya no») valen solo en una cita o en un
-encabezado: «el perfil está mal» dentro de un párrafo habla de otra cosa.
+Ante la duda, viva. Las palabras de un párrafo corriente nunca lo dan por
+corregido: «el perfil está mal» o «hay tres falsos techos» hablan de otra
+cosa. Las marcas valen en una cita (`>`), que es donde se escriben a
+propósito, y en un encabezado solo si lo abren o siguen a un separador
+(«Lunes — RECTIFICO: …») y no anuncian un pendiente («por corregir»). Un
+encabezado cubre dos niveles, no más.
 
-Límite: no entiende el texto. Una aparición viva puede ser otra cosa con el
-mismo número, o el relato de un error que cita la frase. Es una lista de
-sitios que mirar, no un veredicto.
+Lee UTF-8 y UTF-16; un archivo en otra codificación se lee como cp1252 con
+aviso, y uno ilegible se cuenta en `SIN_LEER`.
+
+Límites: no entiende el texto. Una aparición viva puede ser otra cosa con el
+mismo número, o el relato de un error que cita la frase. Y la regla del
+encabezado es la más débil: «Corrección de los ejes» corrige un modelo, no
+una nota, así que esas conviene repasarlas. Es una lista de sitios que
+mirar, no un veredicto.

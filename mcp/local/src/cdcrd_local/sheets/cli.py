@@ -7,9 +7,10 @@ from pathlib import Path
 
 COLUMNS = {
     "textos": ("x", "y", "height", "layer", "type", "text", "block"),
-    "cotas": ("orientation", "line", "along", "value", "measured", "mismatch", "source", "layer"),
+    "cotas": ("orientation", "line", "along", "value", "measured", "mismatch",
+              "unreadable_label", "label", "source", "layer"),
     "cadenas": ("orientation", "line", "from", "to", "count", "sum", "coherent",
-                "closes_with", "values"),
+                "closes_with", "unreadable_labels", "values"),
     "segmentos": ("direction", "x", "y", "length", "layer"),
     "rectangulos": ("x", "y", "length", "width", "angle", "source", "layer"),
 }

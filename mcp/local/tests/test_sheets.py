@@ -90,8 +90,8 @@ def test_search_reports_the_whole_folder(sheet, tmp_path):
     assert result["files"] == 3
     assert result["with_matches"] == [{"file": "a.dxf", "matches": [
         {"text": "ESCALERA TIPO 2", "count": 2, "x": 3.0, "y": 4.0, "layer": "0",
-         "space": "Model"}]}]
-    assert result["without_matches"] == ["b.dxf"]
+         "space": "Model"}], "warnings": []}]
+    assert result["without_matches"] == ["b.dxf"] and result["incomplete"] == []
     assert [item["file"] for item in result["unreadable"]] == ["c.dxf"]
     with pytest.raises(ValueError, match="carpeta"):
         search_folder(sheet, "x")
@@ -261,6 +261,145 @@ def test_crop_rejects_bad_requests_without_leaving_files(sheet, tmp_path, name, 
     assert not (tmp_path / name).exists()
 
 
+def _nested(depth: int, tmp_path: Path) -> Path:
+    """Un texto metido en ``depth`` bloques, uno dentro de otro."""
+    document = ezdxf.new("R2018")
+    document.blocks.new("N0").add_text("ESCALERA", dxfattribs={"insert": (0, 0), "height": 1})
+    for level in range(1, depth):
+        document.blocks.new(f"N{level}").add_blockref(f"N{level - 1}", (0, 0))
+    document.modelspace().add_blockref(f"N{depth - 1}", (0, 0))
+    path = tmp_path / f"anidado-{depth}.dxf"
+    document.saveas(path)
+    return path
+
+
+def test_search_separates_half_read_sheets_from_sheets_without_matches(tmp_path):
+    assert read_texts(_nested(4, tmp_path), pattern="ESCALERA")["count"] == 1
+    deep = _nested(7, tmp_path)
+    assert read_texts(deep, pattern="ESCALERA")["warnings"]
+    result = search_folder(tmp_path, "ESCALERA")
+    assert [item["file"] for item in result["with_matches"]] == ["anidado-4.dxf"]
+    assert result["without_matches"] == []
+    assert [item["file"] for item in result["incomplete"]] == ["anidado-7.dxf"]
+
+
+def test_mirrored_block_content_lands_on_the_mirrored_side(tmp_path):
+    document = ezdxf.new("R2018")
+    block = document.blocks.new("ESPEJO")
+    block.add_text("ROTULO", dxfattribs={"insert": (5, 0), "height": 0.2})
+    block.add_lwpolyline([(1, 0), (3, 0), (3, 1), (1, 1)], close=True)
+    block.add_line((1, 2), (3, 2))
+    document.modelspace().add_blockref("ESPEJO", (0, 0), dxfattribs={"xscale": -1})
+    path = tmp_path / "espejado.dxf"
+    document.saveas(path)
+    assert [row["x"] for row in read_texts(path)["rows"]] == [-5.0]
+    assert find_rectangles(path)["rows"][0]["box"] == [-3.0, 0.0, -1.0, 1.0]
+    assert sorted(row["x"] for row in find_segments(path, length=(2, 2))["rows"]) == [
+        -2.0, -2.0, -2.0]
+
+
+def test_block_array_is_opened_copy_by_copy(tmp_path):
+    document = ezdxf.new("R2018")
+    document.blocks.new("SILLA").add_text("S", dxfattribs={"insert": (0, 0), "height": 0.2})
+    document.modelspace().add_blockref("SILLA", (0, 0), dxfattribs={
+        "column_count": 4, "column_spacing": 2.0, "row_count": 1})
+    path = tmp_path / "matriz.dxf"
+    document.saveas(path)
+    assert [row["x"] for row in read_texts(path)["rows"]] == [6.0, 4.0, 2.0, 0.0] or sorted(
+        row["x"] for row in read_texts(path)["rows"]) == [0.0, 2.0, 4.0, 6.0]
+
+
+def test_open_and_crossed_outlines_are_not_rectangles(tmp_path):
+    document = ezdxf.new("R2018")
+    space = document.modelspace()
+    space.add_lwpolyline([(0, 0), (3, 0), (3, 1), (0, 1)])  # tres lados, sin cerrar
+    space.add_lwpolyline([(10, 0), (13, 0), (10, 1), (13, 1)], close=True)  # moño
+    space.add_lwpolyline([(20, 0), (23, 0), (24, 1), (21, 1)], close=True)  # romboide
+    space.add_lwpolyline([(30, 0), (33, 0), (33, 1), (30, 1), (30, 0)])  # cerrado a mano
+    path = tmp_path / "figuras.dxf"
+    document.saveas(path)
+    assert [row["x"] for row in find_rectangles(path)["rows"]] == [31.5]
+
+
+def test_duplicates_group_chains_and_ignore_crossed_bars(tmp_path):
+    document = ezdxf.new("R2018")
+    space = document.modelspace()
+    for shift in (0.0, 0.02, 0.04):  # tres copias casi encima: un solo grupo
+        _box(space, shift, 0, 3, 1)
+    space.add_lwpolyline([(10, 0), (14, 4), (13.3, 4.7), (9.3, 0.7)], close=True)
+    space.add_lwpolyline([(14, 0), (10, 4), (9.3, 3.3), (13.3, -0.7)], close=True)
+    path = tmp_path / "duplicados.dxf"
+    document.saveas(path)
+    result = find_rectangles(path)
+    assert result["count"] == 5 and result["duplicates"] == [[0, 1, 2]]
+    assert result["unique"] == 3  # el grupo cuenta una vez; las barras en cruz son dos
+
+
+def _box(space, x, y, width, height):
+    space.add_lwpolyline([(x, y), (x + width, y), (x + width, y + height), (x, y + height)],
+                         close=True)
+
+
+def test_dimension_scale_from_entity_override_and_negative_style(tmp_path):
+    document = ezdxf.new("R2018", setup=True)
+    document.dimstyles.new("EJ_PAPEL", dxfattribs={"dimlfac": -100.0})
+    document.dimstyles.new("EJ_UNO", dxfattribs={"dimlfac": 1.0})
+    space = document.modelspace()
+    space.add_linear_dim(base=(0, 5), p1=(0, 0), p2=(3, 0), dimstyle="EJ_UNO",
+                         override={"dimlfac": 100.0}).render()
+    for start in (10.0, 13.0, 16.0):
+        space.add_linear_dim(base=(start, 2), p1=(start, 0), p2=(start + 3, 0),
+                             dimstyle="EJ_PAPEL").render()
+    path = tmp_path / "factores.dxf"
+    document.saveas(path)
+    rows = read_dimensions(path, decimals_only=False)["rows"]
+    assert sorted(row["measured"] for row in rows) == pytest.approx([3.0, 3.0, 3.0, 300.0])
+    chain = dimension_chains(path)["chains"][0]
+    assert chain["values"] == pytest.approx([3.0, 3.0, 3.0])  # el factor negativo no es del modelo
+
+
+def test_handwritten_labels_with_units_or_without_a_number(tmp_path):
+    document = ezdxf.new("R2018", setup=True)
+    document.dimstyles.new("EJ_UNO", dxfattribs={"dimlfac": 1.0})
+    space = document.modelspace()
+    for start, text in ((0.0, "2.50 m"), (10.0, "VAR."), (20.0, "<> aprox."), (30.0, "3,00")):
+        space.add_linear_dim(base=(start, 2), p1=(start, 0), p2=(start + 3, 0), text=text,
+                             dimstyle="EJ_UNO").render()
+    path = tmp_path / "rotulos.dxf"
+    document.saveas(path)
+    result = read_dimensions(path)
+    by_label = {row["label"]: row for row in result["rows"]}
+    assert by_label["2.50 m"]["value"] == 2.5 and by_label["2.50 m"]["mismatch"]
+    assert by_label["VAR."]["unreadable_label"] and not by_label["VAR."]["mismatch"]
+    assert not by_label["<> aprox."]["unreadable_label"]
+    assert by_label["3,00"]["value"] == 3.0 and not by_label["3,00"]["mismatch"]
+    assert (result["mismatches"], result["unreadable_labels"]) == (1, 1)
+
+
+@pytest.mark.parametrize("call", [
+    lambda path: find_rectangles(path, sides=(0.5, 0.5), tolerance=0),
+    lambda path: find_segments(path, tolerance=-1),
+    lambda path: dimension_chains(path, line_tolerance=-0.1)])
+def test_zero_or_negative_tolerances_are_rejected(sheet, call):
+    with pytest.raises(ValueError):
+        call(sheet)
+
+
+def test_crop_colors_follow_the_layer_of_the_inserted_block(tmp_path):
+    from matplotlib.image import imread
+
+    document = ezdxf.new("R2018")
+    document.layers.new("A-X")
+    document.blocks.new("TRAZO").add_lwpolyline([(1, 5), (9, 5)],
+                                                dxfattribs={"const_width": 1.0})
+    document.modelspace().add_blockref("TRAZO", (0, 0), dxfattribs={"layer": "A-X"})
+    path = tmp_path / "capa-heredada.dxf"
+    document.saveas(path)
+    crop(path, tmp_path / "rojo.png", (0, 0, 10, 10), width_px=200, colors={"A-X": "#ff0000"})
+    red, green, blue = imread(tmp_path / "rojo.png")[100, 100, :3]
+    assert red > 0.9 and green < 0.2 and blue < 0.2  # rojo, no el gris de «otras capas»
+
+
 def _cli(*args):
     return subprocess.run([sys.executable, "-X", "utf8", "-m", "cdcrd_local.cli", *args],
                           capture_output=True, text=True, encoding="utf-8",
@@ -274,7 +413,8 @@ def test_cli_json_and_compact_table(sheet):
     table = _cli("lamina", "cadenas", str(sheet), "--origen", "texto", "--tabla")
     assert table.returncode == 0, table.stderr
     lines = table.stdout.splitlines()
-    assert lines[0].startswith("# dimensions=10  mismatches=0  count=3") and "path=" in lines[0]
+    assert lines[0].startswith("# dimensions=10  mismatches=0  unreadable_labels=0  count=3")
+    assert "path=" in lines[0]
     assert lines[1].split("\t")[:3] == ["orientation", "line", "from"]
     assert lines[2].endswith("0.4 | 4.6 | 0.4 | 4.6")
     runs = _cli("lamina", "rectangulos", str(sheet), "--capa", "a-vent", "--lados", "0.5",

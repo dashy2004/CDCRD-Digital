@@ -71,7 +71,8 @@ def crop(source: Path, output: Path, window: Window, *, width_px: int = 1800,
     frontend = Frontend(RenderContext(document), MatplotlibBackend(axes), config=config)
     if colors:
         def paint(entity, properties) -> None:
-            layer = entity.dxf.get("layer", "0")
+            # La capa ya resuelta: lo dibujado en la capa 0 de un bloque toma la del bloque.
+            layer = getattr(properties, "layer", None) or entity.dxf.get("layer", "0")
             properties.color = next((color for pattern, color in colors.items()
                                      if layer_matches(layer, (pattern,))), OTHER_LAYERS)
         frontend.push_property_override_function(paint)

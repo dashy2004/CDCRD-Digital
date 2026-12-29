@@ -26,6 +26,7 @@ Solo biblioteca estándar. La lista de procesos usa PowerShell: es de Windows.
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import re
@@ -40,6 +41,18 @@ from dataclasses import dataclass, replace
 HOST = "127.0.0.1"
 HEALTHY = ("sano", "puente_vivo", "documento_abierto")
 _NAME = re.compile(r"[A-Za-z0-9_.\-]{1,64}")
+_ROUTE = re.compile(r"/[A-Za-z0-9_\-./~%?=&]*")
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Una redirección sacaría la sonda de 127.0.0.1: se devuelve tal cual, sin seguirla."""
+
+    def redirect_request(self, *_args, **_kwargs):
+        return None
+
+
+# Sin proxy del entorno y sin seguir redirecciones: la sonda no sale de esta máquina.
+_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
 
 ADVICE = {
     "sin_proceso": "El programa no está abierto. El puente no lo arranca: se abre con su "
@@ -93,6 +106,21 @@ def parse_processes(text: str) -> list[dict]:
     return [data] if isinstance(data, dict) else list(data)
 
 
+def run_powershell(script: str) -> str:
+    """Ejecuta un guion de PowerShell y devuelve su salida, siempre en UTF-8.
+
+    PowerShell 5.1 escribe en la página de códigos de la consola; sin fijar
+    UTF-8, un título de ventana con tildes llega ilegible.
+    """
+    done = subprocess.run(
+        ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+         "[Console]::OutputEncoding = [Text.Encoding]::UTF8; " + script],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+    if done.returncode != 0:
+        raise RuntimeError(f"PowerShell falló: {(done.stderr or '').strip()}")
+    return done.stdout or ""
+
+
 def list_processes(name: str) -> list[dict]:
     """Procesos con ese nombre: PID, título de ventana, ejecutable y arranque."""
     if not _NAME.fullmatch(name):
@@ -100,41 +128,47 @@ def list_processes(name: str) -> list[dict]:
     if os.name != "nt":
         raise RuntimeError("La lista de procesos de la sonda solo funciona en Windows.")
     # Sin coincidencias Get-Process deja un código de salida 1: se sale con 0 a propósito.
-    script = (
+    return parse_processes(run_powershell(
         f"$found = @(Get-Process -Name '{name}' -ErrorAction SilentlyContinue); "
         "if ($found.Count -eq 0) { exit 0 }; $found | Select-Object "
         "@{n='pid';e={$_.Id}},@{n='title';e={$_.MainWindowTitle}},@{n='exe';e={$_.Path}},"
         "@{n='started';e={try { $_.StartTime.ToString('s') } catch { $null }}} "
-        "| ConvertTo-Json -Compress; exit 0"
-    )
-    done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-                          capture_output=True, text=True, encoding="utf-8", timeout=30)
-    if done.returncode != 0:
-        raise RuntimeError(f"PowerShell no pudo listar procesos: {done.stderr.strip()}")
-    return parse_processes(done.stdout)
+        "| ConvertTo-Json -Compress; exit 0"))
+
+
+def check_port(port: int) -> int:
+    if not 1 <= port <= 65535:
+        raise ValueError(f"Puerto fuera de rango: {port}")
+    return port
 
 
 def port_open(port: int, timeout: float = 1.0) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         probe.settimeout(timeout)
-        return probe.connect_ex((HOST, port)) == 0
+        return probe.connect_ex((HOST, check_port(port))) == 0
 
 
 def fetch(port: int, route: str, timeout: float) -> dict:
-    """GET a una ruta del puente en 127.0.0.1; nunca lanza, devuelve qué pasó."""
-    if not route.startswith("/"):
-        raise ValueError("La ruta del puente debe empezar por «/».")
+    """GET a una ruta del puente en 127.0.0.1; lo que falle se devuelve, no se lanza.
+
+    No usa el proxy del entorno ni sigue redirecciones: una respuesta 3xx
+    cuenta como que la ruta no contestó.
+    """
+    if not _ROUTE.fullmatch(route):
+        raise ValueError(f"Ruta de puente no válida: {route!r}. Debe empezar por «/».")
     started = time.monotonic()
     try:
-        with urllib.request.urlopen(f"http://{HOST}:{port}{route}", timeout=timeout) as reply:
+        with _OPENER.open(f"http://{HOST}:{check_port(port)}{route}", timeout=timeout) as reply:
             status, error = reply.status, None
     except urllib.error.HTTPError as exc:
         status, error = exc.code, f"HTTP {exc.code}"
-    except (TimeoutError, socket.timeout):
+    except TimeoutError:
         status, error = None, "expira"
-    except (urllib.error.URLError, OSError) as exc:
-        reason = getattr(exc, "reason", exc)
-        status, error = None, "expira" if isinstance(reason, TimeoutError) else str(reason)
+    except urllib.error.URLError as exc:
+        status, error = None, "expira" if isinstance(exc.reason, TimeoutError) else str(
+            exc.reason)
+    except (http.client.HTTPException, OSError) as exc:
+        status, error = None, f"respuesta que no es HTTP: {exc!r}"
     return {"route": route, "ok": status == 200, "status": status, "error": error,
             "seconds": round(time.monotonic() - started, 2)}
 
@@ -144,7 +178,7 @@ def describe(process: dict, profile: Profile) -> dict:
     title = (process.get("title") or "").strip()
     found = re.search(profile.document, title) if profile.document and title else None
     version = None
-    for text in (title, process.get("exe") or ""):
+    for text in (process.get("exe") or "", title):  # el título puede traer otros números
         match = re.search(profile.version, text) if profile.version else None
         if match:
             version = match.group("version")
@@ -154,7 +188,11 @@ def describe(process: dict, profile: Profile) -> dict:
             "document": found.group("doc").strip() if found else None}
 
 
-def _choose(processes: list[dict], expected_pid: int | None) -> dict | None:
+def _choose(processes: list[dict], expected_pid: int | None,
+            expected_version: str | None) -> dict | None:
+    """El proceso esperado; si no se dice cuál, el que tiene documento."""
+    if expected_version is not None:
+        processes = [p for p in processes if p["version"] == expected_version]
     if expected_pid is not None:
         return next((p for p in processes if p["pid"] == expected_pid), None)
     return next((p for p in processes if p["document"]), processes[0] if processes else None)
@@ -185,7 +223,7 @@ def probe(profile: Profile, *, expected_pid: int | None = None,
           port_check=port_open, opener=fetch) -> dict:
     """Diagnostica un puente. Sin ``bridge`` ni ``api`` no contacta con el programa."""
     processes = [describe(process, profile) for process in lister(profile.process)]
-    chosen = _choose(processes, expected_pid)
+    chosen = _choose(processes, expected_pid, expected_version)
     result: dict = {"process": profile.process, "processes": processes, "chosen": chosen,
                     "bridge": None, "warnings": []}
     if len(processes) > 1:
@@ -194,7 +232,7 @@ def probe(profile: Profile, *, expected_pid: int | None = None,
             "lee dentro de la misma llamada que escribe, no antes.")
     if not processes:
         state = "sin_proceso"
-    elif chosen is None or (expected_version and chosen["version"] != expected_version):
+    elif chosen is None:
         state = "proceso_distinto"
     elif profile.document and not chosen["document"]:
         state = "sin_documento"
@@ -276,7 +314,8 @@ def main(argv: list[str] | None = None) -> int:
                          timeouts=(args.tiempo_ligera, args.tiempo_api))
 
         result = wait(run, args.esperar) if args.esperar > 0 else run()
-    except (ValueError, RuntimeError, OSError, re.error, subprocess.TimeoutExpired) as exc:
+    except (ValueError, RuntimeError, OSError, OverflowError, re.error,
+            subprocess.TimeoutExpired) as exc:
         print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False), file=sys.stderr)
         return 2
     print(json.dumps(result, ensure_ascii=False, indent=2))
