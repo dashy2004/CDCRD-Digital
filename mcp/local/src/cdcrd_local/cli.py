@@ -59,10 +59,17 @@ def parser() -> argparse.ArgumentParser:
     for command in ("inspeccionar-dxf", "inspeccionar-ifc", "inspeccionar-pdf"):
         operation = sub.add_parser(command)
         operation.add_argument("source", type=Path)
+    from .sheets.cli import register as register_sheets
+
+    register_sheets(sub)
     return cli
 
 
 def execute(args: argparse.Namespace) -> dict:
+    if args.command == "lamina":
+        from .sheets.cli import execute as execute_sheets
+
+        return execute_sheets(args)
     if args.command == "validar-intercambio":
         from .interchange import SOURCE_OPTIONS, validate_beamng
 
@@ -114,6 +121,11 @@ def main(argv: list[str] | None = None) -> int:
     except (ValueError, OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
         print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False), file=sys.stderr)
         return 2
+    if getattr(args, "tabla", False):
+        from .sheets.cli import table
+
+        print(table(args.action, result))
+        return 0
     print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
     if args.command in ("doctor", "estado", "validar-intercambio"):
         return 0 if result["ok"] else 1

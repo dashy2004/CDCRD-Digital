@@ -9,6 +9,18 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
 
 ## Sin publicar
 
+### Lectura de planos y herramientas de trabajo
+
+- `cdcrd-local lamina …`: lectura de láminas DXF sin abrir un programa de CAD. Textos con
+  posición, cotas rotuladas frente a su geometría, cadenas de cotas con suma y cierre,
+  rectángulos por tamaño con duplicados y corridas, y recorte a PNG
+  (`mcp/local/docs/LECTURA-LAMINAS.md`).
+- `tools/sonda_puente.py`: dice por qué no contesta el puente de API de un programa —sin
+  proceso, sin documento, puente sin levantar o cola de la API bloqueada— mirando por defecto
+  solo la tabla de procesos.
+- `tools/barrido_rectificaciones.py`: busca dónde sigue vivo un dato ya rectificado y separa
+  las apariciones sin marca de las corregidas.
+
 ## [0.2.0] - 2026-12-24
 
 ### Portada y créditos

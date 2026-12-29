@@ -62,6 +62,7 @@ con comprobación de hash, sin certificar sus afirmaciones.
 |---|---|
 | JSON → DXF | ezdxf: polígonos, capas, cotas nativas y notas; unidades `m` o `mm` |
 | Inspección DXF | Entidades, capas, unidades, límites y auditoría |
+| Lectura de láminas DXF | Textos, cotas y cadenas, rectángulos por tamaño y recorte a PNG; solo CLI |
 | DXF → SVG/PNG/PDF | Vista del espacio modelo mediante Matplotlib sin interfaz gráfica |
 | Inspección IFC | IfcOpenShell: esquema, clases, inventario y unidades declaradas |
 | IFC + IDS → HTML | IfcTester: requisitos de información; estados passed/failed/incomplete |
@@ -73,6 +74,21 @@ con comprobación de hash, sin certificar sus afirmaciones.
 Las salidas se crean exclusivamente: un archivo existente produce un error.
 IfcClash, Pint, Pydantic y Shapely también están instalados; IfcClash queda
 disponible como biblioteca, sin flujo de interferencias añadido en esta versión.
+
+## Lectura de láminas DXF
+
+Las órdenes `lamina …` leen un plano ajeno sin abrir un programa de CAD:
+textos con su posición, cotas rotuladas frente a lo que mide su geometría,
+cadenas de cotas con su suma y su cierre, elementos por tamaño con los
+duplicados aparte, y un recorte en PNG para mirar una zona.
+
+```powershell
+.\mcp\local\cdcrd.ps1 lamina buscar .\planos "ESCALERA|RAMPA"
+.\mcp\local\cdcrd.ps1 lamina cadenas .\planos\planta.dxf --tabla
+.\mcp\local\cdcrd.ps1 lamina recorte .\planos\planta.dxf zona.png --ventana 0 0 12 8
+```
+
+[Órdenes, qué comprueba cada una y límites](docs/LECTURA-LAMINAS.md).
 
 ## Ejemplo de plano reproducible
 
