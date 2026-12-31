@@ -199,3 +199,31 @@ fn un_listado_tomado_por_otro_programa_no_impide_abrir() {
     assert_eq!(datos.niveles[0].mom.len(), 27);
     assert!(datos.avisos.iter().any(|a| a.contains("no se pudo leer")));
 }
+
+#[test]
+fn sin_el_dl_un_encabezado_distinto_ya_es_otro_listado() {
+    let t = Temporal::nueva("encabezado");
+    let (p, txt, dl) = con_dl(&t.0);
+    std::fs::remove_file(dl).unwrap();
+    let fc = p.lecturas[0].meta.fc.clone().unwrap();
+    let bytes = std::fs::read(&txt).unwrap();
+    let texto: String = bytes.iter().map(|&b| char::from(b)).collect();
+    let nuevo = texto.replace(&fc, "355");
+    std::fs::write(&txt, nuevo.chars().map(|c| c as u8).collect::<Vec<_>>()).unwrap();
+    let datos = p.datos().unwrap().unwrap();
+    assert_eq!(datos.niveles[0].meta.fc.as_deref(), Some("355"));
+}
+
+#[cfg(windows)]
+#[test]
+fn con_el_dl_tomado_se_lee_el_listado_nuevo() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let t = Temporal::nueva("dl-tomado");
+    let (p, txt, dl) = con_dl(&t.0);
+    cambiar(&txt);
+    let mut exclusivo = std::fs::OpenOptions::new();
+    let _tomado = exclusivo.read(true).share_mode(0).open(dl).unwrap();
+    let datos = p.datos().unwrap().unwrap();
+    assert_eq!(datos.niveles[0].mom[&2].msy, "5.555");
+    assert!(datos.avisos.iter().any(|a| a.contains("no se contrastó")));
+}

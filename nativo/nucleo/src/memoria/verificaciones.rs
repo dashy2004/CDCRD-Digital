@@ -64,9 +64,12 @@ impl Generador<'_> {
             self.parrafo("Queda fuera de esta verificación y se revisa aparte:");
             self.vinetas(limites(&v.tipo), 10.0);
         }
-        let fallas = match incumplidos(&resultado) {
-            f if f.is_empty() => String::new(),
-            f => format!(" No cumple: {}.", f.join("; ")),
+        let fallas = match incumplidos(&resultado).join("; ") {
+            f if f.is_empty() => f,
+            f if conclusion == "NO APLICA" => {
+                format!(" Confirme que no aplica: si aplicara, no cumpliría {f}.")
+            }
+            f => format!(" No cumple: {f}."),
         };
         if !conclusion.starts_with("CUMPLE") && (conclusion != "NO APLICA" || !fallas.is_empty()) {
             self.observaciones

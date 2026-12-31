@@ -6,6 +6,7 @@ use cdcrd_nucleo::config::Memoria;
 use cdcrd_nucleo::datos::{
     leer_json, niveles_cambiados, niveles_del_manifiesto, Datos, FuenteNivel,
 };
+use cdcrd_nucleo::losas::Nivel;
 use cdcrd_nucleo::proyecto::{Contenido, EXTENSION};
 use cdcrd_nucleo::verificaciones::Verificacion;
 use cdcrd_nucleo::{memoria, ErrorNucleo, Resultado};
@@ -65,17 +66,32 @@ impl Proyecto {
         }
         // Se trabaja en una copia: si un archivo falla, lo que estaba abierto queda como estaba.
         let mut nuevo = self.clone();
-        for ruta in rutas {
-            if con_extension(ruta, "json") {
-                nuevo.abrir_json(ruta)?;
-            } else {
-                nuevo.agregar_nivel(ruta)?;
-            }
+        // Primero los `.json`: un manifiesto sustituye los niveles, y borraría los recién puestos.
+        let (json, listados): (Vec<&PathBuf>, Vec<_>) =
+            rutas.iter().partition(|r| con_extension(r, "json"));
+        for ruta in json {
+            nuevo.abrir_json(ruta)?;
         }
-        nuevo.datos = nuevo.contenido().datos()?;
+        for ruta in listados {
+            nuevo.agregar_nivel(ruta)?;
+        }
+        let previos = nuevo.contenido();
+        nuevo.datos = previos.datos()?;
         nuevo.carpeta = rutas.last().and_then(|r| r.parent()).map(Path::to_path_buf);
+        // Un nivel al que se le acaba de añadir su `.DL` cambia porque se pidió.
+        let igual_que_antes = |n: &&Nivel| {
+            let mut fuentes = self.niveles.iter().filter(|f| previos.niveles.contains(f));
+            fuentes.any(|f| f.nombre == n.nombre)
+        };
+        let leidos: Vec<Nivel> = nuevo.leidos().filter(igual_que_antes).cloned().collect();
+        let cambiados = niveles_cambiados(&leidos, &previos.lecturas);
         *self = nuevo;
-        Ok(None)
+        Ok((!cambiados.is_empty()).then(|| {
+            format!(
+                "Mientras estaba abierto cambió el listado de {}. Ya se muestra el nuevo: revíselo.",
+                cambiados.join(", ")
+            )
+        }))
     }
 
     /// Lo que ya está escrito y se perdería al abrir `rutas`, para preguntarlo antes.
@@ -164,15 +180,7 @@ impl Proyecto {
         let v = leer_json(ruta)?;
         if v.get("portada").is_some() {
             let carpeta = ruta.parent().unwrap_or(Path::new("")).to_path_buf();
-            // Con su ruta completa se siguen encontrando al guardar el proyecto en otro sitio.
-            self.cfg = Memoria::leer(ruta)?.con_imagenes(|imagen| {
-                let junto = std::path::absolute(carpeta.join(imagen)).unwrap_or_default();
-                if junto.is_file() {
-                    junto.to_string_lossy().into_owned()
-                } else {
-                    imagen.to_owned()
-                }
-            });
+            self.cfg = Memoria::leer(ruta)?.con_imagenes_de(&carpeta);
             self.carpeta_cfg = Some(carpeta);
         } else if v.get("niveles").is_some() {
             self.niveles = niveles_del_manifiesto(ruta)?;
@@ -265,7 +273,7 @@ impl Proyecto {
         Ok(())
     }
 
-    fn leidos(&self) -> impl Iterator<Item = &cdcrd_nucleo::losas::Nivel> {
+    fn leidos(&self) -> impl Iterator<Item = &Nivel> {
         self.datos.iter().flat_map(|d| &d.niveles)
     }
 
@@ -283,12 +291,17 @@ impl Proyecto {
         }
         let en_disco = self.contenido().datos()?;
         if en_disco != self.datos {
+            let previos: Vec<Nivel> = self.leidos().cloned().collect();
             self.datos = en_disco;
-            return Err(ErrorNucleo::Entrada(
-                "los listados cambiaron desde que se abrieron; la tabla ya muestra los nuevos. \
-                 Revísela y vuelva a generar"
-                    .into(),
-            ));
+            let leidos: Vec<Nivel> = self.leidos().cloned().collect();
+            let que = if niveles_cambiados(&leidos, &previos).is_empty() {
+                "cambió lo que se pudo leer de los listados; vea los avisos sobre la tabla"
+            } else {
+                "los listados cambiaron desde que se abrieron; la tabla ya muestra los nuevos"
+            };
+            return Err(ErrorNucleo::Entrada(format!(
+                "{que}. Revísela y vuelva a generar"
+            )));
         }
         let carpetas: Vec<PathBuf> = [
             self.carpeta_cfg.as_deref(),
@@ -528,6 +541,56 @@ mod pruebas {
         p.guardar(&ruta).unwrap();
         let texto = std::fs::read_to_string(&ruta).unwrap();
         assert!(texto.contains(r#""logo": "textos/logo.png""#));
+    }
+
+    #[test]
+    fn avisa_si_un_listado_cambio_con_el_proyecto_abierto() {
+        let c = Temporal::nueva("abierto");
+        let (a, b) = (c.copiar(TXT, "a.TXT"), c.copiar(TXT, "b.TXT"));
+        let mut p = Proyecto::default();
+        assert!(p.abrir(std::slice::from_ref(&a)).unwrap().is_none());
+        assert!(p.abrir(std::slice::from_ref(&b)).unwrap().is_none());
+        cambiar(&a);
+        let aviso = p.abrir(&[c.copiar(TXT, "c.TXT")]).unwrap().unwrap();
+        assert!(aviso.contains("cambió el listado de a."), "{aviso}");
+        // Si solo falta, no se dice que haya datos nuevos.
+        std::fs::remove_file(&b).unwrap();
+        let e = p.generar(&c.0.join("m.docx")).unwrap_err().to_string();
+        assert!(e.contains("vea los avisos"), "{e}");
+        assert!(p.generar(&c.0.join("m.docx")).is_ok());
+    }
+
+    #[test]
+    fn un_listado_junto_a_un_manifiesto_no_se_pierde() {
+        let c = Temporal::nueva("juntos");
+        let (a, _) = (c.copiar(TXT, "a.TXT"), c.copiar(TXT, "b.TXT"));
+        let man = c.0.join("fuentes.json");
+        std::fs::write(
+            &man,
+            r#"{"niveles": [{"nombre": "Techo", "txt": "b.TXT"}]}"#,
+        )
+        .unwrap();
+        let mut p = Proyecto::default();
+        p.abrir(&[a, man]).unwrap();
+        let nombres: Vec<_> = p.niveles.iter().map(|n| n.nombre.as_str()).collect();
+        assert_eq!(nombres, ["Techo", "a"]);
+    }
+
+    #[test]
+    fn guardar_como_en_otra_carpeta_conserva_las_imagenes() {
+        let c = Temporal::nueva("otra-carpeta");
+        let logo = c.copiar(TXT, "A/textos/logo.png");
+        let mut p = Proyecto::default();
+        p.cfg.portada.logo = "textos/logo.png".into();
+        p.guardar(&c.0.join("A/p.cdcrd")).unwrap();
+        let mut q = Proyecto::default();
+        q.abrir(&[c.0.join("A/p.cdcrd")]).unwrap();
+        assert!(!q.sin_guardar());
+        std::fs::create_dir_all(c.0.join("B")).unwrap();
+        q.guardar(&c.0.join("B/p.cdcrd")).unwrap();
+        let mut r = Proyecto::default();
+        r.abrir(&[c.0.join("B/p.cdcrd")]).unwrap();
+        assert_eq!(Path::new(&r.cfg.portada.logo), logo);
     }
 
     #[test]

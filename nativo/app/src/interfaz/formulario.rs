@@ -321,7 +321,11 @@ fn pegar_si_procede(
             _ => true,
         });
     });
-    let sobran = pegar(entrada, clave, columnas, celda, &pegado?, borradores);
+    let sobran = pegar(entrada, clave, columnas, celda, &pegado?);
+    // Con otro turno, Ctrl+Z no devuelve a una sola celda el valor que tenía antes de pegar.
+    *borradores = Borradores::default();
+    let ruta = ruta_de_celda(clave, celda.0, &columnas[celda.1]);
+    ui.memory_mut(|m| m.request_focus(id_de_texto(borradores, &ruta)));
     (sobran > 0).then(|| {
         format!("Lo pegado trae {sobran} columna(s) más de las que caben; esas no se usaron.")
     })
@@ -335,7 +339,6 @@ fn pegar(
     columnas: &[Campo],
     (fila, columna): (usize, usize),
     texto: &str,
-    borradores: &mut Borradores,
 ) -> usize {
     let ancho = |linea: &str| linea.split('\t').count();
     let pegadas = texto.lines().map(ancho).max().unwrap_or(0);
@@ -347,7 +350,6 @@ fn pegar(
         }
         let celdas = linea.split('\t').chain(std::iter::repeat(""));
         for (c, escrito) in destino.iter().take(pegadas).zip(celdas) {
-            borradores.textos.remove(&ruta_de_celda(clave, f, c));
             poner(&mut entrada[clave][f], c.clave, valor_de(escrito, c.clase));
         }
     }
@@ -393,16 +395,8 @@ mod pruebas {
     #[test]
     fn pegar_una_tabla_crea_los_renglones_que_falten() {
         let mut e = entrada_vacia("masa-modal");
-        let mut b = Borradores::default();
         let texto = "1\t0.70\t0.30\r\n2\t0.90\tN/D\r\n";
-        pegar(
-            &mut e,
-            "modos",
-            columnas_de("masa-modal"),
-            (0, 0),
-            texto,
-            &mut b,
-        );
+        pegar(&mut e, "modos", columnas_de("masa-modal"), (0, 0), texto);
         assert_eq!(
             e["modos"],
             json!([{"modo": 1, "sum_ux": 0.7, "sum_uy": 0.3},
@@ -418,8 +412,7 @@ mod pruebas {
         // Celda vacía al final de cada fila, y última fila más corta que las demás.
         for texto in ["1\t0.4\t\r\n2\t0.6\t", "1\t0.4\t\n2\t0.6\n"] {
             let mut e = llena.clone();
-            let mut b = Borradores::default();
-            assert_eq!(pegar(&mut e, "modos", columnas, (0, 0), texto, &mut b), 0);
+            assert_eq!(pegar(&mut e, "modos", columnas, (0, 0), texto), 0);
             assert_eq!(e["modos"][0], limpio(1, 0.4), "{texto:?}");
             assert_eq!(e["modos"][1], limpio(2, 0.6), "{texto:?}");
             assert_eq!(e["modos"][2], llena["modos"][2], "{texto:?}");
@@ -429,9 +422,8 @@ mod pruebas {
     #[test]
     fn pegar_desde_una_columna_no_se_sale_de_la_tabla() {
         let mut e = entrada_vacia("masa-modal");
-        let mut b = Borradores::default();
         let columnas = columnas_de("masa-modal");
-        let sobran = pegar(&mut e, "modos", columnas, (0, 2), "0.5\t9\t9", &mut b);
+        let sobran = pegar(&mut e, "modos", columnas, (0, 2), "0.5\t9\t9");
         assert_eq!(sobran, 2);
         assert_eq!(
             e["modos"],

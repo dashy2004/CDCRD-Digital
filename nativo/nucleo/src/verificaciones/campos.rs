@@ -401,6 +401,12 @@ pub fn leer<'a>(entrada: &'a Value, clave: &str) -> &'a Value {
         .unwrap_or(&Value::Null)
 }
 
+/// Si la entrada trae el dato, aunque sea en nulo.
+fn trae(entrada: &Value, clave: &str) -> bool {
+    let partes = &mut clave.split('.');
+    partes.try_fold(entrada, |v, parte| v.get(parte)).is_some()
+}
+
 /// Escribe `nuevo` en la ruta `clave` y crea los objetos que falten.
 pub fn poner(entrada: &mut Value, clave: &str, nuevo: Value) {
     let mut lugar = entrada;
@@ -464,10 +470,6 @@ pub fn no_entendidos(nombre: &str, entrada: &Value) -> Vec<String> {
 
 /// Cuántos campos de la verificación `nombre` trae la entrada, aunque estén en nulo.
 fn campos_presentes(nombre: &str, entrada: &Value) -> usize {
-    let trae = |dueno: &Value, clave: &str| {
-        let partes = &mut clave.split('.');
-        partes.try_fold(dueno, |v, parte| v.get(parte)).is_some()
-    };
     let de_bloque = |bloque: &Bloque| match bloque {
         Bloque::Ficha { campos, .. } => campos.iter().filter(|c| trae(entrada, c.clave)).count(),
         Bloque::Tabla {
@@ -487,10 +489,34 @@ pub fn parece_de(nombre: &str, entrada: &Value) -> bool {
     propios > 0 && otros.max().is_none_or(|n| propios >= n)
 }
 
+/// La entrada sin los campos en blanco para los que el motor tiene un valor: él solo lo usa si
+/// la clave no está. Una lista en blanco se deja: el motor pide elegir.
+pub fn sin_blancos(nombre: &str, entrada: &Value) -> Value {
+    let mut limpia = entrada.clone();
+    let fichas = bloques(nombre).iter().filter_map(|b| match b {
+        Bloque::Ficha { campos, .. } => Some(*campos),
+        Bloque::Tabla { .. } => None,
+    });
+    for c in fichas.flatten() {
+        if supuesto(entrada, c).is_none() {
+            continue;
+        }
+        let (dueno, clave) = c.clave.rsplit_once('.').unwrap_or(("", c.clave));
+        let puntero = format!("/{}", dueno.replace('.', "/"));
+        if let Some(Value::Object(o)) = limpia.pointer_mut(&puntero) {
+            o.shift_remove(clave);
+        }
+    }
+    limpia
+}
+
 /// Valor supuesto de un campo sin declarar, si el motor usa uno. Los momentos con sismo solo
-/// cuentan cuando hay carga con sismo.
+/// cuentan cuando hay carga con sismo; una lista, solo si la entrada no la trae.
 pub fn supuesto(entrada: &Value, c: &Campo) -> Option<&'static str> {
-    let falta = matches!(leer(entrada, c.clave), Value::Null);
+    let falta = match c.clase {
+        Clase::Opcion(_) => !trae(entrada, c.clave),
+        _ => leer(entrada, c.clave).is_null(),
+    };
     let sin_uso = c.clave.ends_with("_sismo") && leer(entrada, "cargas.P_serv_sismo").is_null();
     (falta && !sin_uso && !c.omision.is_empty()).then_some(c.omision)
 }
@@ -512,7 +538,7 @@ pub fn como_texto(valor: &Value, clase: Clase) -> String {
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use crate::verificaciones::{ejemplo, NOMBRES};
+    use crate::verificaciones::{ejemplo, Verificacion, NOMBRES};
     use serde_json::json;
     use std::collections::BTreeSet;
 
@@ -616,6 +642,44 @@ mod pruebas {
         let con_sismo = json!({"cargas": {"Mx_serv": 2, "P_serv_sismo": 1}});
         assert_eq!(supuesto(&con_sismo, de("cargas.Mx_serv")), None);
         assert_eq!(supuesto(&con_sismo, de("cargas.Mx_serv_sismo")), Some("0"));
+    }
+
+    #[test]
+    fn lo_que_se_dice_que_se_usa_es_lo_que_usa_el_motor() {
+        let calcular = |e: &Value| {
+            let v = Verificacion {
+                tipo: "zapata".into(),
+                nombre: String::new(),
+                en_memoria: true,
+                entrada: e.clone(),
+            };
+            v.resultado().unwrap()
+        };
+        let base = ejemplo("zapata").unwrap();
+        let fichas = ZAPATA.iter().filter_map(|b| match b {
+            Bloque::Ficha { campos, .. } => Some(*campos),
+            Bloque::Tabla { .. } => None,
+        });
+        for c in fichas.flatten().filter(|c| !c.omision.is_empty()) {
+            let mut en_blanco = base.clone();
+            poner(&mut en_blanco, c.clave, Value::Null);
+            let Some(s) = supuesto(&en_blanco, c) else {
+                assert!(matches!(c.clase, Clase::Opcion(_)) || c.clave.ends_with("_sismo"));
+                continue;
+            };
+            let mut escrito = base.clone();
+            poner(&mut escrito, c.clave, json!(s.parse::<f64>().unwrap()));
+            let (a, b) = (calcular(&en_blanco), calcular(&escrito));
+            assert_eq!(a["chequeos"], b["chequeos"], "{}", c.clave);
+            assert_ne!(a["chequeos"][0]["chequeo"], "Entrada", "{}", c.clave);
+        }
+        // La posición en blanco no se supone interior.
+        let mut sin_posicion = base;
+        poner(&mut sin_posicion, "columna.posicion", Value::Null);
+        assert_eq!(
+            crate::verificaciones::veredicto(&calcular(&sin_posicion)),
+            Some("INCOMPLETO")
+        );
     }
 
     #[test]

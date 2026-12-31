@@ -3,6 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
+use cdcrd_nucleo::datos::FuenteNivel;
+use cdcrd_nucleo::proyecto::Contenido;
 use eframe::egui::accesskit::Role;
 use eframe::egui::{Context, Event, Key, Modifiers};
 use egui_kittest::kittest::Queryable;
@@ -174,4 +176,58 @@ fn nuevo_sin_cambios_no_pregunta() {
     let mut v = ventana(&[]);
     pulsar(&mut v, "Nuevo");
     assert!(!v.state().proyecto.sin_guardar());
+}
+
+#[test]
+fn deshacer_despues_de_pegar_no_mezcla_valores() {
+    let mut v = con_verificacion("Participación modal de masas");
+    escribir(&mut v, "Suma UX (0 a 1), renglón 1", "0.95");
+    v.run_steps(80);
+    v.event(Event::Paste("0.4\t0.3\n0.6\t0.5\n".into()));
+    v.run();
+    v.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    v.run();
+    let modos = &v.state().proyecto.verificaciones[0].entrada["modos"];
+    assert_eq!(modos[0]["sum_ux"], json!(0.4));
+    assert_eq!(modos[1]["sum_uy"], json!(0.5));
+}
+
+#[test]
+fn quitar_un_nivel_no_pierde_el_nombre_que_se_escribia_en_otro() {
+    for (escribe, quita, quedan) in [
+        (0, 1, ["Techo", "c"]),
+        (1, 0, ["Techo", "c"]),
+        (1, 1, ["a", "c"]),
+    ] {
+        let mut v = ventana(&[]);
+        let app = v.state_mut();
+        app.proyecto.niveles = ["a", "b", "c"].map(nivel).to_vec();
+        app.proyecto.datos = Contenido {
+            niveles: app.proyecto.niveles.clone(),
+            ..Contenido::default()
+        }
+        .datos()
+        .unwrap();
+        v.run();
+        v.get_all_by_role(Role::TextInput)
+            .nth(escribe)
+            .unwrap()
+            .focus();
+        v.run();
+        v.state_mut().memoria.nombre = Some((escribe, "Techo".into()));
+        v.run();
+        v.get_all_by_label("Quitar").nth(quita).unwrap().click();
+        v.run();
+        let niveles = &v.state().proyecto.niveles;
+        let nombres: Vec<_> = niveles.iter().map(|n| n.nombre.as_str()).collect();
+        assert_eq!(nombres, quedan, "{escribe} y {quita}");
+    }
+}
+
+fn nivel(nombre: &str) -> FuenteNivel {
+    FuenteNivel {
+        nombre: nombre.into(),
+        txt: Some(listado()),
+        dl: None,
+    }
 }

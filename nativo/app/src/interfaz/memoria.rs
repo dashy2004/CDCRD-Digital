@@ -136,7 +136,8 @@ impl Aplicacion {
                 }
                 if campo.changed() {
                     self.memoria.nombre = Some((i, texto));
-                } else if campo.lost_focus() && self.memoria.nombre.is_some() {
+                } else if campo.lost_focus() && self.memoria.nombre.is_some() && orden.is_none() {
+                    // Las demás órdenes aplican el nombre por su cuenta.
                     *orden = Some(Orden::Renombrar);
                 }
                 if ui.button("Quitar").clicked() {
@@ -145,7 +146,7 @@ impl Aplicacion {
             });
         }
         if ui.button("Agregar listados…").clicked() {
-            *orden = elegir_archivos().map(Orden::Abrir);
+            *orden = elegir_archivos().map(Orden::Abrir).or(orden.take());
         }
     }
 
@@ -240,9 +241,13 @@ impl Aplicacion {
         match orden {
             Orden::Abrir(rutas) => self.abrir(&rutas),
             Orden::Quitar(i) => {
+                // El nombre a medias del nivel que se quita ya no importa; el de otro, sí.
+                self.memoria.nombre = self.memoria.nombre.take().filter(|(j, _)| *j != i);
+                if !self.aplicar_nombre() {
+                    return;
+                }
                 let r = self.proyecto.quitar(i);
                 self.memoria.elegido = 0;
-                self.memoria.nombre = None;
                 self.memoria.turno = Turno::default();
                 self.informar(r, |()| None);
             }

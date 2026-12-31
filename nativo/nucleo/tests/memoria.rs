@@ -235,3 +235,22 @@ fn las_verificaciones_llevan_sus_datos_y_su_resultado() {
         ["Verificación «Escalado del cortante dinámico — Bloque A»: NO CUMPLE. No cumple: dirección X."]
     );
 }
+
+#[test]
+fn lo_que_no_aplica_pide_confirmarlo_en_vez_de_decir_que_no_cumple() {
+    let piso = |d: &str| {
+        json!({"piso": "1", "caso": format!("E{}", d.to_lowercase()), "direccion": d,
+               "d_max": 1.7, "d_prom": 1.0})
+    };
+    let v = Verificacion {
+        tipo: "irregularidad-torsional".into(),
+        nombre: "Bloque A".into(),
+        en_memoria: true,
+        entrada: json!({"cds": "D", "ecc_accidental": true, "diafragma_flexible": true,
+                        "derivas": [piso("X"), piso("Y")]}),
+    };
+    let g = con_verificaciones(&Memoria::default(), &Datos::default(), &[], &[v]).unwrap();
+    let o = g.observaciones.join(" ");
+    assert!(o.contains("NO APLICA. Confirme que no aplica"), "{o}");
+    assert!(!o.contains("No cumple:"), "{o}");
+}

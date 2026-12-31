@@ -78,7 +78,7 @@ impl Verificacion {
                                   malos.join("; ")),
             }]}));
         }
-        verificar(&self.tipo, &self.entrada).ok_or_else(|| {
+        verificar(&self.tipo, &campos::sin_blancos(&self.tipo, &self.entrada)).ok_or_else(|| {
             ErrorNucleo::Entrada(format!("no existe la verificación «{}»", self.tipo))
         })
     }

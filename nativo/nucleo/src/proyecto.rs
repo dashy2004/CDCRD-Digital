@@ -77,7 +77,7 @@ impl Contenido {
                 })
                 .collect(),
             lecturas: a.lecturas,
-            memoria,
+            memoria: memoria.con_imagenes_de(&base),
             verificaciones: a.verificaciones,
         })
     }

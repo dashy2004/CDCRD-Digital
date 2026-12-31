@@ -200,6 +200,19 @@ impl Memoria {
         self
     }
 
+    /// Con la ruta completa de las imágenes que estén en `carpeta`: así se siguen encontrando
+    /// al guardar en otro sitio.
+    pub fn con_imagenes_de(self, carpeta: &Path) -> Self {
+        self.con_imagenes(|imagen| {
+            let junto = std::path::absolute(carpeta.join(imagen)).unwrap_or_default();
+            if junto.is_file() {
+                junto.to_string_lossy().into_owned()
+            } else {
+                imagen.to_owned()
+            }
+        })
+    }
+
     pub fn leer(ruta: &Path) -> Resultado<Self> {
         Self::desde_json(leer_json(ruta)?).map_err(|e| ErrorNucleo::formato(ruta, e))
     }

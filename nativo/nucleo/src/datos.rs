@@ -131,32 +131,72 @@ fn leer_o_respaldar(n: &FuenteNivel, guardado: &Nivel) -> Nivel {
     if falta(&n.txt) {
         return desde_respaldo(guardado, "no se encontró el listado");
     }
-    let sin_dl = n.dl.is_some() && falta(&n.dl);
-    let a_leer = FuenteNivel {
-        dl: n.dl.clone().filter(|_| !sin_dl),
+    // Un `.DL` que no se puede leer no impide leer el listado.
+    let motivo_del_dl = if n.dl.is_none() {
+        None
+    } else if falta(&n.dl) {
+        Some("no se encontró el archivo .DL".to_owned())
+    } else {
+        match leer_nivel(n) {
+            Ok(nuevo) => return con_losas_o_respaldo(nuevo, guardado),
+            Err(e) => Some(format!("no se pudo leer el archivo .DL ({e})")),
+        }
+    };
+    let solo_txt = FuenteNivel {
+        dl: None,
         ..n.clone()
     };
-    match leer_nivel(&a_leer) {
-        Err(e) => desde_respaldo(guardado, &format!("no se pudo leer el listado ({e})")),
-        Ok(nuevo) if nuevo.mom.is_empty() && !guardado.mom.is_empty() => {
-            desde_respaldo(guardado, "el listado no trae ninguna losa")
-        }
-        Ok(nuevo) if !sin_dl => nuevo,
+    match (leer_nivel(&solo_txt), motivo_del_dl) {
+        (Err(e), _) => desde_respaldo(guardado, &format!("no se pudo leer el listado ({e})")),
+        (Ok(nuevo), None) => con_losas_o_respaldo(nuevo, guardado),
         // Solo si el listado sigue igual valen los datos del `.DL` que se guardaron con él.
-        Ok(nuevo) if !guardado.esp.is_empty() && mismo_listado(&nuevo, guardado) => {
-            desde_respaldo(guardado, "no se encontró el archivo .DL")
+        (Ok(nuevo), Some(motivo))
+            if !guardado.esp.is_empty() && mismo_listado(&nuevo, guardado) =>
+        {
+            desde_respaldo(guardado, &motivo)
         }
-        Ok(mut nuevo) => {
+        (Ok(mut nuevo), Some(motivo)) => {
             nuevo
                 .avisos
-                .push("no se encontró el archivo .DL; el listado no se contrastó".to_owned());
-            nuevo
+                .push(format!("{motivo}; el listado no se contrastó"));
+            con_losas_o_respaldo(nuevo, guardado)
         }
     }
 }
 
-fn mismo_listado(a: &Nivel, b: &Nivel) -> bool {
-    a.mom == b.mom && a.ax == b.ax && a.ay == b.ay && a.apx == b.apx && a.apy == b.apy
+fn con_losas_o_respaldo(nuevo: Nivel, guardado: &Nivel) -> Nivel {
+    if nuevo.mom.is_empty() && !guardado.mom.is_empty() {
+        desde_respaldo(guardado, "el listado no trae ninguna losa")
+    } else {
+        nuevo
+    }
+}
+
+/// Si el listado recién leído, sin `.DL`, es el que se guardó.
+fn mismo_listado(nuevo: &Nivel, guardado: &Nivel) -> bool {
+    // Lo que el listado no dice pudo tomarse del `.DL`; lo que dice tiene que coincidir.
+    let encabezado = |n: &Nivel| {
+        let m = &n.meta;
+        [
+            &m.sistema,
+            &m.archivo,
+            &m.version,
+            &m.reglamento,
+            &m.fecha,
+            &m.fc,
+            &m.fy,
+            &m.motor,
+        ]
+        .map(Clone::clone)
+    };
+    let mut pares = encabezado(nuevo).into_iter().zip(encabezado(guardado));
+    pares.all(|(a, b)| a.is_none() || a == b)
+        && nuevo.mom == guardado.mom
+        && nuevo.ax == guardado.ax
+        && nuevo.ay == guardado.ay
+        && nuevo.apx == guardado.apx
+        && nuevo.apy == guardado.apy
+        && nuevo.sin_leer == guardado.sin_leer
 }
 
 fn desde_respaldo(guardado: &Nivel, motivo: &str) -> Nivel {

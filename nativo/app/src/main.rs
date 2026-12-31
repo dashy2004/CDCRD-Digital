@@ -7,6 +7,7 @@ use cdcrd_nucleo::config::Memoria;
 use cdcrd_nucleo::datos::{armar, guardar_json, leer_json, niveles_cambiados, Datos};
 use cdcrd_nucleo::memoria::Entrada;
 use cdcrd_nucleo::proyecto::{Contenido, EXTENSION};
+use cdcrd_nucleo::verificaciones::Verificacion;
 use cdcrd_nucleo::{memoria, verificaciones, ErrorNucleo, Resultado};
 
 const AYUDA: &str = "\
@@ -217,12 +218,20 @@ fn escribir_memoria(entrada: Entrada, salida: &Path) -> Resultado<ExitCode> {
 }
 
 fn verificar(nombre: &str, entrada: &Path, salida: Option<&Path>) -> Resultado<ExitCode> {
-    let r = verificaciones::verificar(nombre, &leer_json(entrada)?).ok_or_else(|| {
-        ErrorNucleo::Entrada(format!(
+    if !verificaciones::NOMBRES.contains(&nombre) {
+        return Err(ErrorNucleo::Entrada(format!(
             "no existe la verificación «{nombre}»; las hay: {}",
             verificaciones::NOMBRES.join(", ")
-        ))
-    })?;
+        )));
+    }
+    // Como en la ventana: lo que no se entiende deja el resultado INCOMPLETO.
+    let r = Verificacion {
+        tipo: nombre.to_owned(),
+        nombre: String::new(),
+        en_memoria: false,
+        entrada: leer_json(entrada)?,
+    }
+    .resultado()?;
     match salida {
         Some(ruta) => {
             comprobar_salida(ruta, "json", entrada)?;
