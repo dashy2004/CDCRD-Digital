@@ -101,7 +101,9 @@ pub(super) fn sismo(
     let mut fila = chk(NOMBRE_SISMO, maxima, admisible, "kN/m2", CLAUSULA_SISMO)?;
     fila.insert("fs_estatico".to_owned(), json!(estatico));
     fila.insert("fs_sismo_o_viento".to_owned(), json!(con_sismo));
-    if z.suelo.get("sigma_adm_control").and_then(Value::as_str) != Some("corte") {
+    // Lo que falla con la admisible elevada falla también sin elevarla: ese NO CUMPLE queda.
+    let por_corte = z.suelo.get("sigma_adm_control").and_then(Value::as_str) == Some("corte");
+    if !por_corte && fila["estado"] == "CUMPLE" {
         fila.insert("estado".to_owned(), json!("INCOMPLETO"));
         fila.insert(
             "motivo".to_owned(),

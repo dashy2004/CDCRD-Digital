@@ -185,6 +185,21 @@ impl Default for Memoria {
 }
 
 impl Memoria {
+    /// La misma memoria con las rutas de sus imágenes cambiadas por `f`; las vacías se dejan.
+    #[must_use]
+    pub fn con_imagenes(mut self, f: impl Fn(&str) -> String) -> Self {
+        let figuras = self.anexo_figuras.iter_mut();
+        let figuras = figuras.chain(self.fundaciones.figuras.iter_mut());
+        let rutas = [&mut self.portada.imagen, &mut self.portada.logo]
+            .into_iter()
+            .chain(self.firmas.iter_mut().map(|x| &mut x.imagen))
+            .chain(figuras.map(|x| &mut x.ruta));
+        for ruta in rutas.filter(|r| !r.is_empty()) {
+            *ruta = f(ruta);
+        }
+        self
+    }
+
     pub fn leer(ruta: &Path) -> Resultado<Self> {
         Self::desde_json(leer_json(ruta)?).map_err(|e| ErrorNucleo::formato(ruta, e))
     }

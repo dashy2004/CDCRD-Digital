@@ -3,6 +3,7 @@
 //! Es JSON legible. Las rutas de los listados se guardan relativas al archivo cuando están en
 //! su carpeta, y con ellas va la última lectura: el proyecto abre aunque viaje sin listados.
 
+use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -84,6 +85,10 @@ impl Contenido {
     /// Escribe el proyecto. Si algo falla a medias, el archivo anterior queda intacto.
     pub fn guardar(&self, ruta: &Path) -> Resultado<()> {
         let base = carpeta(ruta);
+        let en_el_archivo = |imagen: &str| match Path::new(imagen) {
+            p if p.is_absolute() => relativa(p, &base).to_string_lossy().into_owned(),
+            _ => imagen.to_owned(),
+        };
         let archivo = Archivo {
             formato: FORMATO.to_owned(),
             version: VERSION,
@@ -97,14 +102,14 @@ impl Contenido {
                 })
                 .collect(),
             lecturas: self.lecturas.clone(),
-            memoria: serde_json::to_value(&self.memoria)
+            memoria: serde_json::to_value(self.memoria.clone().con_imagenes(en_el_archivo))
                 .map_err(|e| ErrorNucleo::formato(ruta, e))?,
             verificaciones: self.verificaciones.clone(),
         };
         let texto =
             serde_json::to_string_pretty(&archivo).map_err(|e| ErrorNucleo::formato(ruta, e))?;
         let provisional = ruta.with_extension(format!("{EXTENSION}.tmp"));
-        std::fs::write(&provisional, texto + "\n")
+        escribir_a_disco(&provisional, (texto + "\n").as_bytes())
             .and_then(|()| std::fs::rename(&provisional, ruta))
             .map_err(|e| {
                 // Si ni siquiera se pudo crear, no hay nada que limpiar.
@@ -120,6 +125,14 @@ impl Contenido {
         }
         armar_con_respaldo(&self.niveles, &self.lecturas).map(Some)
     }
+}
+
+/// Escribe y espera a que quede en el disco: un corte de luz después del reemplazo no debe
+/// dejar el proyecto vacío.
+fn escribir_a_disco(ruta: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut archivo = std::fs::File::create(ruta)?;
+    archivo.write_all(bytes)?;
+    archivo.sync_all()
 }
 
 /// Carpeta del archivo, absoluta para poder comparar rutas con ella.

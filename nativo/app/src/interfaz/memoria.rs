@@ -8,20 +8,21 @@ use eframe::egui::{
 };
 
 use super::tabla::{self, Columna};
-use super::{estilo, marco, Aplicacion};
+use super::{estilo, marco, Aplicacion, Turno};
 
 #[derive(Default)]
 pub struct Estado {
     elegido: usize,
     /// Nombre que se está escribiendo; se aplica al salir del campo.
-    nombre: Option<(usize, String)>,
+    pub(super) nombre: Option<(usize, String)>,
     generada: Option<PathBuf>,
+    turno: Turno,
 }
 
 enum Orden {
     Abrir(Vec<PathBuf>),
     Quitar(usize),
-    Renombrar(usize, String),
+    Renombrar,
     Generar(PathBuf),
 }
 
@@ -95,9 +96,11 @@ impl Aplicacion {
                     .resizable(false)
                     .show(ui, |ui| self.generar(ui, &mut orden));
                 ScrollArea::vertical().show(ui, |ui| {
-                    self.lista_de_niveles(ui, &mut orden);
-                    ui.add_space(14.0);
-                    self.campos(ui);
+                    ui.push_id(self.memoria.turno, |ui| {
+                        self.lista_de_niveles(ui, &mut orden);
+                        ui.add_space(14.0);
+                        self.campos(ui);
+                    });
                 });
             });
         CentralPanel::default()
@@ -133,10 +136,8 @@ impl Aplicacion {
                 }
                 if campo.changed() {
                     self.memoria.nombre = Some((i, texto));
-                } else if campo.lost_focus() {
-                    if let Some((j, t)) = self.memoria.nombre.take() {
-                        *orden = Some(Orden::Renombrar(j, t));
-                    }
+                } else if campo.lost_focus() && self.memoria.nombre.is_some() {
+                    *orden = Some(Orden::Renombrar);
                 }
                 if ui.button("Quitar").clicked() {
                     *orden = Some(Orden::Quitar(i));
@@ -242,30 +243,43 @@ impl Aplicacion {
                 let r = self.proyecto.quitar(i);
                 self.memoria.elegido = 0;
                 self.memoria.nombre = None;
+                self.memoria.turno = Turno::default();
                 self.informar(r, |()| None);
             }
-            Orden::Renombrar(i, nombre) => {
-                let r = self.proyecto.renombrar(i, &nombre);
-                self.informar(r, |()| None);
+            Orden::Renombrar => {
+                self.aplicar_nombre();
             }
             Orden::Generar(ruta) => {
+                if !self.aplicar_nombre() {
+                    return;
+                }
                 let r = self.proyecto.generar(&ruta);
                 if r.is_ok() {
                     self.memoria.generada = Some(ruta.clone());
                 }
-                self.informar(r, |o| Some(resumen(&ruta, o.len())));
+                let fuera = self.proyecto.verificaciones.iter();
+                let fuera = fuera.filter(|v| !v.en_memoria).count();
+                self.informar(r, |o| Some(resumen(&ruta, o.len(), fuera)));
             }
         }
     }
 }
 
-fn resumen(ruta: &std::path::Path, observaciones: usize) -> String {
+/// `fuera`: verificaciones que no se marcaron para la memoria.
+fn resumen(ruta: &std::path::Path, observaciones: usize, fuera: usize) -> String {
     let puntos = match observaciones {
         0 => "sin observaciones".to_owned(),
         1 => "con 1 observación para revisar".to_owned(),
         n => format!("con {n} observaciones para revisar"),
     };
-    format!("Memoria guardada en {}, {puntos}.", ruta.display())
+    let sin_marcar = match fuera {
+        0 => String::new(),
+        n => format!(" Quedaron fuera {n} verificación(es) sin marcar."),
+    };
+    format!(
+        "Memoria guardada en {}, {puntos}.{sin_marcar}",
+        ruta.display()
+    )
 }
 
 fn elegir_archivos() -> Option<Vec<PathBuf>> {

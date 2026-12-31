@@ -251,6 +251,12 @@ class ContactoConColumnaExcentrica(unittest.TestCase):
         self.assertIn("0.95 m en X", avisos(cargas__My_serv=9.92, **self.BORDE))
         self.assertNotIn(" m en ", avisos())
 
+    def test_un_sismo_que_no_cumple_no_queda_incompleto(self):
+        sismo = "Presion de contacto, servicio con sismo"
+        for carga, estado in ((700.0, "INCOMPLETO"), (5000.0, "NO CUMPLE")):
+            r = verificar(entrada(cargas__P_serv_sismo=carga))
+            self.assertEqual(fila(r, sismo)["estado"], estado)
+
     def test_traccion_sismica_menor_que_el_peso_propio_se_calcula(self):
         sismo = "Presion de contacto, servicio con sismo"
         r = verificar(entrada(**{**self.SISMO, "cargas__P_serv_sismo": -20.0}))

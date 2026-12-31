@@ -232,6 +232,6 @@ fn las_verificaciones_llevan_sus_datos_y_su_resultado() {
     assert!(!doc.contains("Oculta"));
     assert_eq!(
         g.observaciones,
-        ["Verificación «Escalado del cortante dinámico — Bloque A»: NO CUMPLE."]
+        ["Verificación «Escalado del cortante dinámico — Bloque A»: NO CUMPLE. No cumple: dirección X."]
     );
 }

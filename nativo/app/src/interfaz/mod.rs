@@ -10,6 +10,7 @@ mod tabla;
 mod verificaciones;
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use cdcrd_nucleo::proyecto::EXTENSION;
 use cdcrd_nucleo::Resultado;
@@ -27,7 +28,20 @@ enum Vista {
 
 enum Mensaje {
     Bien(String),
+    Aviso(String),
     Error(String),
+}
+
+/// Distingue los campos de texto de lo que se muestra ahora de los de antes. Sin él serían los
+/// mismos para la ventana, y Ctrl+Z traería lo escrito en otro proyecto o verificación.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Turno(u64);
+
+impl Default for Turno {
+    fn default() -> Self {
+        static ULTIMO: AtomicU64 = AtomicU64::new(0);
+        Self(ULTIMO.fetch_add(1, Ordering::Relaxed))
+    }
 }
 
 pub struct Aplicacion {
@@ -62,8 +76,16 @@ impl Aplicacion {
     }
 
     fn abrir(&mut self, rutas: &[PathBuf]) {
+        if rutas.is_empty() || !self.aplicar_nombre() {
+            return;
+        }
         let sustituye = rutas.iter().any(|r| proyecto::es_proyecto(r));
-        if rutas.is_empty() || (sustituye && !self.puede_descartar()) {
+        let sigue = if sustituye {
+            self.puede_descartar()
+        } else {
+            confirmar_sustitucion(&self.proyecto.se_perderia(rutas))
+        };
+        if !sigue {
             return;
         }
         let r = self.proyecto.abrir(rutas);
@@ -71,7 +93,29 @@ impl Aplicacion {
             self.memoria = memoria::Estado::default();
             self.verificaciones = verificaciones::Estado::default();
         }
+        self.mensaje = match r {
+            Ok(aviso) => aviso.map(Mensaje::Aviso),
+            Err(e) => Some(Mensaje::Error(e.to_string())),
+        };
+    }
+
+    /// Lleva al proyecto el nombre de nivel que se esté escribiendo. Devuelve si se pudo.
+    fn aplicar_nombre(&mut self) -> bool {
+        let Some((i, nombre)) = self.memoria.nombre.take() else {
+            return true;
+        };
+        let r = self.proyecto.renombrar(i, &nombre);
+        let aplicado = r.is_ok();
         self.informar(r, |()| None);
+        aplicado
+    }
+
+    fn hay_cambios(&self) -> bool {
+        let pendiente = self.memoria.nombre.as_ref().is_some_and(|(i, t)| {
+            let actual = self.proyecto.niveles.get(*i);
+            actual.is_some_and(|n| n.nombre != t.trim())
+        });
+        pendiente || self.proyecto.sin_guardar()
     }
 
     fn nuevo(&mut self) {
@@ -85,6 +129,9 @@ impl Aplicacion {
 
     /// Guarda en el archivo abierto o, si no hay, pregunta dónde. Devuelve si se guardó.
     fn guardar(&mut self, preguntar: bool) -> bool {
+        if !self.aplicar_nombre() {
+            return false;
+        }
         let ruta = match &self.proyecto.ruta {
             Some(r) if !preguntar => Some(r.clone()),
             _ => self.elegir_proyecto(),
@@ -113,6 +160,9 @@ impl Aplicacion {
 
     /// Si hay cambios, pregunta qué hacer con ellos. Devuelve si se puede seguir.
     fn puede_descartar(&mut self) -> bool {
+        if !self.aplicar_nombre() {
+            return false;
+        }
         if !self.proyecto.sin_guardar() {
             return true;
         }
@@ -157,11 +207,7 @@ impl Aplicacion {
 
     /// Título de la ventana, con «•» si hay cambios, y pregunta al cerrarla.
     fn al_dia_con_la_ventana(&mut self, ctx: &egui::Context) {
-        let marca = if self.proyecto.sin_guardar() {
-            "• "
-        } else {
-            ""
-        };
+        let marca = if self.hay_cambios() { "• " } else { "" };
         let titulo = format!("{marca}{} — CDCRD", self.proyecto.nombre());
         if titulo != self.titulo {
             ctx.send_viewport_cmd(ViewportCommand::Title(titulo.clone()));
@@ -214,6 +260,7 @@ impl Aplicacion {
         };
         let (texto, color) = match mensaje {
             Mensaje::Bien(t) => (t, estilo::BIEN),
+            Mensaje::Aviso(t) => (t, estilo::PENDIENTE),
             Mensaje::Error(t) => (t, estilo::MAL),
         };
         let mut cerrar = false;
@@ -225,6 +272,18 @@ impl Aplicacion {
             self.mensaje = None;
         }
     }
+}
+
+/// Pregunta antes de sustituir lo ya escrito; sin nada que perder, sigue.
+fn confirmar_sustitucion(que: &[&str]) -> bool {
+    que.is_empty()
+        || rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Warning)
+            .set_title("Sustituir datos")
+            .set_description(format!("¿Sustituir {}?", que.join(" y ")))
+            .set_buttons(rfd::MessageButtons::YesNo)
+            .show()
+            == rfd::MessageDialogResult::Yes
 }
 
 fn marco(fondo: egui::Color32, margen: i8) -> Frame {

@@ -256,6 +256,16 @@ mod pruebas {
     }
 
     #[test]
+    fn con_h1_y_sin_requisitos_no_dice_que_el_cit_es_menor() {
+        let r = verificar(&con(
+            &regular(),
+            &json!({"/cds": "B", "/derivas/0/d_max": 1.3}),
+        ));
+        assert_eq!(r["veredicto"], "CUMPLE");
+        assert!(r["nota"].as_str().unwrap().starts_with("H-1 esta presente"));
+    }
+
+    #[test]
     fn un_dato_que_falta_o_de_otro_tipo_no_da_cumple() {
         let sin_d_prom = json!([{"caso": "Ex", "direccion": "X", "d_max": 1.0}]);
         let casos = [

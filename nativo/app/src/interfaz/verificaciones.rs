@@ -1,9 +1,9 @@
 //! Vista de verificaciones: lista a la izquierda, formulario al centro y resultado a la derecha.
 
 use cdcrd_nucleo::datos::leer_json;
-use cdcrd_nucleo::verificaciones::campos::entrada_vacia;
-use cdcrd_nucleo::verificaciones::presentacion::{notas, renglones, Renglon};
-use cdcrd_nucleo::verificaciones::{ejemplo, titulo, veredicto, Verificacion, NOMBRES};
+use cdcrd_nucleo::verificaciones::campos::{entrada_vacia, parece_de};
+use cdcrd_nucleo::verificaciones::presentacion::{conclusion, limites, notas, renglones, Renglon};
+use cdcrd_nucleo::verificaciones::{ejemplo, titulo, Verificacion, NOMBRES};
 use eframe::egui::{
     Align, CentralPanel, Frame, Layout, Margin, Panel, RichText, ScrollArea, Stroke, TextEdit, Ui,
 };
@@ -21,7 +21,7 @@ pub struct Estado {
 impl Estado {
     fn elegir(&mut self, i: usize) {
         self.elegida = i;
-        self.borradores.clear();
+        self.borradores = Borradores::default();
     }
 }
 
@@ -99,7 +99,7 @@ impl Aplicacion {
             .show(ui, |ui| {
                 for (i, v) in self.proyecto.verificaciones.iter().enumerate() {
                     let elegida = i == self.verificaciones.elegida;
-                    let estado = conclusion(v);
+                    let estado = estado(v);
                     let r = ui.selectable_label(elegida, RichText::new(v.rotulo()));
                     if r.clicked() && !elegida {
                         *orden = Some(Orden::Elegir(i));
@@ -124,15 +124,18 @@ impl Aplicacion {
         else {
             return;
         };
-        ui.horizontal(|ui| {
-            let rotulo = ui.label("Nombre");
-            ui.add(
-                TextEdit::singleline(&mut v.nombre)
-                    .hint_text("Bloque A, Z-1…")
-                    .desired_width(170.0),
-            )
-            .labelled_by(rotulo.id);
-            ui.checkbox(&mut v.en_memoria, "En la memoria");
+        let borradores = &mut self.verificaciones.borradores;
+        ui.push_id(borradores.turno(), |ui| {
+            ui.horizontal(|ui| {
+                let rotulo = ui.label("Nombre");
+                ui.add(
+                    TextEdit::singleline(&mut v.nombre)
+                        .hint_text("Bloque A, Z-1…")
+                        .desired_width(170.0),
+                )
+                .labelled_by(rotulo.id);
+                ui.checkbox(&mut v.en_memoria, "En la memoria");
+            });
         });
         ui.horizontal(|ui| {
             for (texto, o) in [
@@ -150,13 +153,16 @@ impl Aplicacion {
             }
         });
         ui.add_space(8.0);
-        let borradores = &mut self.verificaciones.borradores;
+        let mut aviso = None;
         ScrollArea::both()
             .id_salt(("formulario", self.verificaciones.elegida))
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                formulario::mostrar(ui, &v.tipo, &mut v.entrada, borradores);
+                aviso = formulario::mostrar(ui, &v.tipo, &mut v.entrada, borradores);
             });
+        if let Some(a) = aviso {
+            self.mensaje = Some(Mensaje::Aviso(a));
+        }
     }
 
     fn resultado(&self, ui: &mut Ui) {
@@ -175,12 +181,12 @@ impl Aplicacion {
                 return;
             }
         };
-        let conclusion = veredicto(&r).unwrap_or("INCOMPLETO");
+        let conclusion = conclusion(&r);
         ui.label(
-            RichText::new(conclusion)
+            RichText::new(&conclusion)
                 .size(22.0)
                 .strong()
-                .color(estilo::color_de_estado(conclusion)),
+                .color(estilo::color_de_estado(&conclusion)),
         );
         ScrollArea::vertical()
             .id_salt("chequeos")
@@ -191,6 +197,13 @@ impl Aplicacion {
                 }
                 for f in renglones(&r) {
                     tarjeta(ui, &f);
+                }
+                if !limites(&v.tipo).is_empty() {
+                    ui.add_space(6.0);
+                    ui.label(RichText::new("Revise aparte").strong());
+                    for l in limites(&v.tipo) {
+                        ui.label(RichText::new(*l).color(estilo::GRIS));
+                    }
                 }
             });
     }
@@ -237,43 +250,65 @@ impl Aplicacion {
         else {
             return;
         };
-        let leida = leer_json(&ruta);
-        self.verificaciones.elegir(i);
-        match (leida, self.proyecto.verificaciones.get_mut(i)) {
-            (Ok(entrada), Some(v)) => *v = con_entrada(v, entrada),
-            (Err(e), _) => self.mensaje = Some(Mensaje::Error(e.to_string())),
-            (Ok(_), None) => {}
+        let Some(v) = self.proyecto.verificaciones.get_mut(i) else {
+            return;
+        };
+        match leer_json(&ruta) {
+            Err(e) => self.mensaje = Some(Mensaje::Error(e.to_string())),
+            Ok(entrada) if !parece_de(&v.tipo, &entrada) => {
+                self.mensaje = Some(Mensaje::Error(format!(
+                    "{} no trae los datos de «{}»",
+                    ruta.display(),
+                    titulo(&v.tipo).unwrap_or(&v.tipo)
+                )));
+            }
+            Ok(entrada) => {
+                if confirmar_perdida(v, "Abrir JSON", "Sustituir los datos de") {
+                    *v = con_entrada(v, entrada);
+                    self.verificaciones.elegir(i);
+                }
+            }
         }
     }
 }
 
-/// La verificación con otra entrada; toma su `id` como nombre si no tenía uno.
+/// La verificación con otra entrada. Conserva el nombre que puso el usuario; si venía del `id`
+/// anterior o del ejemplo, toma el nuevo `id`: esos datos ya no son los de aquel nombre.
 fn con_entrada(v: &Verificacion, entrada: Value) -> Verificacion {
-    let id = entrada["id"].as_str().unwrap_or_default().to_owned();
+    let id = |e: &Value| e["id"].as_str().unwrap_or_default().trim().to_owned();
+    let era_ejemplo = ejemplo(&v.tipo).is_some_and(|e| e == v.entrada);
+    let prestado = era_ejemplo || v.nombre.trim().is_empty() || v.nombre.trim() == id(&v.entrada);
     Verificacion {
-        nombre: if v.nombre.trim().is_empty() {
-            id
+        nombre: if prestado {
+            id(&entrada)
         } else {
             v.nombre.clone()
         },
+        en_memoria: v.en_memoria || era_ejemplo,
         entrada,
         ..v.clone()
     }
 }
 
-fn conclusion(v: &Verificacion) -> String {
+fn estado(v: &Verificacion) -> String {
     v.resultado()
-        .ok()
-        .and_then(|r| veredicto(&r).map(str::to_owned))
-        .unwrap_or_else(|| "INCOMPLETO".to_owned())
+        .map_or_else(|_| "INCOMPLETO".to_owned(), |r| conclusion(&r))
 }
 
 fn confirmar_quitar(v: &Verificacion) -> bool {
+    confirmar_perdida(v, "Quitar verificación", "Quitar")
+}
+
+/// Pregunta antes de perder los datos de `v`, si tiene alguno.
+fn confirmar_perdida(v: &Verificacion, titulo: &str, accion: &str) -> bool {
     v.entrada == entrada_vacia(&v.tipo)
         || rfd::MessageDialog::new()
             .set_level(rfd::MessageLevel::Warning)
-            .set_title("Quitar verificación")
-            .set_description(format!("¿Quitar «{}» y sus datos?", v.rotulo()))
+            .set_title(titulo)
+            .set_description(format!(
+                "¿{accion} «{}»? Los datos escritos se pierden.",
+                v.rotulo()
+            ))
             .set_buttons(rfd::MessageButtons::YesNo)
             .show()
             == rfd::MessageDialogResult::Yes
@@ -327,7 +362,7 @@ mod pruebas {
     #[test]
     fn una_verificacion_nueva_nunca_cumple() {
         for tipo in NOMBRES {
-            assert_eq!(conclusion(&nueva(tipo)), "INCOMPLETO", "{tipo}");
+            assert_eq!(estado(&nueva(tipo)), "INCOMPLETO", "{tipo}");
         }
     }
 
@@ -343,7 +378,14 @@ mod pruebas {
     fn abrir_una_entrada_conserva_el_nombre_puesto() {
         let v = con_entrada(&nueva("zapata"), json!({"id": "Z-7"}));
         assert_eq!(v.nombre, "Z-7");
-        assert_eq!(con_entrada(&v, json!({"id": "Z-8"})).nombre, "Z-7");
+        assert_eq!(con_entrada(&v, json!({"id": "Z-8"})).nombre, "Z-8");
+        let puesto = Verificacion {
+            nombre: "Eje A".into(),
+            ..v
+        };
+        assert_eq!(con_entrada(&puesto, json!({"id": "Z-8"})).nombre, "Eje A");
+        let real = con_entrada(&de_ejemplo("zapata"), json!({"zapata": {}}));
+        assert!(real.nombre.is_empty() && real.en_memoria);
         assert_eq!(con_entrada(&nueva("zapata"), json!([1])).nombre, "");
     }
 }

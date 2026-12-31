@@ -22,6 +22,21 @@ pub struct Campo {
     pub rotulo: &'static str,
     pub unidad: &'static str,
     pub clase: Clase,
+    /// Lo que toma el motor si no se declara; vacío si el dato queda pendiente.
+    pub omision: &'static str,
+}
+
+impl Campo {
+    const fn si_falta(self, omision: &'static str) -> Self {
+        Self { omision, ..self }
+    }
+
+    pub fn con_unidad(&self) -> String {
+        match self.unidad {
+            "" => self.rotulo.to_owned(),
+            u => format!("{} ({u})", self.rotulo),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -50,6 +65,7 @@ const fn campo(
         rotulo,
         unidad,
         clase,
+        omision: "",
     }
 }
 
@@ -160,8 +176,8 @@ const ZAPATA: &[Bloque] = &[
             numero("zapata.B", "Ancho B, en X", "m"),
             numero("zapata.L", "Largo L, en Y", "m"),
             numero("zapata.h", "Espesor h", "m"),
-            numero("zapata.recubrimiento", "Recubrimiento", "m"),
-            numero("zapata.db", "Diámetro de la barra", "m"),
+            numero("zapata.recubrimiento", "Recubrimiento", "m").si_falta("0.075"),
+            numero("zapata.db", "Diámetro de la barra", "m").si_falta("0.016"),
             campo(
                 "zapata.capa_inferior",
                 "Barras que van debajo",
@@ -186,7 +202,8 @@ const ZAPATA: &[Bloque] = &[
                     ("borde", "Borde"),
                     ("esquina", "Esquina"),
                 ]),
-            ),
+            )
+            .si_falta("Interior"),
             campo(
                 "columna.borde_perpendicular_a",
                 "En borde, dirección que choca con él",
@@ -200,34 +217,42 @@ const ZAPATA: &[Bloque] = &[
         campos: &[
             numero("materiales.fc", "Hormigón f'c", "MPa"),
             numero("materiales.fy", "Acero fy", "MPa"),
-            numero("materiales.gamma_hormigon", "Peso del hormigón", "kN/m³"),
-            numero("materiales.db_columna", "Barra de la columna", "m"),
+            numero("materiales.gamma_hormigon", "Peso del hormigón", "kN/m³").si_falta("23.536"),
+            numero("materiales.db_columna", "Barra de la columna", "m").si_falta("0.01905"),
             numero("suelo.sigma_adm", "Presión admisible", "kN/m²"),
-            numero(
+            campo(
                 "suelo.sigma_adm_control",
-                "Presión admisible con control de asentamientos",
-                "kN/m²",
+                "Qué limita la presión admisible",
+                "",
+                Clase::Opcion(&[
+                    ("corte", "La falla por corte"),
+                    ("asentamiento", "El asentamiento"),
+                ]),
             ),
         ],
     },
     Bloque::Ficha {
-        titulo: "Cargas de servicio",
+        titulo: "Cargas de servicio, en el centro de la zapata",
         campos: &[
-            numero("cargas.P_serv", "P", "kN"),
-            numero("cargas.Mx_serv", "Mx", "kN·m"),
-            numero("cargas.My_serv", "My", "kN·m"),
+            numero("cargas.P_serv", "P, sin el peso de la zapata", "kN"),
+            numero("cargas.Mx_serv", "Mx", "kN·m").si_falta("0"),
+            numero("cargas.My_serv", "My", "kN·m").si_falta("0"),
             si_no("cargas.sismo_aplica", "Aplica el caso con sismo"),
-            numero("cargas.P_serv_sismo", "P con sismo", "kN"),
-            numero("cargas.Mx_serv_sismo", "Mx con sismo", "kN·m"),
-            numero("cargas.My_serv_sismo", "My con sismo", "kN·m"),
+            numero(
+                "cargas.P_serv_sismo",
+                "P con sismo, sin el peso de la zapata",
+                "kN",
+            ),
+            numero("cargas.Mx_serv_sismo", "Mx con sismo", "kN·m").si_falta("0"),
+            numero("cargas.My_serv_sismo", "My con sismo", "kN·m").si_falta("0"),
         ],
     },
     Bloque::Ficha {
         titulo: "Cargas últimas",
         campos: &[
             numero("cargas.Pu", "Pu", "kN"),
-            numero("cargas.Mux", "Mux", "kN·m"),
-            numero("cargas.Muy", "Muy", "kN·m"),
+            numero("cargas.Mux", "Mux", "kN·m").si_falta("0"),
+            numero("cargas.Muy", "Muy", "kN·m").si_falta("0"),
         ],
     },
 ];
@@ -238,6 +263,12 @@ const COCIENTES: &[Campo] = &[
     EN_DIRECCION,
     numero("d_max", "Máximo", ""),
     numero("d_prom", "Promedio", ""),
+    campo(
+        "direccion_caso",
+        "Dirección del sismo, si el caso no es Ex, Ey, Sx o Sy",
+        "",
+        DIRECCION,
+    ),
 ];
 
 const IRREGULARIDAD_TORSIONAL: &[Bloque] = &[
@@ -258,12 +289,12 @@ const IRREGULARIDAD_TORSIONAL: &[Bloque] = &[
         ],
     },
     Bloque::Tabla {
-        titulo: "Derivas (caso Ex, Ey, Sx o Sy)",
+        titulo: "Derivas",
         clave: "derivas",
         columnas: COCIENTES,
     },
     Bloque::Tabla {
-        titulo: "Desplazamientos (caso Ex, Ey, Sx o Sy)",
+        titulo: "Desplazamientos",
         clave: "desplazamientos",
         columnas: COCIENTES,
     },
@@ -302,8 +333,8 @@ const IRREGULARIDADES_VERTICALES: &[Bloque] = &[
             PISO,
             numero("rigidez_x_kn_m", "Rigidez X", "kN/m"),
             numero("rigidez_y_kn_m", "Rigidez Y", "kN/m"),
-            numero("resistencia_x_kn", "Resistencia X", "kN"),
-            numero("resistencia_y_kn", "Resistencia Y", "kN"),
+            numero("resistencia_x_kn", "Resistencia lateral X, capacidad", "kN"),
+            numero("resistencia_y_kn", "Resistencia lateral Y, capacidad", "kN"),
             numero("dimension_sistema_x_m", "Dimensión X", "m"),
             numero("dimension_sistema_y_m", "Dimensión Y", "m"),
             si_no("desfase_en_plano", "Desfase en el plano"),
@@ -377,6 +408,88 @@ pub fn poner(entrada: &mut Value, clave: &str, nuevo: Value) {
         lugar = &mut lugar[parte];
     }
     *lugar = nuevo;
+}
+
+/// Si el dato tiene la forma que pide su clase. Lo que falta sí la tiene: queda sin declarar.
+pub fn se_entiende(valor: &Value, clase: Clase) -> bool {
+    match (valor, clase) {
+        (Value::Null, _) | (_, Clase::Texto) => true,
+        (Value::String(s), _) if s.trim().is_empty() => true,
+        (v, Clase::Numero) => match v {
+            Value::Number(_) => true,
+            Value::String(s) => s.trim().parse::<f64>().is_ok_and(f64::is_finite),
+            _ => false,
+        },
+        (v, Clase::SiNo) => v.is_boolean(),
+        (v, Clase::Opcion(opciones)) => v.as_str().is_some_and(|s| {
+            let s = s.trim().to_lowercase();
+            opciones.iter().any(|(valor, _)| valor.to_lowercase() == s)
+        }),
+    }
+}
+
+/// Lo escrito que no se entiende, con el nombre de su campo. Mientras quede algo, la
+/// verificación no se calcula: el motor podría tomarlo por un dato sin declarar.
+pub fn no_entendidos(nombre: &str, entrada: &Value) -> Vec<String> {
+    let malo = |dueno: &Value, c: &Campo, sitio: &str| {
+        let v = leer(dueno, c.clave);
+        (!se_entiende(v, c.clase))
+            .then(|| format!("«{}» en {}{sitio}", como_texto(v, c.clase), c.rotulo))
+    };
+    bloques(nombre)
+        .iter()
+        .flat_map(|bloque| match bloque {
+            Bloque::Ficha { campos, .. } => campos
+                .iter()
+                .filter_map(|c| malo(entrada, c, ""))
+                .collect::<Vec<_>>(),
+            Bloque::Tabla {
+                clave, columnas, ..
+            } => leer(entrada, clave)
+                .as_array()
+                .into_iter()
+                .flatten()
+                .enumerate()
+                .flat_map(|(i, fila)| {
+                    let sitio = format!(", renglón {}", i + 1);
+                    columnas.iter().filter_map(move |c| malo(fila, c, &sitio))
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+/// Cuántos campos de la verificación `nombre` trae la entrada, aunque estén en nulo.
+fn campos_presentes(nombre: &str, entrada: &Value) -> usize {
+    let trae = |dueno: &Value, clave: &str| {
+        let partes = &mut clave.split('.');
+        partes.try_fold(dueno, |v, parte| v.get(parte)).is_some()
+    };
+    let de_bloque = |bloque: &Bloque| match bloque {
+        Bloque::Ficha { campos, .. } => campos.iter().filter(|c| trae(entrada, c.clave)).count(),
+        Bloque::Tabla {
+            clave, columnas, ..
+        } => {
+            let fila = &leer(entrada, clave)[0];
+            columnas.iter().filter(|c| trae(fila, c.clave)).count()
+        }
+    };
+    bloques(nombre).iter().map(de_bloque).sum()
+}
+
+/// Si la entrada es de la verificación `nombre` y no de otra.
+pub fn parece_de(nombre: &str, entrada: &Value) -> bool {
+    let propios = campos_presentes(nombre, entrada);
+    let otros = super::NOMBRES.iter().map(|n| campos_presentes(n, entrada));
+    propios > 0 && otros.max().is_none_or(|n| propios >= n)
+}
+
+/// Valor supuesto de un campo sin declarar, si el motor usa uno. Los momentos con sismo solo
+/// cuentan cuando hay carga con sismo.
+pub fn supuesto(entrada: &Value, c: &Campo) -> Option<&'static str> {
+    let falta = matches!(leer(entrada, c.clave), Value::Null);
+    let sin_uso = c.clave.ends_with("_sismo") && leer(entrada, "cargas.P_serv_sismo").is_null();
+    (falta && !sin_uso && !c.omision.is_empty()).then_some(c.omision)
 }
 
 /// El dato como se muestra; vacío si no se declaró.
@@ -453,6 +566,53 @@ mod pruebas {
         };
         let ofrecidos: Vec<&str> = opciones.iter().map(|(v, _)| *v).collect();
         assert_eq!(ofrecidos, de_la_tabla);
+    }
+
+    #[test]
+    fn senala_lo_que_no_se_entiende_y_acepta_lo_que_falta() {
+        for nombre in NOMBRES {
+            assert!(no_entendidos(nombre, &entrada_vacia(nombre)).is_empty());
+            assert!(no_entendidos(nombre, &ejemplo(nombre).unwrap()).is_empty());
+        }
+        let mut e = ejemplo("zapata").unwrap();
+        poner(&mut e, "cargas.Mx_serv", json!("450,5"));
+        poner(&mut e, "columna.posicion", json!("rincón"));
+        poner(&mut e, "zapata.db", json!("0.016"));
+        assert_eq!(
+            no_entendidos("zapata", &e),
+            ["«rincón» en Posición", "«450,5» en Mx"]
+        );
+        let modos = json!({"modos": [{"modo": 1}, {"sum_ux": "N/D"}]});
+        assert_eq!(
+            no_entendidos("masa-modal", &modos),
+            ["«N/D» en Suma UX (0 a 1), renglón 2"]
+        );
+    }
+
+    #[test]
+    fn distingue_de_que_verificacion_es_una_entrada() {
+        for de in NOMBRES {
+            for para in NOMBRES {
+                let entrada = ejemplo(de).unwrap();
+                assert_eq!(parece_de(para, &entrada), de == para, "{de} en {para}");
+            }
+            assert!(!parece_de(de, &json!([1])) && !parece_de(de, &json!({"id": "x"})));
+        }
+    }
+
+    #[test]
+    fn dice_que_se_supone_si_un_dato_falta() {
+        let Bloque::Ficha { campos, .. } = ZAPATA[3] else {
+            unreachable!()
+        };
+        let de = |clave: &str| campos.iter().find(|c| c.clave == clave).unwrap();
+        let sin_sismo = json!({"cargas": {"P_serv": 1}});
+        assert_eq!(supuesto(&sin_sismo, de("cargas.Mx_serv")), Some("0"));
+        assert_eq!(supuesto(&sin_sismo, de("cargas.Mx_serv_sismo")), None);
+        assert_eq!(supuesto(&sin_sismo, de("cargas.P_serv_sismo")), None);
+        let con_sismo = json!({"cargas": {"Mx_serv": 2, "P_serv_sismo": 1}});
+        assert_eq!(supuesto(&con_sismo, de("cargas.Mx_serv")), None);
+        assert_eq!(supuesto(&con_sismo, de("cargas.Mx_serv_sismo")), Some("0"));
     }
 
     #[test]

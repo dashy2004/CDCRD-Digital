@@ -52,7 +52,8 @@ datos del documento; en «Verificaciones» agregue las que necesite. «Guardar»
 `.cdcrd`, y «Generar memoria en Word» escribe el documento. El proyecto guarda la última
 lectura de cada listado: abre aunque los `.TXT` no viajen con él, y lo avisa.
 
-Un número con coma («1,8») no se acepta: el campo queda en rojo y el dato, sin declarar.
+Un número con coma («1,8») no se acepta: el campo queda en rojo y la verificación no se calcula
+hasta corregirlo. Si un dato tiene valor por omisión, el campo y la memoria dicen cuál se usa.
 
 `cdcrd.exe` hace lo mismo desde la consola:
 

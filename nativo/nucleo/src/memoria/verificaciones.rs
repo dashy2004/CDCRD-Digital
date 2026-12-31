@@ -6,9 +6,11 @@ use super::piezas::Columna;
 use super::Generador;
 use crate::docx::Alineacion::{Centro, Izquierda};
 use crate::docx::{estilo, Parrafo, Trazo};
-use crate::verificaciones::campos::{bloques, como_texto, leer, Bloque, Campo};
-use crate::verificaciones::presentacion::{notas, renglones, Renglon};
-use crate::verificaciones::{veredicto, Verificacion};
+use crate::verificaciones::campos::{bloques, como_texto, leer, supuesto, Bloque, Campo};
+use crate::verificaciones::presentacion::{
+    conclusion, incumplidos, limites, notas, renglones, Renglon,
+};
+use crate::verificaciones::Verificacion;
 use crate::Resultado;
 
 const FALTA: &str = "—";
@@ -48,9 +50,9 @@ impl Generador<'_> {
     fn verificacion(&mut self, numero: &str, v: &Verificacion) -> Resultado<()> {
         let resultado = v.resultado()?;
         let rotulo = v.rotulo();
-        let conclusion = veredicto(&resultado).unwrap_or("INCOMPLETO");
+        let conclusion = conclusion(&resultado);
         self.doc.titulo(2, &format!("{numero}  {rotulo}"));
-        self.conclusion(conclusion);
+        self.conclusion(&conclusion);
         for bloque in bloques(&v.tipo) {
             self.datos_de_entrada(bloque, &v.entrada);
         }
@@ -58,9 +60,17 @@ impl Generador<'_> {
         let celdas: Vec<Vec<String>> = filas.iter().map(celdas).collect();
         self.tabla("Comprobaciones", &COLUMNAS_CHEQUEOS, &celdas, 8.0);
         self.vinetas(&observaciones(&filas, &resultado), 10.0);
-        if !conclusion.starts_with("CUMPLE") && conclusion != "NO APLICA" {
+        if !limites(&v.tipo).is_empty() {
+            self.parrafo("Queda fuera de esta verificación y se revisa aparte:");
+            self.vinetas(limites(&v.tipo), 10.0);
+        }
+        let fallas = match incumplidos(&resultado) {
+            f if f.is_empty() => String::new(),
+            f => format!(" No cumple: {}.", f.join("; ")),
+        };
+        if !conclusion.starts_with("CUMPLE") && (conclusion != "NO APLICA" || !fallas.is_empty()) {
             self.observaciones
-                .push(format!("Verificación «{rotulo}»: {conclusion}."));
+                .push(format!("Verificación «{rotulo}»: {conclusion}.{fallas}"));
         }
         Ok(())
     }
@@ -91,8 +101,7 @@ impl Generador<'_> {
             Bloque::Ficha { titulo, campos } => {
                 let filas: Vec<Vec<String>> = campos
                     .iter()
-                    .filter(|c| !leer(entrada, c.clave).is_null())
-                    .map(|c| vec![c.rotulo.to_owned(), con_unidad(entrada, c)])
+                    .filter_map(|c| Some(vec![c.rotulo.to_owned(), valor(entrada, c)?]))
                     .collect();
                 if !filas.is_empty() {
                     let columnas = [("Dato", 8.6, Izquierda), ("Valor", 8.6, Izquierda)];
@@ -111,7 +120,7 @@ impl Generador<'_> {
                     .map(|fila| columnas.iter().map(|c| celda(fila, c)).collect())
                     .collect();
                 if !filas.is_empty() {
-                    let titulos: Vec<String> = columnas.iter().map(con_unidad_en_titulo).collect();
+                    let titulos: Vec<String> = columnas.iter().map(Campo::con_unidad).collect();
                     let columnas: Vec<Columna> =
                         titulos.iter().map(|t| (t.as_str(), 1.0, Centro)).collect();
                     self.tabla(titulo, &columnas, &filas, 8.0);
@@ -128,17 +137,14 @@ fn celda(fila: &Value, c: &Campo) -> String {
     }
 }
 
-fn con_unidad(entrada: &Value, c: &Campo) -> String {
-    format!("{} {}", celda(entrada, c), c.unidad)
-        .trim_end()
-        .to_owned()
-}
-
-fn con_unidad_en_titulo(c: &Campo) -> String {
-    match c.unidad {
-        "" => c.rotulo.to_owned(),
-        u => format!("{} ({u})", c.rotulo),
-    }
+/// El dato con su unidad, o el que supone el motor; `None` si no hay ninguno.
+fn valor(entrada: &Value, c: &Campo) -> Option<String> {
+    let texto = match supuesto(entrada, c) {
+        Some(s) => format!("No declarado; se usa {s} {}", c.unidad),
+        None if leer(entrada, c.clave).is_null() => return None,
+        None => format!("{} {}", celda(entrada, c), c.unidad),
+    };
+    Some(texto.trim_end().to_owned())
 }
 
 fn celdas(r: &Renglon) -> Vec<String> {

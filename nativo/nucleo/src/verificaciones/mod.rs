@@ -17,7 +17,7 @@
 //! `vivienda_unifamiliar_2_niveles`.
 //!
 //! Lo demás se replica tal cual, también lo discutible: en la zapata un
-//! momento vacío cuenta como cero y una `posicion` desconocida como interior.
+//! momento sin declarar cuenta como cero (`campos::supuesto` lo dice).
 //!
 //! Quien lea el JSON debe usar `serde_json` con `float_roundtrip`: sin ella un
 //! decimal de 17 cifras puede leerse con un bit de diferencia y cambiar un
@@ -39,7 +39,7 @@ mod zapata;
 pub use numeros::redondear;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::{ErrorNucleo, Resultado};
 
@@ -67,7 +67,17 @@ pub struct Verificacion {
 }
 
 impl Verificacion {
+    /// Si hay algo escrito que no se entiende, INCOMPLETO sin calcular nada.
     pub fn resultado(&self) -> Resultado<Value> {
+        let malos = campos::no_entendidos(&self.tipo, &self.entrada);
+        if !malos.is_empty() {
+            return Ok(json!({"veredicto": "INCOMPLETO", "chequeos": [{
+                "chequeo": "Datos que no se entienden",
+                "estado": "INCOMPLETO",
+                "motivo": format!("No se entiende {}. Mientras no se corrija, no se calcula nada.",
+                                  malos.join("; ")),
+            }]}));
+        }
         verificar(&self.tipo, &self.entrada).ok_or_else(|| {
             ErrorNucleo::Entrada(format!("no existe la verificación «{}»", self.tipo))
         })
@@ -142,7 +152,25 @@ pub fn veredicto(resultado: &Value) -> Option<&str> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use serde_json::json;
+
+    #[test]
+    fn un_dato_mal_escrito_no_deja_calcular() {
+        let mut v = Verificacion {
+            tipo: "zapata".into(),
+            nombre: String::new(),
+            en_memoria: true,
+            entrada: ejemplo("zapata").unwrap(),
+        };
+        assert!(v.resultado().unwrap()["chequeos"].as_array().unwrap().len() > 5);
+        campos::poner(&mut v.entrada, "cargas.Mx_serv", json!("450,5"));
+        let r = v.resultado().unwrap();
+        assert_eq!(veredicto(&r), Some("INCOMPLETO"));
+        assert_eq!(r["chequeos"].as_array().unwrap().len(), 1);
+        assert!(r["chequeos"][0]["motivo"]
+            .as_str()
+            .unwrap()
+            .contains("450,5"));
+    }
 
     #[test]
     fn ninguna_entrada_ajena_produce_panico_ni_cumple() {

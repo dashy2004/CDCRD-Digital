@@ -192,6 +192,14 @@ fn zapata_calcula_geometria_presion_nucleo_y_punzonamiento() {
     assert_eq!(sismo["estado"], "INCOMPLETO");
     // T4 4.3.2.7: los factores 3.0 y 2.5 salen de la capa máquina, sin valores de reserva.
     assert_eq!(r["fuente_fs"], "datos/machine/seguridad_cimentaciones.json");
+    // Sin confirmar que la limita el corte no puede cumplir, pero un NO CUMPLE no se tapa.
+    for (carga, estado) in [(700.0, "INCOMPLETO"), (5000.0, "NO CUMPLE")] {
+        let r = variante(json!({"/cargas/P_serv_sismo": carga}));
+        assert_eq!(
+            chequeo(&r, "Presion de contacto, servicio con sismo")["estado"],
+            estado
+        );
+    }
     let cambios = json!({"/cargas/P_serv_sismo": 700.0, "/suelo/sigma_adm_control": "corte"});
     let r_sismo = variante(cambios);
     let sismo = chequeo(&r_sismo, "Presion de contacto, servicio con sismo");

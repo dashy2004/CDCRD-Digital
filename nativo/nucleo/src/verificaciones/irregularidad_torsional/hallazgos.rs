@@ -157,6 +157,12 @@ pub(super) fn veredicto(s: &Situacion) -> (&'static str, &'static str) {
             "La estructura es admisible pero arrastra los requisitos listados.",
         );
     }
+    if s.maximos.iter().any(|m| m.h1) {
+        return (
+            "CUMPLE",
+            "H-1 esta presente (CIT > 1.20); en CDS A o B no trae requisitos adicionales.",
+        );
+    }
     (
         "CUMPLE",
         "CIT <= 1.20 en todos los pisos y ambas direcciones.",

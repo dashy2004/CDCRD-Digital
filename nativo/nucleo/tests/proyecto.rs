@@ -136,3 +136,66 @@ fn si_no_se_puede_guardar_conserva_lo_anterior() {
     assert!(p.guardar(&ocupada).is_err());
     assert!(ocupada.is_dir() && !t.0.join("b.cdcrd.tmp").exists());
 }
+
+/// El proyecto con su `.DL`, ya leído, y las rutas del listado y del `.DL`.
+fn con_dl(carpeta: &Path) -> (Contenido, PathBuf, PathBuf) {
+    let origen = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../calculo/memoria-diseno/ejemplo/sistema_demo_27_losas.DL");
+    let mut p = proyecto(carpeta);
+    let (txt, dl) = (carpeta.join("losas/N1.TXT"), carpeta.join("losas/N1.DL"));
+    std::fs::copy(origen, &dl).unwrap();
+    p.niveles[0].dl = Some(dl.clone());
+    p.lecturas = p.datos().unwrap().unwrap().niveles;
+    (p, txt, dl)
+}
+
+fn cambiar(txt: &Path) {
+    let bytes = std::fs::read(txt).unwrap();
+    let texto: String = bytes.iter().map(|&b| char::from(b)).collect();
+    let nuevo = texto.replace("4.413", "5.555");
+    std::fs::write(txt, nuevo.chars().map(|c| c as u8).collect::<Vec<_>>()).unwrap();
+}
+
+#[test]
+fn sin_el_dl_se_lee_el_listado_nuevo() {
+    let t = Temporal::nueva("sin-dl");
+    let (p, txt, dl) = con_dl(&t.0);
+    assert_eq!(p.lecturas[0].esp.len(), 27);
+    std::fs::remove_file(dl).unwrap();
+    // Igual listado: valen los datos del .DL que se guardaron con él.
+    let igual = p.datos().unwrap().unwrap();
+    assert_eq!(igual.niveles[0].esp.len(), 27);
+    assert!(igual.avisos.iter().any(|a| a.contains(".DL")));
+    cambiar(&txt);
+    let nuevo = p.datos().unwrap().unwrap();
+    assert_eq!(nuevo.niveles[0].mom[&2].msy, "5.555");
+    assert!(nuevo.avisos.iter().any(|a| a.contains("no se contrastó")));
+}
+
+#[test]
+fn un_listado_vacio_o_ilegible_no_borra_la_lectura() {
+    let t = Temporal::nueva("vacio");
+    let p = proyecto(&t.0);
+    let txt = t.0.join("losas/N1.TXT");
+    std::fs::write(&txt, "").unwrap();
+    let datos = p.datos().unwrap().unwrap();
+    assert_eq!(datos.niveles[0].mom.len(), 27);
+    assert!(datos.avisos.iter().any(|a| a.contains("ninguna losa")));
+}
+
+#[cfg(windows)]
+#[test]
+fn un_listado_tomado_por_otro_programa_no_impide_abrir() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let t = Temporal::nueva("tomado");
+    let p = proyecto(&t.0);
+    let mut exclusivo = std::fs::OpenOptions::new();
+    let _tomado = exclusivo
+        .read(true)
+        .share_mode(0)
+        .open(t.0.join("losas/N1.TXT"))
+        .unwrap();
+    let datos = p.datos().unwrap().unwrap();
+    assert_eq!(datos.niveles[0].mom.len(), 27);
+    assert!(datos.avisos.iter().any(|a| a.contains("no se pudo leer")));
+}

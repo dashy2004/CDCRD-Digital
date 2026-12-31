@@ -393,7 +393,8 @@ def verificar(e):
                     "kN/m2", "CDCRD T4 4.3.2.7; 4.4.1.5")
         ch_s["fs_estatico"] = fs_estatico
         ch_s["fs_sismo_o_viento"] = fs_sismo
-        if suelo.get("sigma_adm_control") != "corte":
+        # Lo que falla con la admisible elevada falla tambien sin elevarla: ese NO CUMPLE se mantiene.
+        if suelo.get("sigma_adm_control") != "corte" and ch_s["estado"] == "CUMPLE":
             ch_s["estado"] = "INCOMPLETO"
             ch_s["motivo"] = ("No se ha confirmado que sigma_adm este controlado por falla por corte; "
                               "4.4.1.5 tambien exige revisar asentamientos. Interpretacion pendiente de Emil.")

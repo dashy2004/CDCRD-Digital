@@ -107,7 +107,8 @@ pub fn armar_niveles(niveles: &[FuenteNivel]) -> Resultado<Datos> {
     armar_con_respaldo(niveles, &[])
 }
 
-/// Lee cada nivel; si su listado o su `.DL` ya no está, usa la lectura guardada y lo avisa.
+/// Lee cada nivel. Lo que no se pueda leer sale de la lectura guardada, con su aviso: así un
+/// proyecto abre aunque falte un listado o lo tenga tomado otro programa.
 pub fn armar_con_respaldo(niveles: &[FuenteNivel], guardados: &[Nivel]) -> Resultado<Datos> {
     if niveles.is_empty() {
         return Err(ErrorNucleo::Entrada(
@@ -115,26 +116,58 @@ pub fn armar_con_respaldo(niveles: &[FuenteNivel], guardados: &[Nivel]) -> Resul
         ));
     }
     let leer = |n: &FuenteNivel| match guardados.iter().find(|g| g.nombre == n.nombre) {
-        Some(g) if falta_un_archivo(n) => Ok(desde_respaldo(g)),
-        _ => leer_nivel(n),
+        Some(g) => Ok(leer_o_respaldar(n, g)),
+        None => leer_nivel(n),
     };
     let leidos: Resultado<Vec<Nivel>> = niveles.iter().map(leer).collect();
     Datos::de_niveles(leidos?)
 }
 
-const AVISO_RESPALDO: &str =
-    "no se encontró el listado; se usa la última lectura guardada en el proyecto";
+/// Con esto terminan los avisos de que se usó el respaldo.
+const RESPALDO: &str = "se usa la última lectura guardada en el proyecto";
 
-fn falta_un_archivo(n: &FuenteNivel) -> bool {
-    [&n.txt, &n.dl].into_iter().flatten().any(|p| !p.is_file())
+fn leer_o_respaldar(n: &FuenteNivel, guardado: &Nivel) -> Nivel {
+    let falta = |p: &Option<PathBuf>| p.as_deref().is_none_or(|p| !p.is_file());
+    if falta(&n.txt) {
+        return desde_respaldo(guardado, "no se encontró el listado");
+    }
+    let sin_dl = n.dl.is_some() && falta(&n.dl);
+    let a_leer = FuenteNivel {
+        dl: n.dl.clone().filter(|_| !sin_dl),
+        ..n.clone()
+    };
+    match leer_nivel(&a_leer) {
+        Err(e) => desde_respaldo(guardado, &format!("no se pudo leer el listado ({e})")),
+        Ok(nuevo) if nuevo.mom.is_empty() && !guardado.mom.is_empty() => {
+            desde_respaldo(guardado, "el listado no trae ninguna losa")
+        }
+        Ok(nuevo) if !sin_dl => nuevo,
+        // Solo si el listado sigue igual valen los datos del `.DL` que se guardaron con él.
+        Ok(nuevo) if !guardado.esp.is_empty() && mismo_listado(&nuevo, guardado) => {
+            desde_respaldo(guardado, "no se encontró el archivo .DL")
+        }
+        Ok(mut nuevo) => {
+            nuevo
+                .avisos
+                .push("no se encontró el archivo .DL; el listado no se contrastó".to_owned());
+            nuevo
+        }
+    }
 }
 
-fn desde_respaldo(guardado: &Nivel) -> Nivel {
-    let mut nivel = guardado.clone();
-    if !nivel.avisos.iter().any(|a| a == AVISO_RESPALDO) {
-        nivel.avisos.push(AVISO_RESPALDO.to_owned());
+fn mismo_listado(a: &Nivel, b: &Nivel) -> bool {
+    a.mom == b.mom && a.ax == b.ax && a.ay == b.ay && a.apx == b.apx && a.apy == b.apy
+}
+
+fn desde_respaldo(guardado: &Nivel, motivo: &str) -> Nivel {
+    let propios = guardado.avisos.iter().filter(|a| !a.ends_with(RESPALDO));
+    Nivel {
+        avisos: propios
+            .cloned()
+            .chain([format!("{motivo}; {RESPALDO}")])
+            .collect(),
+        ..guardado.clone()
     }
-    nivel
 }
 
 fn leer_nivel(n: &FuenteNivel) -> Resultado<Nivel> {
@@ -180,6 +213,25 @@ impl Datos {
             ..Self::default()
         })
     }
+}
+
+/// Nombres de los niveles cuya lectura cambió respecto de la guardada. Los avisos no cuentan.
+pub fn niveles_cambiados(leidos: &[Nivel], guardados: &[Nivel]) -> Vec<String> {
+    let igual = |a: &Nivel, b: &Nivel| {
+        let sin_avisos = |n: &Nivel| Nivel {
+            avisos: Vec::new(),
+            ..n.clone()
+        };
+        sin_avisos(a) == sin_avisos(b)
+    };
+    leidos
+        .iter()
+        .filter(|n| {
+            let previo = guardados.iter().find(|g| g.nombre == n.nombre);
+            previo.is_some_and(|g| !igual(n, g))
+        })
+        .map(|n| n.nombre.clone())
+        .collect()
 }
 
 fn avisos_del_nivel(nv: &Nivel) -> Vec<String> {

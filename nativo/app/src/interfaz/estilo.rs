@@ -59,6 +59,7 @@ pub fn color_de_estado(estado: &str) -> Color32 {
     match estado {
         "CUMPLE" => BIEN,
         "NO CUMPLE" => MAL,
+        otro if otro.contains("no cumplen") => MAL,
         _ => PENDIENTE,
     }
 }

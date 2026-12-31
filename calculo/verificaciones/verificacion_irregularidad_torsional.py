@@ -261,6 +261,9 @@ def verificar(e):
     elif hallazgos:
         veredicto = "CUMPLE CON REQUISITOS ADICIONALES"
         nota = "La estructura es admisible pero arrastra los requisitos listados."
+    elif h1:
+        veredicto = "CUMPLE"
+        nota = "H-1 esta presente (CIT > 1.20); en CDS A o B no trae requisitos adicionales."
     else:
         veredicto = "CUMPLE"
         nota = "CIT <= 1.20 en todos los pisos y ambas direcciones."

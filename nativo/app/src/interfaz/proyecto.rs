@@ -3,7 +3,9 @@
 use std::path::{Path, PathBuf};
 
 use cdcrd_nucleo::config::Memoria;
-use cdcrd_nucleo::datos::{leer_json, niveles_del_manifiesto, Datos, FuenteNivel};
+use cdcrd_nucleo::datos::{
+    leer_json, niveles_cambiados, niveles_del_manifiesto, Datos, FuenteNivel,
+};
 use cdcrd_nucleo::proyecto::{Contenido, EXTENSION};
 use cdcrd_nucleo::verificaciones::Verificacion;
 use cdcrd_nucleo::{memoria, ErrorNucleo, Resultado};
@@ -47,12 +49,13 @@ fn es_el_mismo(a: &Path, b: &Path) -> bool {
 
 impl Proyecto {
     /// Abre un proyecto, que sustituye a todo lo abierto, o añade a este listados `.TXT`, sus
-    /// `.DL`, un manifiesto o un `memoria.json`.
-    pub fn abrir(&mut self, rutas: &[PathBuf]) -> Resultado<()> {
+    /// `.DL`, un manifiesto o un `memoria.json`. Devuelve un aviso si hay algo que revisar.
+    pub fn abrir(&mut self, rutas: &[PathBuf]) -> Resultado<Option<String>> {
         if let [ruta] = rutas {
             if es_proyecto(ruta) {
-                *self = Self::del_archivo(ruta)?;
-                return Ok(());
+                let (abierto, aviso) = Self::del_archivo(ruta)?;
+                *self = abierto;
+                return Ok(aviso);
             }
         }
         if rutas.iter().any(|r| es_proyecto(r)) {
@@ -72,14 +75,34 @@ impl Proyecto {
         nuevo.datos = nuevo.contenido().datos()?;
         nuevo.carpeta = rutas.last().and_then(|r| r.parent()).map(Path::to_path_buf);
         *self = nuevo;
-        Ok(())
+        Ok(None)
     }
 
-    fn del_archivo(ruta: &Path) -> Resultado<Self> {
+    /// Lo que ya está escrito y se perdería al abrir `rutas`, para preguntarlo antes.
+    pub fn se_perderia(&self, rutas: &[PathBuf]) -> Vec<&'static str> {
+        let trae = |clave: &str| {
+            let mut json = rutas.iter().filter(|r| con_extension(r, "json"));
+            json.any(|r| leer_json(r).is_ok_and(|v| v.get(clave).is_some()))
+        };
+        let textos = self.cfg != Memoria::default() && trae("portada");
+        let niveles = !self.niveles.is_empty() && trae("niveles");
+        [
+            (textos, "los textos del documento"),
+            (niveles, "los niveles de losas"),
+        ]
+        .into_iter()
+        .filter_map(|(si, que)| si.then_some(que))
+        .collect()
+    }
+
+    fn del_archivo(ruta: &Path) -> Resultado<(Self, Option<String>)> {
         let c = Contenido::abrir(ruta)?;
         let carpeta = ruta.parent().map(Path::to_path_buf);
+        let datos = c.datos()?;
+        let leidos = datos.as_ref().map_or(&[][..], |d| &d.niveles);
+        let cambiados = niveles_cambiados(leidos, &c.lecturas);
         let mut p = Self {
-            datos: c.datos()?,
+            datos,
             niveles: c.niveles,
             cfg: c.memoria,
             verificaciones: c.verificaciones,
@@ -89,7 +112,17 @@ impl Proyecto {
             guardado: Contenido::default(),
         };
         p.guardado = p.contenido();
-        Ok(p)
+        if cambiados.is_empty() {
+            return Ok((p, None));
+        }
+        // Lo que hay en pantalla ya no es lo guardado.
+        p.guardado.lecturas = c.lecturas;
+        let aviso = format!(
+            "Desde que se guardó el proyecto cambió el listado de {}. Ya se muestra el nuevo: \
+             revíselo y guarde.",
+            cambiados.join(", ")
+        );
+        Ok((p, Some(aviso)))
     }
 
     fn contenido(&self) -> Contenido {
@@ -130,10 +163,21 @@ impl Proyecto {
     fn abrir_json(&mut self, ruta: &Path) -> Resultado<()> {
         let v = leer_json(ruta)?;
         if v.get("portada").is_some() {
-            self.cfg = Memoria::leer(ruta)?;
-            self.carpeta_cfg = ruta.parent().map(Path::to_path_buf);
+            let carpeta = ruta.parent().unwrap_or(Path::new("")).to_path_buf();
+            // Con su ruta completa se siguen encontrando al guardar el proyecto en otro sitio.
+            self.cfg = Memoria::leer(ruta)?.con_imagenes(|imagen| {
+                let junto = std::path::absolute(carpeta.join(imagen)).unwrap_or_default();
+                if junto.is_file() {
+                    junto.to_string_lossy().into_owned()
+                } else {
+                    imagen.to_owned()
+                }
+            });
+            self.carpeta_cfg = Some(carpeta);
         } else if v.get("niveles").is_some() {
             self.niveles = niveles_del_manifiesto(ruta)?;
+            // Son otros niveles: las lecturas de los anteriores no les sirven de respaldo.
+            self.datos = None;
         } else {
             return Err(ErrorNucleo::formato(
                 ruta,
@@ -414,6 +458,76 @@ mod pruebas {
         assert_eq!(otro.datos, p.datos);
         assert!(otro.abrir(&[ruta, c.0.join("a.TXT")]).is_err());
         assert_eq!(otro.niveles.len(), 1);
+    }
+
+    /// El listado con un valor cambiado, en Latin-1 como lo escribe Losas.exe.
+    fn cambiar(txt: &Path) {
+        let bytes = std::fs::read(txt).unwrap();
+        let texto: String = bytes.iter().map(|&b| char::from(b)).collect();
+        let nuevo = texto.replace("4.413", "5.555");
+        std::fs::write(txt, nuevo.chars().map(|c| c as u8).collect::<Vec<_>>()).unwrap();
+    }
+
+    #[test]
+    fn un_manifiesto_no_hereda_las_lecturas_de_otro_edificio() {
+        let c = Temporal::nueva("hereda");
+        let mut p = Proyecto::default();
+        p.abrir(&[c.copiar(TXT, "a.TXT")]).unwrap();
+        p.renombrar(0, "Nivel 1").unwrap();
+        let man = c.0.join("fuentes.json");
+        std::fs::write(
+            &man,
+            r#"{"niveles": [{"nombre": "Nivel 1", "txt": "otro.TXT"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            p.se_perderia(std::slice::from_ref(&man)),
+            ["los niveles de losas"]
+        );
+        let e = p.abrir(&[man]).unwrap_err().to_string();
+        assert!(e.contains("no existe el listado"), "{e}");
+        assert_eq!(p.datos.as_ref().unwrap().niveles.len(), 1);
+    }
+
+    #[test]
+    fn avisa_si_el_listado_cambio_entre_sesiones() {
+        let c = Temporal::nueva("sesiones");
+        let (txt, ruta) = (c.copiar(TXT, "a.TXT"), c.0.join("p.cdcrd"));
+        let mut p = Proyecto::default();
+        p.abrir(std::slice::from_ref(&txt)).unwrap();
+        p.guardar(&ruta).unwrap();
+        cambiar(&txt);
+        let mut otro = Proyecto::default();
+        let aviso = otro.abrir(std::slice::from_ref(&ruta)).unwrap();
+        assert!(aviso.unwrap().contains("cambió el listado de a"));
+        assert!(otro.sin_guardar());
+        // Si solo falta, no hay cambio que guardar: los datos son los mismos.
+        p.abrir(&[txt.clone(), c.copiar(TXT, "a.TXT")]).unwrap();
+        p.guardar(&ruta).unwrap();
+        std::fs::remove_file(&txt).unwrap();
+        assert!(otro.abrir(&[ruta]).unwrap().is_none());
+        assert!(!otro.sin_guardar());
+        assert_eq!(otro.datos.unwrap().avisos.len(), 1);
+    }
+
+    #[test]
+    fn las_imagenes_de_otra_carpeta_no_se_pierden_al_reabrir() {
+        let c = Temporal::nueva("imagenes");
+        let logo = c.copiar(TXT, "textos/logo.png");
+        let json = c.0.join("textos/memoria.json");
+        std::fs::write(
+            &json,
+            r#"{"portada": {"logo": "logo.png", "imagen": "falta.png"}}"#,
+        )
+        .unwrap();
+        let mut p = Proyecto::default();
+        p.abrir(&[json]).unwrap();
+        assert_eq!(Path::new(&p.cfg.portada.logo), logo);
+        assert_eq!(p.cfg.portada.imagen, "falta.png");
+        let ruta = c.0.join("p.cdcrd");
+        p.guardar(&ruta).unwrap();
+        let texto = std::fs::read_to_string(&ruta).unwrap();
+        assert!(texto.contains(r#""logo": "textos/logo.png""#));
     }
 
     #[test]

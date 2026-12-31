@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use eframe::egui::accesskit::Role;
-use eframe::egui::{Context, Event};
+use eframe::egui::{Context, Event, Key, Modifiers};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use serde_json::json;
@@ -18,6 +18,11 @@ fn ventana(rutas: &[PathBuf]) -> Ventana {
     Harness::builder()
         .with_size([1240.0, 1600.0])
         .build_ui_state(|ui, app: &mut Aplicacion| app.mostrar(ui), app)
+}
+
+fn listado() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../calculo/memoria-diseno/ejemplo/sistema_demo_27_losas.TXT")
 }
 
 fn pulsar(v: &mut Ventana, rotulo: &str) {
@@ -61,12 +66,53 @@ fn lo_que_se_teclea_llega_al_calculo() {
 }
 
 #[test]
-fn un_numero_con_coma_deja_el_dato_sin_declarar() {
+fn un_numero_con_coma_no_deja_calcular_ni_se_pierde() {
     let mut v = con_verificacion("Zapata aislada");
     escribir(&mut v, "Ancho B, en X (m)", "1,8");
-    assert!(v.state().proyecto.verificaciones[0].entrada["zapata"]["B"].is_null());
+    assert!(
+        v.query_all_by_label_contains("No se entiende «1,8»")
+            .count()
+            >= 1
+    );
+    // Tampoco al duplicar: la copia trae el mismo texto por corregir.
+    pulsar(&mut v, "Duplicar");
     let campo = v.get_by_role_and_label(Role::TextInput, "Ancho B, en X (m)");
     assert_eq!(campo.value().as_deref(), Some("1,8"));
+    assert!(
+        v.query_all_by_label_contains("No se entiende «1,8»")
+            .count()
+            >= 1
+    );
+}
+
+#[test]
+fn deshacer_no_trae_el_valor_de_otra_verificacion() {
+    let mut v = con_verificacion("Zapata aislada");
+    escribir(&mut v, "Ancho B, en X (m)", "1.8");
+    pulsar(&mut v, "Duplicar");
+    v.state_mut().proyecto.verificaciones[1].entrada["zapata"]["B"] = json!(null);
+    escribir(&mut v, "Ancho B, en X (m)", "3.3");
+    v.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    v.run();
+    let lista = &v.state().proyecto.verificaciones;
+    assert_eq!(lista[0].entrada["zapata"]["B"], json!(1.8));
+    assert_ne!(lista[1].entrada["zapata"]["B"], json!(1.8));
+}
+
+#[test]
+fn el_nombre_a_medio_escribir_cuenta_como_cambio_y_se_guarda() {
+    let mut v = ventana(&[listado()]);
+    let ruta = std::env::temp_dir().join(format!("cdcrd-nombre-{}.cdcrd", std::process::id()));
+    v.state_mut().proyecto.guardar(&ruta).unwrap();
+    v.run();
+    assert!(!v.state().titulo.starts_with("• "));
+    v.state_mut().memoria.nombre = Some((0, "Techo".into()));
+    v.run();
+    assert!(v.state().titulo.starts_with("• "));
+    assert!(v.state_mut().guardar(false));
+    std::fs::remove_file(&ruta).unwrap();
+    assert_eq!(v.state().proyecto.niveles[0].nombre, "Techo");
+    assert!(!v.state().hay_cambios());
 }
 
 #[test]
@@ -116,9 +162,7 @@ fn cambiar_de_verificacion_no_arrastra_lo_que_se_escribia() {
 
 #[test]
 fn abre_un_listado_y_ensena_sus_losas() {
-    let listado = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../calculo/memoria-diseno/ejemplo/sistema_demo_27_losas.TXT");
-    let mut v = ventana(&[listado]);
+    let mut v = ventana(&[listado()]);
     v.run();
     assert!(v.state().vista == Vista::Memoria && v.state().proyecto.sin_guardar());
     assert!(v.state().titulo.starts_with("• "));

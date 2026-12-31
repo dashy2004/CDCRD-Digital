@@ -42,9 +42,9 @@ impl Generador<'_> {
         self.doc.parrafo(&p);
     }
 
-    pub(super) fn vinetas(&mut self, textos: &[String], puntos: f64) {
+    pub(super) fn vinetas(&mut self, textos: &[impl AsRef<str>], puntos: f64) {
         for texto in textos {
-            let t = Trazo::nuevo(texto, estilo::CUERPO, puntos, estilo::TINTA);
+            let t = Trazo::nuevo(texto.as_ref(), estilo::CUERPO, puntos, estilo::TINTA);
             let p = Parrafo::con_estilo("ListBullet")
                 .espaciar(0.0, 4.0)
                 .interlineado(1.15)
