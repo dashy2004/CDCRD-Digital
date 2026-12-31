@@ -58,8 +58,11 @@ impl Lector<'_> {
         let mut ancho = 1 + usize::from(marcas & 1);
         let mut faltan = largo;
         while faltan > 0 {
-            // Al continuar en otro registro, los caracteres repiten su byte de marcas.
-            if self.lugar >= self.tramos.get(self.tramo)?.len() {
+            // Cada registro en que continúan los caracteres empieza con su byte de marcas,
+            // aunque no traiga más que eso.
+            while self.lugar >= self.tramos.get(self.tramo)?.len() {
+                self.tramo += 1;
+                self.lugar = 0;
                 ancho = 1 + usize::from(self.byte()? & 1);
             }
             let caben = (self.quedan()? / ancho).min(faltan);
@@ -101,6 +104,11 @@ mod pruebas {
         let resto: &[u8] = &[1, b'd', 0]; // continúa en UTF-16
         assert_eq!(longitudes(&[primero, resto]), Some(vec![2, 2]));
         assert_eq!(longitudes(&[primero]), None);
+        // Un registro que solo trae las marcas no cuenta como carácter el byte del siguiente.
+        assert_eq!(
+            longitudes(&[primero, &[0], &[1, b'd', 0]]),
+            Some(vec![2, 2])
+        );
         assert_eq!(
             longitudes(&[&[9, 0, 0, 0, 9, 0, 0, 0, 1, 0, 0, b'a']]),
             None

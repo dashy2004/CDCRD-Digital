@@ -22,6 +22,7 @@ mod rotulos;
 mod sobrecarga;
 mod xls;
 mod xls_integridad;
+mod xls_limpio;
 mod xls_sst;
 mod xlsx;
 mod xlsx_hoja;

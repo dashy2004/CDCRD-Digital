@@ -14,11 +14,12 @@ use super::xml::{recorrer, Nodo};
 use super::Libro;
 
 /// Tamaño máximo, ya descomprimida, de una parte del archivo.
-const PARTE_MAXIMA: u64 = 128 * 1024 * 1024;
+const PARTE_MAXIMA: u64 = 32 * 1024 * 1024;
 /// Entre todas las partes que se descomprimen.
-const TOTAL_MAXIMO: u64 = 256 * 1024 * 1024;
-/// Elementos de una lista (hojas, relaciones, tipos de contenido).
-const ELEMENTOS_MAXIMOS: usize = 100_000;
+const TOTAL_MAXIMO: u64 = 64 * 1024 * 1024;
+/// Atributos, en total, de una lista (hojas, relaciones, tipos de contenido).
+const ATRIBUTOS_DE_LISTA: usize = 200_000;
+const CADENAS_MAXIMAS: usize = 1_000_000;
 
 const TIPOS_LIBRO: [&str; 4] = [
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
@@ -62,13 +63,16 @@ impl Paquete {
     }
 }
 
-/// Elementos `buscados` de una parte, completos.
+/// Elementos `buscados` de una parte, solo con sus atributos.
 fn elementos(xml: &str, buscados: &[&str]) -> Result<Vec<Nodo>, String> {
     let mut todos = Vec::new();
-    recorrer(xml, None, buscados, |n| {
-        if todos.len() >= ELEMENTOS_MAXIMOS {
+    let mut atributos = 0;
+    recorrer(xml, None, buscados, |mut n| {
+        atributos += 1 + n.cuantos_atributos();
+        if atributos > ATRIBUTOS_DE_LISTA {
             return Err("el XML trae demasiados elementos".into());
         }
+        n.soltar_contenido();
         todos.push(n);
         Ok(())
     })?;
@@ -129,6 +133,9 @@ fn textos_compartidos(paquete: &mut Paquete, ruta: Option<&str>) -> Result<Vec<S
     let xml = paquete.obligatoria(ruta)?;
     let mut textos = Vec::new();
     recorrer(&xml, Some(PRINCIPAL), &["si"], |si| {
+        if textos.len() >= CADENAS_MAXIMAS {
+            return Err("el libro trae demasiados textos distintos".into());
+        }
         textos.push(texto_enriquecido(&si).replace("x005F_", ""));
         Ok(())
     })?;

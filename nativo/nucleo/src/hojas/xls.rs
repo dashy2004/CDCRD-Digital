@@ -7,7 +7,7 @@ use std::path::Path;
 use calamine::{Data, Range, Reader, SheetType, Xls, XlsError};
 
 use super::celda::{Celda, Hoja};
-use super::xls_integridad::comprobar;
+use super::xls_integridad::preparar;
 use super::Libro;
 
 fn convertir(dato: &Data) -> Result<Celda, String> {
@@ -40,8 +40,7 @@ fn hoja_de(rango: &Range<Data>) -> Result<Hoja, String> {
 }
 
 fn leer_libro(ruta: &Path) -> Result<Libro, String> {
-    comprobar(ruta)?;
-    let mut xls: Xls<_> = calamine::open_workbook(ruta)
+    let mut xls = Xls::new(preparar(ruta)?)
         .map_err(|e: XlsError| format!("no es un libro de Excel válido: {e}"))?;
     let nombres: Vec<String> = xls
         .sheets_metadata()

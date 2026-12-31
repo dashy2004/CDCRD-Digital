@@ -61,6 +61,11 @@ def generar(carpeta, bases):
                 if nombre == "Extra":
                     ws.Range("A4:C5").Merge()
                     ws.Range("H6").NumberFormat = "h:mm"
+                    # Fórmulas rellenadas y un nombre definido: Excel las guarda compartidas.
+                    wb.Names.Add("factor", "=Extra!$A$1")
+                    ws.Range("A10:D40").Formula = "=ROW()*2+COLUMN()"
+                    ws.Range("E10:E40").Formula = '="fila "&ROW()'
+                    ws.Range("F10:F40").Formula = '=factor&ROW()'
             for sufijo, formato in FORMATOS:
                 ruta = carpeta / ("%s-%s" % (tipo, sufijo))
                 wb.SaveAs(str(ruta), FileFormat=formato)

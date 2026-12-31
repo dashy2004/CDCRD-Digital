@@ -7,7 +7,7 @@ use quick_xml::{Reader, XmlVersion};
 
 /// Anidamiento máximo dentro de un elemento buscado.
 const PROFUNDIDAD_MAXIMA: usize = 64;
-/// Elementos como máximo dentro de uno buscado (una fila llena son unos 80 000).
+/// Elementos y atributos como máximo en uno buscado (una fila llena son unos 100 000).
 const NODOS_MAXIMOS: usize = 500_000;
 const ATRIBUTOS_MAXIMOS: usize = 1_000;
 
@@ -27,6 +27,16 @@ impl Nodo {
             .iter()
             .find(|(n, _)| n == nombre)
             .map(|(_, v)| v.as_str())
+    }
+
+    pub fn cuantos_atributos(&self) -> usize {
+        self.atributos.len()
+    }
+
+    /// Deja solo el nombre y los atributos.
+    pub fn soltar_contenido(&mut self) {
+        self.hijos = Vec::new();
+        self.texto = String::new();
     }
 
     /// El primer hijo directo con ese nombre.
@@ -80,19 +90,30 @@ fn prefijo_de<'a>(etiqueta: &'a BytesStart<'_>) -> Option<&'a str> {
     etiqueta.name().into_inner().split_once(':').map(|(p, _)| p)
 }
 
-/// Si el elemento es del mismo espacio de nombres que la raíz (su prefijo y sin redeclararlo).
+/// Prefijos que la raíz liga a `espacio`; `None` es el espacio por defecto.
+fn prefijos_de(raiz: &Nodo, espacio: &str) -> Vec<Option<String>> {
+    raiz.atributos
+        .iter()
+        .filter(|(_, valor)| valor == espacio)
+        .filter_map(|(clave, _)| match clave.split_once(':') {
+            Some(("xmlns", prefijo)) => Some(Some(prefijo.to_owned())),
+            _ => (clave == "xmlns").then_some(None),
+        })
+        .collect()
+}
+
+/// Si el elemento pertenece a `espacio`, por lo que declara él o por lo que declaró la raíz.
 fn es_del_documento(
     etiqueta: &BytesStart<'_>,
-    prefijo: Option<&str>,
+    prefijos: &[Option<String>],
     espacio: &str,
 ) -> Result<bool, String> {
-    if prefijo_de(etiqueta) != prefijo {
-        return Ok(false);
-    }
+    let prefijo = prefijo_de(etiqueta);
     let declaracion = prefijo.map_or_else(|| "xmlns".to_owned(), |p| format!("xmlns:{p}"));
-    Ok(nodo(etiqueta)?
-        .atributo(&declaracion)
-        .is_none_or(|declarado| declarado == espacio))
+    Ok(match nodo(etiqueta)?.atributo(&declaracion) {
+        Some(declarado) => declarado == espacio,
+        None => prefijos.iter().any(|p| p.as_deref() == prefijo),
+    })
 }
 
 #[derive(Default)]
@@ -139,7 +160,7 @@ pub(super) fn recorrer(
     let mut lector = Reader::from_str(xml);
     let mut arbol = Arbol::default();
     let (mut abiertos, mut raices) = (0usize, 0usize);
-    let mut prefijo: Option<String> = None;
+    let mut prefijos = Vec::new();
     loop {
         let evento = lector
             .read_event()
@@ -151,8 +172,8 @@ pub(super) fn recorrer(
                     if raices > 1 {
                         return Err("XML mal formado: más de un elemento raíz".into());
                     }
-                    prefijo = prefijo_de(etiqueta).map(str::to_owned);
                     if let Some(esperado) = espacio {
+                        prefijos = prefijos_de(&nodo(etiqueta)?, esperado);
                         if espacio_de(etiqueta)? != esperado {
                             return Err(format!(
                                 "formato de hoja no admitido (se esperaba {esperado}); \
@@ -166,7 +187,7 @@ pub(super) fn recorrer(
                 let buscado = arbol.pila.is_empty()
                     && buscados.contains(&nombre)
                     && match espacio {
-                        Some(e) => es_del_documento(etiqueta, prefijo.as_deref(), e)?,
+                        Some(e) => es_del_documento(etiqueta, &prefijos, e)?,
                         None => true,
                     };
                 if buscado {
@@ -176,11 +197,12 @@ pub(super) fn recorrer(
                     if arbol.pila.len() >= PROFUNDIDAD_MAXIMA {
                         return Err("el XML está anidado de más".into());
                     }
-                    arbol.nodos += 1;
+                    let nuevo = nodo(etiqueta)?;
+                    arbol.nodos += 1 + nuevo.atributos.len();
                     if arbol.nodos > NODOS_MAXIMOS {
                         return Err("el XML trae un elemento demasiado grande".into());
                     }
-                    arbol.pila.push(nodo(etiqueta)?);
+                    arbol.pila.push(nuevo);
                     if vacio {
                         if let Some(n) = arbol.cerrar() {
                             usar(n)?;
