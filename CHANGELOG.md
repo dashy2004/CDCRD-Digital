@@ -22,8 +22,12 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
   nudos y muros.
 - Capítulo de cada edificio en la memoria: parámetros sísmicos con la gráfica del espectro, Art. 38,
   cortante basal, modelo, análisis y diseño. Sale del Excel de ETABS y de las hojas de cálculo
-  declarados en `fuentes.json`, o de un `data.json` del motor en Python. Lo que falta se dice en el
-  capítulo y en las observaciones. Por ahora, desde la consola.
+  declarados en `fuentes.json`, o de un `data.json` del motor en Python. Las hojas de cálculo son
+  opcionales, y cada edificio puede declarar cómo se llaman sus casos de carga, con su factor de
+  escala, el viento y la torsión accidental. Se comprueba el tipo de cada caso, las cargas de
+  gravedad se suman por papel y lo que queda sin papel o sin comprobar se avisa. Un número que falta
+  en el libro es un error o sale como «—», nunca como 0, y se avisa si la exportación quedó a
+  medias. Por ahora, desde la consola.
 - El libro de cargas de Excel entra en la memoria con su capítulo y se cruza con cada listado:
   luces, espesores y cargas que no cuadran quedan en las observaciones.
 - `cdcrd comparar`: qué objetos faltan, son nuevos o cambian entre dos versiones de un DXF, con

@@ -164,7 +164,8 @@ fn definicion() -> Hojas {
             json!([
                 ["Story", "UniqueName", "Section Property"],
                 [],
-                ["N2", 10, "C1"]
+                ["N2", 10, "C1"],
+                ["N2", 20, "V3070"]
             ]),
         ),
         (

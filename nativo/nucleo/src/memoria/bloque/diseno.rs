@@ -49,11 +49,6 @@ impl Columnas {
     }
 }
 
-/// Elementos sin valor en todos los grupos, por dato.
-fn sin_valor<'a>(grupos: impl Iterator<Item = &'a Mapa<usize>> + Clone, clave: &str) -> usize {
-    grupos.filter_map(|g| g.get(clave)).sum()
-}
-
 impl Generador<'_> {
     pub(super) fn diseno_de_elementos(&mut self, ed: &Edificio) {
         self.subseccion("Columnas");
@@ -116,10 +111,6 @@ impl Generador<'_> {
                 ),
             );
         }
-        let faltas = ed.e.col.values().map(|c| &c.sin_valor);
-        for (clave, dato) in [("PMMRatio", "la relación P-M-M"), ("As", "el acero")] {
-            self.avisar_sin_valor(ed, sin_valor(faltas.clone(), clave), "columna(s)", dato);
-        }
     }
 
     fn vigas(&mut self, ed: &Edificio) {
@@ -147,26 +138,6 @@ impl Generador<'_> {
             "Envolvente del acero requerido por flexión y cortante en todas las estaciones de las vigas de cada nivel y \
              sección.",
         );
-        let faltas = ed.e.beam.values().map(|v| &v.sin_valor);
-        for (clave, dato) in [
-            ("AsTop", "el acero superior"),
-            ("AsBot", "el acero inferior"),
-            ("VRebar", "el refuerzo de cortante"),
-        ] {
-            self.avisar_sin_valor(ed, sin_valor(faltas.clone(), clave), "viga(s)", dato);
-        }
-    }
-
-    fn avisar_sin_valor(&mut self, ed: &Edificio, cuantos: usize, que: &str, dato: &str) {
-        if cuantos > 0 {
-            self.observar(
-                ed,
-                format!(
-                    "en {cuantos} {que} ETABS no da {dato}. La tabla pone «—» si falta en todo el grupo; si no, el \
-                     máximo de los que lo tienen."
-                ),
-            );
-        }
     }
 
     fn nudos(&mut self, ed: &Edificio) {

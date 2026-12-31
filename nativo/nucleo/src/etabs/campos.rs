@@ -45,6 +45,7 @@ pub(super) enum Clase {
 }
 
 /// Qué pasa si la tabla no trae la columna. ETABS omite las que están vacías de arriba abajo.
+/// Lo que pasa si la vacía es una celda suelta está en `vacias.rs`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Presencia {
     /// Es un error, y también una fila que termine antes de ella.
@@ -174,7 +175,7 @@ pub(super) static TABLAS: [Definicion; 28] = [
     tabla(CARGAS_LOSA, &[
         campo("Name", &[], Texto, Obligatoria),
         campo("LoadPattern", &["Load Pattern"], Texto, Obligatoria),
-        campo("LoadValue", &["Load Value"], Numero(Presion), Obligatoria),
+        campo("LoadValue", &["Load Value"], Numero(Presion), Opcional),
     ]),
     tabla(FUENTE_MASA, &[
         campo("LoadPattern", &["Load Pattern"], Texto, Opcional),
@@ -188,7 +189,7 @@ pub(super) static TABLAS: [Definicion; 28] = [
         campo("Name", &[], Texto, Obligatoria),
         campo("Type", &[], Texto, Obligatoria),
         campo("LoadName", &["Load Name"], Texto, Avisar),
-        campo("SF", &[], Numero(Adimensional), Obligatoria),
+        campo("SF", &[], Numero(Adimensional), Opcional),
         campo("Notes", &[], Texto, Opcional),
     ]),
     // En las asignaciones cuentan todas las columnas: el motor en Python busca los nombres de
@@ -247,6 +248,7 @@ pub(super) static TABLAS: [Definicion; 28] = [
         campo("VY", &[], Numero(Fuerza), Completa),
     ]),
     tabla(MODAL, &[
+        campo("Case", &[], Texto, Opcional),
         campo("Mode", &[], Numero(Adimensional), Completa),
         campo("Period", &[], Numero(Tiempo), Completa),
         campo("UX", &[], Numero(Adimensional), Completa),

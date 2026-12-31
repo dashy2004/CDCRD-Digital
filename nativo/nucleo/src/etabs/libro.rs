@@ -6,6 +6,7 @@ use std::fmt::Display;
 use super::campos::{definicion_de, Campo, Clase, Definicion, Presencia, MUROS, MUROS_PREF};
 use super::tablas::{Tabla, Tablas, Valor};
 use super::unidades::{factor, Factor, Falla};
+use super::vacias::exigido_vacio;
 use super::{avisos, error, COMO_EXPORTAR};
 use crate::hojas::{real_como_texto, recortar, Celda, Hoja, Libro};
 use crate::Resultado;
@@ -101,11 +102,12 @@ impl Tablas {
             return Ok(());
         }
         self.sin_repetir(definicion, sitio)?;
-        let filas = self.leer_filas(definicion, sitio, celdas)?;
+        let (sin_columna, filas) = self.leer_filas(definicion, sitio, celdas)?;
         self.tablas.push(Tabla {
             definicion,
             codigo: sitio.codigo.to_owned(),
             hoja: sitio.hoja.to_owned(),
+            sin_columna,
             filas,
         });
         Ok(())
@@ -131,12 +133,13 @@ impl Tablas {
         }
     }
 
+    /// Las claves sin columna y los valores de cada fila.
     fn leer_filas(
         &mut self,
-        definicion: &Definicion,
+        definicion: &'static Definicion,
         sitio: &Sitio,
         celdas: &Hoja,
-    ) -> Resultado<Vec<Vec<Valor>>> {
+    ) -> Resultado<(Vec<&'static str>, Vec<Vec<Valor>>)> {
         let unidades = celdas.get(UNIDADES).map_or(&[][..], Vec::as_slice);
         if unidades.iter().any(|c| numero_de(c).is_some()) {
             return sitio.falla("no trae la fila de unidades: la tercera ya tiene datos");
@@ -146,7 +149,7 @@ impl Tablas {
             filas.filter(|(_, f)| !fila_vacia(f))
         };
         if datos().next().is_none() {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), Vec::new()));
         }
         let encabezados = encabezados_de(celdas);
         let mut columnas = Vec::with_capacity(definicion.campos.len());
@@ -161,17 +164,33 @@ impl Tablas {
             }
             columnas.push(columna);
         }
+        let campos = definicion.campos.iter().zip(&columnas);
+        let sin_columna: Vec<&'static str> = campos
+            .filter(|(_, c)| c.is_none())
+            .map(|(c, _)| c.clave)
+            .collect();
         let leer = |(i, fila): (usize, &Vec<Celda>)| {
             sin_sobrantes(fila, &encabezados, i, sitio)?;
             let campos = definicion.campos.iter().zip(&columnas);
-            campos
+            let valores = campos
                 .map(|(campo, columna)| match columna {
                     Some(c) => valor_de(campo, c, fila, i, sitio),
                     None => Ok(Valor::Vacio),
                 })
-                .collect()
+                .collect::<Resultado<Vec<_>>>()?;
+            match exigido_vacio(definicion, &valores) {
+                None => Ok(valores),
+                Some(c) if sin_columna.contains(&c.clave) => {
+                    sitio.falla(format!("no trae la columna «{}»", c.visible()))
+                }
+                Some(c) => sitio.en_fila(
+                    i,
+                    format!("la celda de la columna «{}» está vacía", c.visible()),
+                ),
+            }
         };
-        datos().map(leer).collect()
+        let filas = datos().map(leer).collect::<Resultado<_>>()?;
+        Ok((sin_columna, filas))
     }
 
     /// Deja solo las preferencias del código con que se diseñaron los muros.
@@ -184,6 +203,11 @@ impl Tablas {
             t.definicion.nombre != MUROS_PREF || del_diseno == Some(sin_signos(&t.codigo))
         });
     }
+}
+
+/// Si la hoja es una de las tablas que se usan; basta con su primera fila.
+pub(super) fn hace_falta(hoja: &Hoja) -> bool {
+    titulo_de(hoja).is_some_and(|t| definicion_de(&t).is_some())
 }
 
 /// Nombre de la tabla que declara la primera celda.

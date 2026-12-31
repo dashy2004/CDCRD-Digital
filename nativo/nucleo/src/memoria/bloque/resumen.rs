@@ -2,8 +2,8 @@
 
 use super::super::numeros::{o_falta, FALTA};
 use super::super::{o_guion, Generador};
-use super::{centradas, maximo, niveles_con_masa, programa};
-use crate::bloques::Bloque;
+use super::{centradas, deriva, en_la_base, niveles_con_masa, peso_sismico, programa};
+use crate::bloques::{modos_de, Bloque, Papel, Papeles};
 use crate::etabs::Etabs;
 
 struct Resumen {
@@ -19,21 +19,22 @@ struct Resumen {
 }
 
 impl Resumen {
-    fn de(e: &Etabs) -> Self {
-        let deriva = |final_de_clave: &str| {
-            let del_caso = e.drift.iter().filter(|(k, _)| k.ends_with(final_de_clave));
-            del_caso.map(|(_, d)| *d).reduce(f64::max)
-        };
+    fn de(e: &Etabs, papeles: &Papeles) -> Self {
+        let (x, y) = (Papel::EspectralX, Papel::EspectralY);
+        let modos = modos_de(e, papeles.de(Papel::Modal).first());
         let nudos: usize = e.joint.values().map(|j| j.bc_gt1 + j.js_gt1).sum();
         Self {
             niveles: niveles_con_masa(e),
-            peso: e.auto_seis.get("Qx").and_then(|q| q.w),
-            periodo: e.modal.first().map(|m| m.periodo),
+            peso: peso_sismico(e, papeles),
+            periodo: modos.first().map(|m| m.periodo),
             cortantes: [
-                e.base.get("Ex").and_then(|r| maximo(r, |x| x.fx)),
-                e.base.get("Ey").and_then(|r| maximo(r, |x| x.fy)),
+                en_la_base(e, papeles, x, |r| r.fx),
+                en_la_base(e, papeles, y, |r| r.fy),
             ],
-            derivas: [deriva("|Ex|X"), deriva("|Ey|Y")],
+            derivas: [
+                deriva(e, papeles, x, "X", None),
+                deriva(e, papeles, y, "Y", None),
+            ],
             relacion: e.col.values().filter_map(|c| c.relacion()).reduce(f64::max),
             nudos: (!e.joint.is_empty()).then_some(nudos),
         }
@@ -96,19 +97,24 @@ impl Generador<'_> {
             .datos
             .bloques
             .iter()
-            .map(|b| (b.nombre.as_str(), Resumen::de(&b.etabs)))
+            .zip(self.papeles)
+            .map(|(b, p)| (b.nombre.as_str(), Resumen::de(&b.etabs, p)))
             .collect();
         let filas: Vec<Vec<String>> = resumenes.iter().map(|(n, r)| r.fila(n)).collect();
         let sombreadas: Vec<usize> = (0..resumenes.len())
             .filter(|i| resumenes[*i].1.por_revisar())
             .collect();
+        let titulos = [
+            format!("V base {} (ton)", self.rotulo_comun(Papel::EspectralX, "X")),
+            format!("V base {} (ton)", self.rotulo_comun(Papel::EspectralY, "Y")),
+        ];
         let columnas = centradas([
             ("Bloque", 1.3),
             ("Niveles con masa", 1.6),
             ("W (ton)", 1.7),
             ("T modo 1 (s)", 1.7),
-            ("V base Ex (ton)", 1.9),
-            ("V base Ey (ton)", 1.9),
+            (&titulos[0], 1.9),
+            (&titulos[1], 1.9),
             ("Deriva máx. X", 1.9),
             ("Deriva máx. Y", 1.9),
             ("P-M-M máx.", 1.7),
@@ -126,5 +132,23 @@ impl Generador<'_> {
              demanda/capacidad máxima en columnas. Nudos > 1.00: verificaciones de nudo (capacidad viga/columna o \
              cortante) por encima de 1.00; las filas sombreadas se detallan en el capítulo de observaciones.",
         );
+        if self.papeles.iter().any(|p| !p.factores().is_empty()) {
+            self.nota(
+                "V base y derivas: con el factor de escala que el proyecto declara para cada caso; el capítulo del \
+                 bloque dice cuál.",
+            );
+        }
+        if resumenes.iter().any(|(_, r)| r.peso.is_none()) {
+            self.nota("W = «—»: los datos del modelo no traen el peso de un sismo estático por coeficiente en X.");
+        }
+    }
+
+    /// El nombre del caso si es el mismo en todos los bloques; si no, el de la dirección.
+    fn rotulo_comun(&self, papel: Papel, direccion: &'static str) -> &str {
+        let mut rotulos = self.papeles.iter().map(|p| p.rotulo(papel));
+        match rotulos.next() {
+            Some(primero) if rotulos.all(|r| r == primero) => primero,
+            _ => direccion,
+        }
     }
 }

@@ -51,7 +51,7 @@ CAMPOS = {
     "Base Reactions": "OutputCase:t:Output_Case StepType:t:Step_Type FX:F FY:F FZ:F",
     "Story Drifts": "Story:t OutputCase:t:Output_Case Direction:t Drift:1",
     "Story Forces": "Story:t OutputCase:t:Output_Case Location:t VX:F VY:F",
-    MODAL: "Mode:1 Period:T UX:1 UY:1 UZ:1 SumUX:1 SumUY:1 SumUZ:1 RX:1 RY:1 RZ:1",
+    MODAL: "Case:t Mode:1 Period:T UX:1 UY:1 UZ:1 SumUX:1 SumUY:1 SumUZ:1 RX:1 RY:1 RZ:1",
     COLUMNAS: "Story:t UniqueName:t DesignSect:t PMMRatio:1 PMMCombo:t As:A AsMin:A WarnMsg:t ErrMsg:t",
     VIGAS: "Story:t UniqueName:t DesignSect:t AsTop:A AsBot:A VRebar:R WarnMsg:t ErrMsg:t",
     NUDOS: "Story:t UniqueName:t DesignSect:t BCMajRatio:1 BCMinRatio:1 JSMajRatio:1 JSMinRatio:1 WarnMsg:t ErrMsg:t",
@@ -152,6 +152,8 @@ def _definicion(rng, pisos, marcos, areas):
     combos = [{"_n": n, "Name": n, "Type": rng.choice(("Linear Add", "Envelope")), "SF": _num(rng, 0, 2, 0.3),
                "LoadName": _quizas(rng, 0.9, rng.choice(patrones)), "Notes": _quizas(rng, 0.3, "nota «%s»" % n)}
               for n in ("U1", "U2", "ENV", "12")[:rng.randint(1, 4)] for _ in range(rng.randint(1, 4))]
+    for f in combos:                             # sin caso no hay factor que exigir
+        f["SF"] = f["SF"] if f["LoadName"] else _quizas(rng, 0.5, f["SF"])
     cargas = [{"_n": n, "Name": n, "LoadPattern": rng.choice(patrones), "LoadValue": _num(rng, 0, 0.5, 0.1)}
               for n in ("Azotea", "Entrepiso", " Baño ") for _ in range(rng.randint(1, 3))]
     return {
@@ -172,8 +174,8 @@ def _definicion(rng, pisos, marcos, areas):
                                       "SelfWtMult": rng.choice(("0", "1", "1.05")), "AutoLoad": _quizas(rng, 0.3, "User Coefficient")}
                                      for p in patrones],
         "Shell Uniform Load Sets": _continuar(cargas, "Name", rng),
-        "Mass Source Definition": [{"LoadPattern": _quizas(rng, 0.8, rng.choice(patrones)),
-                                    "Multiplier": _quizas(rng, 0.9, _num(rng, 0, 1))} for _ in range(rng.randint(1, 4))],
+        "Mass Source Definition": [{"LoadPattern": p, "Multiplier": _num(rng, 0, 1) if p else _quizas(rng, 0.5, "1")}
+                                   for p in (_quizas(rng, 0.8, rng.choice(patrones)) for _ in range(rng.randint(1, 4)))],
         "Load Case Definitions - Summary": [{"Name": p, "Type": "Linear Static"} for p in patrones],
         "Load Combination Definitions": _continuar(combos, "Name", rng),
     }
@@ -193,7 +195,8 @@ def _resultados(rng, pisos):
         "Story Forces": [{"Story": p, "OutputCase": c, "Location": rng.choice(("Top", "Bottom")),
                           "VX": _num(rng, 0, 500, 0.5), "VY": _num(rng, 0, 500, 0.5)}
                          for p in pisos for c in casos for _ in range(2)],
-        MODAL: [{"Mode": rng.choice(("%d", "%d.0")) % (i + 1), **{k: _num(rng, 0, 1) for k in list(CAMPOS[MODAL])[1:]}}
+        MODAL: [{"Case": _quizas(rng, 0.98, "Modal"), "Mode": rng.choice(("%d", "%d.0")) % (i + 1),
+                 **{k: _num(rng, 0, 1) for k in list(CAMPOS[MODAL])[2:]}}
                 for i in range(rng.randint(1, 12))],
     }
 
@@ -329,8 +332,29 @@ def libro_de(tablas, rng):
 
 
 # ------------------------------------------------------------------ daños
+# Números que ETABS nunca deja vacíos, y el campo sin el que sí pueden estarlo.
+EXIGIDOS = [(t, k, None) for t in COMPLETAS for k, (tipo, _) in CAMPOS[t].items() if tipo not in "tz"] + [
+    ("Material Properties - Concrete Data", "Fc", None), (PORTICO, "Area", None), (PORTICO, "I33", None),
+    (PORTICO, "I22", None), (MUROS, "Length", None), (MUROS, "Thickness", None),
+    ("Shell Uniform Load Sets", "LoadValue", "LoadPattern"), ("Mass Source Definition", "Multiplier", "LoadPattern"),
+    ("Load Combination Definitions", "SF", "LoadName")]
+
+
+def vaciar(libro, sitios, tablas, rng):
+    """Deja en blanco un número exigido. El Python lo tomaría por cero."""
+    candidatos = [(t, i, k) for t, k, rector in EXIGIDOS if t in sitios
+                  for i, f in enumerate(tablas[t]) if rector is None or f[rector]]
+    tabla, i, clave = rng.choice(candidatos)
+    nombre, claves = sitios[tabla]
+    hoja, c = libro[nombre], claves.index(clave)
+    hoja[i + 3][c] = rng.choice((None, " "))
+    return "exigida vacía", [tabla, "fila %d" % (i + 4), "«%s» está vacía" % CAMPOS[tabla][clave][1]]
+
+
 def danar(libro, sitios, tablas, rng):
     """Estropea el libro; devuelve lo que debe decir el error."""
+    if rng.random() < 0.25:
+        return vaciar(libro, sitios, tablas, rng)
     con_datos = [t for t in sitios if tablas[t]]
     con_numeros = [t for t in con_datos if t in OBLIGATORIAS]
     tabla = rng.choice(con_numeros)

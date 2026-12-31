@@ -84,19 +84,20 @@ fn error(mensaje: impl Into<String>) -> ErrorNucleo {
 
 /// Carga todas las hojas de un `.xls`, `.xlsx` o `.xlsm`.
 pub fn abrir(ruta: &Path) -> Resultado<Libro> {
-    abrir_con(ruta, Opciones::LIBRO)
+    abrir_con(ruta, Opciones::LIBRO, None)
 }
 
 /// Como `abrir`, para las tablas que exporta un programa de análisis: las de un edificio alto
-/// tienen decenas de miles de filas, y una celda con error no puede pasar por vacía.
-pub(crate) fn abrir_exportacion(ruta: &Path) -> Resultado<Libro> {
+/// tienen decenas de miles de filas, y una celda con error no puede pasar por vacía. Solo se
+/// cargan enteras las hojas cuyo comienzo `interesa`.
+pub(crate) fn abrir_exportacion(ruta: &Path, interesa: &dyn Fn(&Hoja) -> bool) -> Resultado<Libro> {
     if extension_de(ruta) == ".xls" {
         return Err(ErrorNucleo::formato(
             ruta,
             "un .xls corta las tablas en 65 536 filas; use el .xlsx que escribe el programa",
         ));
     }
-    abrir_con(ruta, Opciones::EXPORTACION)
+    abrir_con(ruta, Opciones::EXPORTACION, Some(interesa))
 }
 
 fn extension_de(ruta: &Path) -> String {
@@ -105,7 +106,11 @@ fn extension_de(ruta: &Path) -> String {
         .unwrap_or_default()
 }
 
-fn abrir_con(ruta: &Path, opciones: Opciones) -> Resultado<Libro> {
+fn abrir_con(
+    ruta: &Path,
+    opciones: Opciones,
+    interesa: Option<&dyn Fn(&Hoja) -> bool>,
+) -> Resultado<Libro> {
     if !ruta.is_file() {
         return Err(error(format!(
             "no existe la hoja de cálculo: {}",
@@ -115,7 +120,7 @@ fn abrir_con(ruta: &Path, opciones: Opciones) -> Resultado<Libro> {
     let extension = extension_de(ruta);
     let leido = match extension.as_str() {
         ".xls" => xls::leer(ruta),
-        ".xlsx" | ".xlsm" => xlsx::leer(ruta, opciones),
+        ".xlsx" | ".xlsm" => xlsx::leer(ruta, opciones, interesa),
         _ => {
             return Err(error(format!(
                 "formato de hoja de cálculo no admitido: {extension}"

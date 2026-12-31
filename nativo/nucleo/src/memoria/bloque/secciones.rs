@@ -39,14 +39,37 @@ fn usada(en_uso: Option<&Vec<String>>, nombre: &str) -> bool {
     en_uso.is_none_or(|u| u.iter().any(|x| x == nombre))
 }
 
+/// Si hay modificadores de torsión que mostrar, de la hoja o del modelo.
+pub(super) fn hay_torsion(ed: &Edificio) -> bool {
+    !ed.bloque.torsion.is_empty() || !vigas_con_modificador(ed).is_empty()
+}
+
+/// Las secciones de viga del modelo que declaran su modificador de J.
+fn vigas_con_modificador<'a>(ed: &Edificio<'a>) -> Vec<(&'a String, &'a SeccionPortico, f64)> {
+    let e = ed.e;
+    let vigas: BTreeSet<&str> = e
+        .beam
+        .keys()
+        .filter_map(|k| Some(k.split_once('|')?.1))
+        .collect();
+    e.frame
+        .iter()
+        .filter(|(n, _)| vigas.contains(n.as_str()) && usada(e.frame_en_uso.as_ref(), n))
+        .filter_map(|(nombre, s)| Some((nombre, s, s.m_j?)))
+        .collect()
+}
+
+/// Un cero es que el modelo no da el dato: ninguna sección mide cero.
+fn medida(x: f64, decimales: usize) -> String {
+    o_falta((x != 0.0).then_some(x), decimales)
+}
+
 impl Generador<'_> {
     pub(super) fn torsion_en_vigas(&mut self, ed: &Edificio) {
-        if !ed.bloque.torsion.is_empty() {
+        if ed.bloque.torsion.is_empty() {
+            self.torsion_del_modelo(ed);
+        } else {
             self.torsion_de_la_hoja(ed);
-        } else if !self.torsion_del_modelo(ed) {
-            self.parrafo(
-                "Las fuentes leídas para este bloque no incluyen la hoja de reducción de la constante de torsión.",
-            );
         }
     }
 
@@ -100,32 +123,20 @@ impl Generador<'_> {
         );
     }
 
-    /// El modificador de J de las vigas, tomado del modelo; `false` si no consta.
-    fn torsion_del_modelo(&mut self, ed: &Edificio) -> bool {
-        let e = ed.e;
-        let vigas: BTreeSet<&str> = e
-            .beam
-            .keys()
-            .filter_map(|k| Some(k.split_once('|')?.1))
-            .collect();
-        let filas: Vec<Vec<String>> = e
-            .frame
-            .iter()
-            .filter(|(n, _)| vigas.contains(n.as_str()) && usada(e.frame_en_uso.as_ref(), n))
-            .filter_map(|(nombre, s)| {
-                let j = s.m_j?;
-                Some(vec![
+    /// El modificador de J de las vigas, tomado del modelo.
+    fn torsion_del_modelo(&mut self, ed: &Edificio) {
+        let filas: Vec<Vec<String>> = vigas_con_modificador(ed)
+            .into_iter()
+            .map(|(nombre, s, j)| {
+                vec![
                     nombre.clone(),
                     s.mat.clone(),
                     dimensiones(base_y_altura(s, &ed.u)),
                     fijo(j, 2),
                     format!("{} %", fijo((1.0 - j) * 100.0, 0)),
-                ])
+                ]
             })
             .collect();
-        if filas.is_empty() {
-            return false;
-        }
         let columnas = centradas([
             ("Sección de viga", 4.0),
             ("Material", 3.0),
@@ -143,7 +154,6 @@ impl Generador<'_> {
             "Valores leídos de las secciones de viga del modelo de ETABS. El modificador multiplica la constante de \
              torsión J de la sección bruta; la reducción es la parte de esa rigidez que el modelo no considera.",
         );
-        true
     }
 
     pub(super) fn secciones(&mut self, ed: &Edificio) {
@@ -161,7 +171,7 @@ impl Generador<'_> {
                 nombre.clone(),
                 s.mat.clone(),
                 dimensiones(lados),
-                fijo(s.area * ed.u.area_cm2, 0),
+                medida(s.area * ed.u.area_cm2, 0),
                 o_falta(s.m_i33, 2),
                 o_falta(s.m_i22, 2),
                 o_falta(s.m_j, 2),
@@ -226,7 +236,7 @@ impl Generador<'_> {
                         a.tipo.clone(),
                         a.elem.clone(),
                         a.mat.clone(),
-                        fijo(a.t * ed.u.largo_cm, 1),
+                        medida(a.t * ed.u.largo_cm, 1),
                     ]
                 })
                 .collect();

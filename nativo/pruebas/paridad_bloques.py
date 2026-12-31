@@ -33,20 +33,29 @@ import fuentes_etabs as fe  # noqa: E402
 SOLO_RUST = [
     ("espectro sin tabla T–Sa: el Python lo calla",
      r"La hoja de espectro no trae la tabla de período|.*[Ff]alta la tabla de período y aceleración"),
-    ("Art. 38 ausente: el Python pone una tabla vacía con «Máximo 0.0000»",
+    ("Art. 38 con solo casos que la tabla no muestra: el Python pone una tabla vacía con «Máximo 0.0000»",
      r"Las fuentes leídas para este bloque no incluyen la relación entre desp|.*[Ff]altan las hojas del Art\. 38"),
+    ("niveles en «Revisar» del Art. 38: el Python no los lleva a las observaciones", r"Irregularidad torsional por revisar en"),
     ("casos 3 y siguientes del Art. 38: el Python los mezcla en el máximo sin mostrarlos",
      r"Las hojas del Art\. 38 traen además los casos"),
+    ("papeles de los casos: tipo, factor declarado, totales de gravedad y lo que queda sin papel",
+     r"Factor de escala declarado en el proyecto|Casos espectrales sin escalar|V base y derivas: con el factor|"
+     r"Total: suma con signo|No se suma la |Total carga |.*no tienen papel asignado|.*reacción nula en la base|"
+     r".*es de tipo «.*no se toma como|El libro de ETABS no trae el tipo de|No comprobado en este documento|"
+     r"Cortante en la base del nivel y deriva máxima"),
     ("P-M-M > 1: la nota del resumen promete que se detalla en las observaciones",
      r"Columnas con relación P-M-M por encima de 1\.00"),
     ("combinaciones propias: el Python dice que todas las que no son DCon son de muros",
      r"El modelo incluye además \d+ combinaci"),
     ("casos y patrones que no llevan el nombre que busca la memoria",
-     r"El reporte no trae el caso espectral|No se encontró el peso sísmico del patrón|El reporte trae además las reacciones"),
+     r"No se encontró ningún caso con el nombre de costumbre|No se encontró el peso sísmico del patrón|"
+     r"El reporte trae además las reacciones|El reporte no trae las reacciones en la base de|W = «—»: los datos del modelo"),
     ("mensajes de diseño de columnas y nudos: el Python solo lleva los de vigas",
      r"\d+ estación\(es\) de (columna|nudo) con el mensaje"),
     ("las hojas de espectro y cuasiestático no declaran lo mismo: el Python dice que sí", r"La hoja de cortante cuasiestático declara"),
     ("máximos de nudos sin valor: el Python pone 0.000", r"ETABS reporta \d+ nudo.*—"),
+    ("cortantes y derivas solo en Y: Rust los muestra y el Python deja la tabla vacía",
+     r"Tabla  Cortante de piso y deriva de entrepiso"),
     ("tabla que saldría vacía: se dice con una frase",
      r"Los datos del modelo no traen|El modelo no trae las combinaciones|El reporte no trae cortantes ni derivas|"
      r"Ninguno de los casos con reacciones|La hoja no trae el escalado"),
@@ -56,6 +65,9 @@ SOLO_PYTHON = [
     ("las hojas de espectro y cuasiestático no declaran lo mismo", r"Las hojas de espectro y cuasiestático declaran"),
     ("máximos de nudos sin valor", r"ETABS reporta \d+ nudo.* 0\.000"),
     ("Art. 38 ausente", r"Δmáx y Δprom son.*Máximo del bloque: 0\.0000\."),
+    ("sección de una hoja que falta: Rust no la abre",
+     r"(Reducción de la constante de torsión en vigas|Irregularidad torsional \(Art\. 38\))$"),
+    ("sección de torsión sin datos: Rust no la escribe", r"Las fuentes leídas para este bloque no incluyen la hoja de reducción"),
     ("casos de carga vacíos: Rust lo dice con una frase", r"Casos de carga: \.$"),
     ("fuente de masa vacía: Rust lo dice con una frase", r"Fuente de masa: \. Peso"),
     ("nota de una tabla que Rust no escribe por no tener filas",
@@ -65,6 +77,8 @@ SOLO_PYTHON = [
 
 
 # ------------------------------------------------------------------ bloques inventados
+# Rust halla «Qy» donde el Python busca «QY»: ese nombre va siempre como lo espera el Python.
+SIN_RENOMBRAR = {"Qy": "QY", "Qy(1/2)": "QY(1/2)"}
 NOMBRES = {"Sismo X": "Ex", "Sismo Y": "Ey", "Qy": "QY", "Qy(1/2)": "QY(1/2)", "U1": "DConS1", "U2": "DConS2",
            "ENV": "DWal1", "V25x50": "V2550"}
 
@@ -98,7 +112,7 @@ def en_milimetros(e):
 
 
 def modelo(azar):
-    t = renombrar(lib.tablas_al_azar(azar), NOMBRES if azar.random() < 0.85 else {})
+    t = renombrar(lib.tablas_al_azar(azar), NOMBRES if azar.random() < 0.85 else SIN_RENOMBRAR)
     t["_meta"] = [{"modelo": "torre.EDB", "diseno": azar.choice(("recalculado", "guardado")), "version": "23.3.0"}]
     if lib.PILAS in t or lib.MUROS in t:
         t["_muros"] = [{"codigo": "ACI 318-19"} if t.get(lib.MUROS) else {"motivo": "la corrida no diseñó muros"}]
@@ -167,6 +181,32 @@ def bloque(i, azar):
 
 
 # ------------------------------------------------------------------ comparación
+OPCIONALES = ("Reducción de la constante de torsión en vigas", "Irregularidad torsional (Art. 38)")
+
+
+def comparar_titulos(rust, python, cuenta):
+    """Rust no abre la sección de una hoja que falta: los títulos se comparan sin su número, y que
+    los números sean correlativos se mira aparte."""
+    partir = lambda t: re.match(r"([\d.]*)\s*(.*)", t).groups()  # noqa: E731
+    r, p = ([(nivel, *partir(t)) for nivel, t in x] for x in (rust, python))
+    fallos, anterior = [], []
+    for _, numero, titulo in r:
+        actual = [int(n) for n in numero.split(".") if n]
+        if not actual:
+            continue
+        previo = (anterior + [0] * len(actual))[:len(actual)]
+        if actual != previo[:-1] + [previo[-1] + 1]:
+            fallos.append("TÍTULO fuera de orden: %s %s" % (numero, titulo))
+        anterior = actual
+    sin_numero = lambda x: ["%s %s" % (nivel, titulo) for nivel, _, titulo in x]  # noqa: E731
+    for x in difflib.ndiff(sin_numero(p), sin_numero(r)):
+        if x[0] == "-" and x.endswith(OPCIONALES):
+            cuenta["título de esa sección"] += 1
+        elif x[0] in "+-":
+            fallos.append("TÍTULO " + x)
+    return fallos
+
+
 def motivo(texto, reglas):
     return next((m for m, patron in reglas if re.match(patron, texto)), None)
 
@@ -182,11 +222,12 @@ HOJAS = "espectro, torsión, Art. 38, cuasiestático"
 
 
 def misma_celda(rust, python, cabecera):
-    """Raya donde el Python pone cero: nivel sin masa en el reporte y modelo sin nudos. Además Rust no
-    escribe «None» y nombra solo las hojas de cálculo que hay."""
+    """Raya donde el Python pone cero: nivel sin masa en el reporte, modelo sin nudos y sección sin área
+    o sin espesor. Además Rust no escribe «None» y nombra solo las hojas de cálculo que hay."""
+    sin_medida = python in ("0", "0.0") and {"Área (cm²)", "Espesor (cm)"} & set(cabecera)
     sin_masa = python in ("0.00", "0.0") and "Masa (ton·s²/m)" in cabecera
     sin_nudos = python == "0" and "Niveles con masa" in cabecera
-    if rust == python or (rust == "—" and (sin_masa or sin_nudos)):
+    if rust == python or (rust == "—" and (sin_masa or sin_nudos or sin_medida)):
         return True
     return rust == python.replace(" (None)", "") or (python.endswith(HOJAS) and rust.startswith(python[:-len(HOJAS)]))
 
@@ -196,6 +237,11 @@ def sin_niveles_de_mas(rust, python):
     if len(rust) <= len(python) or not rust[0][1].startswith("Vx por"):
         return rust
     return [f for f in rust if f in python or "—" not in f[1:3]]
+
+
+def solo_en_y(tabla):
+    """Tabla de cortantes sin nada en X: el Python salta esos niveles y se queda en el encabezado."""
+    return tabla[0][1:2] == ["Vx por Ex (ton)"] and all(f[1] == f[3] == "—" for f in tabla[1:])
 
 
 def sin_vacias(ruta):
@@ -214,7 +260,8 @@ def sin_vacias(ruta):
             texto = "".join(t.text or "" for t in e.iter() if t.tag.endswith("}t")).strip()
             rotulo = texto if texto.startswith("Tabla ") else None
     numeros = [tuple(map(int, m.groups())) for m in (re.match(r"Tabla (\d+)\.(\d+) ", p) for p in parrafos) if m]
-    parrafos = [re.sub(r"^Tabla \d+\.\d+", "Tabla", p) for p in parrafos if p not in vacias]
+    # Los títulos salen también como párrafos; su número lo mira comparar_titulos.
+    parrafos = [re.sub(r"^\d+\.\d+(\.\d+)?  ", "", re.sub(r"^Tabla \d+\.\d+", "Tabla", p)) for p in parrafos if p not in vacias]
     return [t for t in tablas if not (len(t) == 1 and (len(t[0]) > 2 or t[0][0].startswith("Conjunto")))], titulos, parrafos, numeros
 
 
@@ -248,8 +295,8 @@ def comparar(cdcrd, carpeta, bloques, cuenta):
     fallos = comparar_parrafos(pr, pp, cuenta)
     if not correlativos(numeros):
         fallos.append("la numeración de las tablas de Rust no es correlativa: %s" % numeros)
-    if hr != hp:
-        fallos += ["TÍTULO " + x for x in difflib.ndiff(["%s %s" % x for x in hp], ["%s %s" % x for x in hr]) if x[0] in "+-"]
+    fallos += comparar_titulos(hr, hp, cuenta)
+    tr = [t for t in tr if not solo_en_y(t)]
     if len(tr) != len(tp):
         fallos.append("TABLAS: rust %d, python %d" % (len(tr), len(tp)))
     for i, (a, b) in enumerate(zip(tr, tp)):

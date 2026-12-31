@@ -49,12 +49,38 @@ En `fuentes.json`, cada edificio es un elemento de `bloques`:
   del `.EDB`, es la del motor en Python: puede ir al lado, pero esta aplicación no abre modelos.
 - `espectro`: libro con la hoja de parámetros sísmicos, la tabla de período y aceleración, y la de
   cortante basal cuasiestático. `art38`: libro con las hojas «Art.38(1)» y «Art.38(2)». Son
-  opcionales; el capítulo dice lo que falta y lo lleva a las observaciones.
+  opcionales: sin ellos, el capítulo no abre esas secciones ni las nombra. Si el libro declarado no
+  trae una de las hojas, se avisa.
+- `casos`, opcional: cómo llama el modelo a sus casos (vea abajo).
 - `bloques_json`: bloques ya leídos, con el formato de `data.json`.
 - Las rutas son relativas al manifiesto. No puede haber dos bloques con el mismo nombre.
 
-La memoria busca los casos por estos nombres: Dead, Live, LiveT, Ex, Ey, Qx y QY. Si faltan los del
-sismo, avisa. La vista del modelo se pone en `memoria.json`:
+La memoria busca los casos por su nombre de costumbre, sin mirar las mayúsculas. Si el modelo usa
+otros, se declaran en su bloque, uno o varios por papel:
+
+```json
+"casos": {"muerta": ["Dead", "ACAB"], "viva": "CV", "ex": "SISX", "ey": "SISY", "modal": "MODOS"}
+```
+
+| Clave | Papel | De costumbre | Con varios |
+|---|---|---|---|
+| `muerta`, `viva`, `viva_techo` | Cargas de gravedad | Dead, Live, LiveT | Una fila por caso |
+| `ex`, `ey` | Sismo espectral en X y en Y | Ex, Ey | Una fila por caso; en cortantes y derivas, el mayor |
+| `qx`, `qy` | Sismo estático por coeficiente: el patrón | Qx, QY | Una fila por patrón; el peso, el mayor |
+| `viento`, `torsion_accidental` | Viento y torsión accidental | Solo declarados | Una fila por caso |
+| `modal` | Caso modal | Modal o, si no está, el primero con modos | Una tabla por caso |
+
+Un caso lleva factor de escala si se escribe `{"caso": "SISX", "factor": 1.23}`: multiplica sus
+reacciones, cortantes y derivas, y la memoria lo dice; sin factor dice «sin escalar». El tipo del
+caso manda sobre su nombre: `ex` y `ey` deben ser espectrales y `qx` y `qy` estáticos, y ningún
+caso hace dos papeles. Con varios casos de gravedad en un papel, la tabla da su total. Los casos
+con reacción en la base y sin papel salen en una observación.
+
+Un caso declarado que no está en el modelo es un error que lista los que hay. Si no se declara y el
+de costumbre no está, una observación propone los del modelo. Un modelo sin sismo estático es
+normal y no avisa.
+
+La vista del modelo se pone en `memoria.json`:
 `"vistas_bloque": {"Bloque A": "vista_a.png"}`.
 
 ### Qué exportar de ETABS
@@ -71,8 +97,11 @@ use *Export to Excel*. Sirve cualquier sistema de unidades: el lector toma las d
 | Con muros: Pier Label Definitions, Area Assignments - Pier Labels, Shear Wall Pier Design Summary, Shear Wall Design Preferences, Shear Wall Design Load Combination Data | Se avisa; sin el resumen, los muros quedan «sin diseño» |
 | Project Information | El modelo toma el nombre del libro |
 
-Un texto donde va un número, una unidad desconocida, una fila de resultados cortada o una tabla
-repetida son errores que dicen la tabla y la fila o columna. Para ver lo leído:
+Son errores que dicen la tabla y la fila o la celda: un texto donde va un número, un número que
+ETABS siempre da y viene vacío, una fórmula sin su valor guardado, una unidad desconocida, y filas,
+celdas o tablas cortadas, repetidas o fuera de orden. Se avisa si un caso definido no tiene
+resultados, si hay elementos de hormigón sin diseñar y si el diseño trae datos vacíos: esos salen
+como «—», nunca como 0. Para ver lo leído:
 `cargo run -p cdcrd-nucleo --example leer_etabs -- libro.xlsx`.
 
 Falta probarlo con un libro exportado por ETABS: el formato se tomó de uno de SAFE, y los nombres
@@ -104,8 +133,9 @@ Lo que el modelo no alcanza queda INCOMPLETO, no CUMPLE:
   se detiene, como el Python.
 
 - En los edificios, lo que ETABS no da sale como «—» y no como 0, y una tabla sin filas se cambia por
-  una frase. Faltar una hoja de cálculo no detiene la memoria. Llegan a las observaciones las
-  columnas con P-M-M > 1.00 y los mensajes de diseño de columnas y nudos. El espectro es una gráfica
+  una frase. Faltar una hoja de cálculo no detiene la memoria: se omite su sección. Los nombres de
+  los casos se pueden declarar. Llegan a las observaciones las columnas con P-M-M > 1.00, los
+  niveles por revisar del Art. 38 y los mensajes de diseño de columnas y nudos. El espectro es una gráfica
   de Word, con sus datos. La lista completa está en `pruebas/paridad_bloques.py`.
 
 ## Uso

@@ -6,9 +6,11 @@
 //!
 //! Diferencias con el motor en Python, que pregunta a ETABS:
 //!
-//! - Un texto donde va un número es un error; el Python lo toma por cero.
+//! - Un texto donde va un número es un error, y también una celda vacía o una fórmula sin
+//!   calcular en un dato que ETABS siempre da; el Python los toma por cero.
 //! - Una unidad desconocida, una columna que falta, una fila cortada o una tabla repetida son
-//!   errores. Lo que no impide leer el resto queda en los avisos.
+//!   errores. Lo que no impide leer el resto queda en los avisos, como una exportación a medias.
+//! - Sin la tabla de patrones no se sabe si hay viento; el Python dice que no.
 //! - El diseño es el que tenga el modelo al exportar: aquí no se corre nada.
 
 mod avisos;
@@ -16,12 +18,14 @@ mod campos;
 mod contrato;
 mod definicion;
 mod diseno;
+mod incompletas;
 mod libro;
 mod mensajes;
 mod muros;
 mod resultados;
 mod tablas;
 mod unidades;
+mod vacias;
 
 use std::path::Path;
 
@@ -54,7 +58,7 @@ fn error(mensaje: impl Into<String>) -> ErrorNucleo {
 
 /// Lee el libro de tablas que exporta ETABS.
 pub fn leer_libro(ruta: &Path) -> Resultado<Lectura> {
-    let libro = hojas::abrir_exportacion(ruta)?;
+    let libro = hojas::abrir_exportacion(ruta, &libro::hace_falta)?;
     let archivo = ruta
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())

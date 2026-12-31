@@ -3,7 +3,8 @@
 use super::super::numeros::{fijo, o_falta, Hoja};
 use super::super::piezas::Columna;
 use super::super::Generador;
-use super::{centradas, geometria, maximo, Edificio, FICHA};
+use super::{centradas, geometria, leida_en_la_base, peso_sismico, Edificio, FICHA};
+use crate::bloques::{Campos, Papel};
 use crate::docx::Alineacion::{Centro, Izquierda};
 use crate::etabs::Reaccion;
 
@@ -13,18 +14,6 @@ const TOLERANCIA_PESO: f64 = 0.02;
 
 impl Generador<'_> {
     pub(super) fn cuasiestatico(&mut self, ed: &Edificio) {
-        if ed.bloque.cuasi.is_empty() {
-            self.parrafo(
-                "Las fuentes leídas para este bloque no incluyen la hoja de cortante basal cuasiestático: faltan aquí \
-                 el peso sísmico, el cortante mínimo y el factor de escala del análisis espectral.",
-            );
-            self.observar(
-                ed,
-                "falta la hoja de cortante basal cuasiestático (la que rotula «Cortante basal» y «Carga Total de Edificio»); el capítulo no comprueba el mínimo del 65 % ni el \
-                 factor de escala del análisis espectral.",
-            );
-            return;
-        }
         let cu = Hoja(&ed.bloque.cuasi);
         let detallado = self.peso_sismico(&cu);
         self.ficha_del_cuasiestatico(&cu, detallado);
@@ -174,7 +163,8 @@ impl Generador<'_> {
     fn contrastar_con_el_modelo(&mut self, ed: &Edificio, cu: &Hoja) {
         for d in &DIRECCIONES {
             let hoja = fila_de_escalado(cu, d.caso).map(|f| f.0);
-            let base = ed.e.base.get(d.caso).and_then(|r| maximo(r, d.componente));
+            // La hoja parte del cortante sin escalar: se contrasta con lo leído, sin el factor declarado.
+            let base = leida_en_la_base(ed.e, ed.papeles, d.papel, d.componente);
             let (Some(hoja), Some(base)) = (hoja, base) else {
                 continue;
             };
@@ -182,17 +172,20 @@ impl Generador<'_> {
                 self.observar(ed, format!(
                     "la hoja cuasiestática toma {} ton como cortante dinámico de {}, y el reporte de ETABS da {} ton \
                      en la base para ese caso.",
-                    fijo(hoja, 2), d.caso, fijo(base, 2)
+                    fijo(hoja, 2), ed.papeles.rotulo(d.papel), fijo(base, 2)
                 ));
             }
         }
-        let del_modelo = ed.e.auto_seis.get("Qx").and_then(|q| q.w);
+        let del_modelo = peso_sismico(ed.e, ed.papeles);
         if let (Some(w), Some(total)) = (del_modelo, cu.numero("total")) {
             if w != 0.0 && total != 0.0 && (w - total).abs() / total > TOLERANCIA_PESO {
                 self.observar(ed, format!(
                     "el peso sísmico de la hoja cuasiestática ({} ton) difiere del W que ETABS usa en los patrones \
-                     Qx/QY ({} ton).",
-                    fijo(total, 2), fijo(w, 2)
+                     {}/{} ({} ton).",
+                    fijo(total, 2),
+                    ed.papeles.rotulo(Papel::EstaticoX),
+                    ed.papeles.rotulo(Papel::EstaticoY),
+                    fijo(w, 2)
                 ));
             }
         }
@@ -234,8 +227,9 @@ fn periodo_aproximado(cu: &Hoja) -> String {
     o_falta(primero, 3)
 }
 
-/// Una dirección del análisis espectral: su caso en ETABS y sus claves en la hoja.
+/// Una dirección del análisis espectral: qué caso del modelo es y sus claves en la hoja.
 struct Direccion {
+    papel: Papel,
     caso: &'static str,
     rotulo: &'static str,
     minimo: &'static str,
@@ -244,18 +238,29 @@ struct Direccion {
 
 const DIRECCIONES: [Direccion; 2] = [
     Direccion {
+        papel: Papel::EspectralX,
         caso: "Ex",
         rotulo: "Ex (X-X)",
         minimo: "Vx65",
         componente: |r| r.fx,
     },
     Direccion {
+        papel: Papel::EspectralY,
         caso: "Ey",
         rotulo: "Ey (Y-Y)",
         minimo: "Vy65",
         componente: |r| r.fy,
     },
 ];
+
+/// Las direcciones en que la hoja no compara el cortante dinámico con el mínimo.
+pub(super) fn direcciones_sin_escalado(cuasi: &Campos) -> Vec<&'static str> {
+    let sin_fila = DIRECCIONES
+        .iter()
+        .zip(["X", "Y"])
+        .filter(|(d, _)| fila_de_escalado(&Hoja(cuasi), d.caso).is_none());
+    sin_fila.map(|(_, eje)| eje).collect()
+}
 
 /// Cortante, comentario y factor de la fila de escalado de un caso.
 fn fila_de_escalado<'a>(cu: &'a Hoja, caso: &str) -> Option<(f64, &'a str, f64)> {

@@ -1,16 +1,11 @@
 //! Resultados del análisis: reacciones, modos, cortantes y derivas.
 
-use super::super::numeros::{fijo, lista, o_falta};
-use super::super::piezas::Columna;
+use super::super::numeros::{fijo, o_falta};
 use super::super::Generador;
-use super::{centradas, maximo, Edificio};
-use crate::docx::Alineacion::{Centro, Izquierda};
+use super::reacciones::frase_de_escala;
+use super::{centradas, deriva, enumerar, Edificio};
+use crate::bloques::{casos_para, modos_de, Papel};
 
-/// Casos cuyas reacciones se muestran, en este orden.
-const CASOS: [&str; 7] = ["Dead", "Live", "LiveT", "Ex", "Ey", "Qx", "QY"];
-const ESPECTRALES: [&str; 2] = ["Ex", "Ey"];
-/// Así escribe ETABS el tipo de un caso espectral, en la API y en las tablas.
-const TIPO_ESPECTRAL: &str = "Spec";
 /// Participación de masa acumulada mínima.
 const MASA_MINIMA: f64 = 0.90;
 const MODOS_EN_TABLA: usize = 12;
@@ -25,84 +20,32 @@ impl Generador<'_> {
         self.cortantes_y_derivas(ed);
     }
 
-    fn reacciones(&mut self, ed: &Edificio) {
-        let base = &ed.e.base;
-        let tipo = |caso: &str| {
-            // Si un caso se repite, vale el último.
-            let mut iguales = ed.e.cases.iter().rev().filter(|(n, _)| n == caso);
-            iguales.next().map(|(_, t)| t.clone()).unwrap_or_default()
-        };
-        let filas: Vec<Vec<String>> = CASOS
-            .iter()
-            .filter_map(|caso| {
-                let pasos = base.get(*caso).filter(|p| !p.is_empty())?;
-                Some(vec![
-                    (*caso).to_owned(),
-                    tipo(caso),
-                    o_falta(maximo(pasos, |r| r.fx), 2),
-                    o_falta(maximo(pasos, |r| r.fy), 2),
-                    o_falta(maximo(pasos, |r| r.fz), 2),
-                ])
-            })
-            .collect();
-        let columnas: [Columna; 5] = [
-            ("Caso", 2.6, Izquierda),
-            ("Tipo", 5.0, Izquierda),
-            ("|FX| (ton)", 3.2, Centro),
-            ("|FY| (ton)", 3.2, Centro),
-            ("FZ (ton)", 3.2, Centro),
-        ];
-        self.tabla_o(
-            "Reacciones totales en la base por caso de carga",
-            &columnas,
-            &filas,
-            9.0,
-            "Ninguno de los casos con reacciones en la base tiene un nombre que la memoria reconozca.",
-        );
-        let otros: Vec<&String> = base
-            .keys()
-            .filter(|k| !CASOS.contains(&k.as_str()))
-            .collect();
-        if !otros.is_empty() {
-            self.nota(&format!(
-                "El reporte trae además las reacciones de {} caso(s) que la tabla no muestra: {}.",
-                otros.len(),
-                lista(&otros)
-            ));
-        }
-        self.avisar_sin_espectrales(ed);
-    }
-
-    /// Las tablas buscan los casos espectrales por su nombre de costumbre.
-    fn avisar_sin_espectrales(&mut self, ed: &Edificio) {
-        let faltan: Vec<String> = ESPECTRALES
-            .iter()
-            .filter(|c| !ed.e.base.contains_key(**c))
-            .map(|c| format!("«{c}»"))
-            .collect();
-        if faltan.is_empty() {
-            return;
-        }
-        let propios: Vec<&String> =
-            ed.e.cases
-                .iter()
-                .filter(|(_, tipo)| tipo.contains(TIPO_ESPECTRAL))
-                .map(|(nombre, _)| nombre)
-                .collect();
-        let hay = if propios.is_empty() {
-            "El modelo no declara casos espectrales".to_owned()
-        } else {
-            format!("Los casos espectrales del modelo son: {}", lista(&propios))
-        };
-        self.observar(ed, format!(
-            "el reporte no trae el caso espectral {}, que es el nombre que busca la memoria: su cortante en la base, sus \
-             cortantes de piso y sus derivas salen como «—» o sin fila. {hay}.",
-            faltan.join(" ni ")
-        ));
-    }
-
+    /// Una tabla por caso modal: los modos de dos casos no se suman.
     fn modos(&mut self, ed: &Edificio) {
-        let modos = &ed.e.modal;
+        let casos = ed.papeles.de(Papel::Modal);
+        if ed.e.casos_modales.is_empty() || casos.is_empty() {
+            self.modos_del_caso(ed, None);
+        }
+        for caso in casos.iter().filter(|_| !ed.e.casos_modales.is_empty()) {
+            self.modos_del_caso(ed, Some(caso));
+        }
+        let todos = casos_para(ed.e, Papel::Modal);
+        if todos.len() > 1 && ed.bloque.casos.modal.is_empty() {
+            self.observar(
+                ed,
+                format!(
+                    "el modelo tiene {} casos modales ({}) y la memoria usa {}. Para usar otro, declárelo en el \
+                     bloque, así: \"casos\": {{\"modal\": \"…\"}}.",
+                    todos.len(),
+                    todos.join(", "),
+                    enumerar(casos)
+                ),
+            );
+        }
+    }
+
+    fn modos_del_caso(&mut self, ed: &Edificio, caso: Option<&String>) {
+        let modos = modos_de(ed.e, caso);
         let filas: Vec<Vec<String>> = modos
             .iter()
             .take(MODOS_EN_TABLA)
@@ -123,8 +66,14 @@ impl Generador<'_> {
             ("Σ UX", 2.5),
             ("Σ UY", 2.6),
         ]);
+        let titulo = match caso {
+            Some(c) if ed.papeles.de(Papel::Modal).len() > 1 => {
+                format!("Períodos y participación de masa — {c}")
+            }
+            _ => "Períodos y participación de masa".to_owned(),
+        };
         self.tabla_o(
-            "Períodos y participación de masa",
+            &titulo,
             &columnas,
             &filas,
             9.0,
@@ -138,11 +87,11 @@ impl Generador<'_> {
                 fijo(ultimo.suma_ux, 4),
                 fijo(ultimo.suma_uy, 4)
             ));
-            self.masa_participante(ed, ultimo.suma_ux, ultimo.suma_uy);
+            self.masa_participante(ed, modos.len(), ultimo.suma_ux, ultimo.suma_uy);
         }
     }
 
-    fn masa_participante(&mut self, ed: &Edificio, ux: f64, uy: f64) {
+    fn masa_participante(&mut self, ed: &Edificio, modos: usize, ux: f64, uy: f64) {
         let bajas: Vec<String> = [("UX", ux), ("UY", uy)]
             .iter()
             .filter(|(_, masa)| *masa < MASA_MINIMA)
@@ -151,7 +100,6 @@ impl Generador<'_> {
         if bajas.is_empty() {
             return;
         }
-        let modos = ed.e.modal.len();
         self.alerta(&format!(
             "La participación de masa acumulada queda por debajo del {} %: {}. Con los {modos} modos del modelo no se \
              alcanza el mínimo en esa dirección.",
@@ -168,20 +116,22 @@ impl Generador<'_> {
 
     fn cortantes_y_derivas(&mut self, ed: &Edificio) {
         let e = ed.e;
+        let (x, y) = (Papel::EspectralX, Papel::EspectralY);
         let filas: Vec<Vec<String>> = e
             .stories
             .iter()
             .filter_map(|(nivel, _)| {
-                let cortante = |caso: &str, eje: usize| {
-                    let v = e.shear.get(&format!("{nivel}|{caso}"))?;
-                    Some(v[eje])
+                let cortante = |papel: Papel, eje: usize| {
+                    let casos = ed.papeles.de(papel).iter();
+                    let valores = casos.filter_map(|c| {
+                        let leido = e.shear.get(&format!("{nivel}|{c}"))?;
+                        Some(leido[eje] * ed.papeles.factor(c))
+                    });
+                    valores.reduce(f64::max)
                 };
-                let deriva = |caso: &str, eje: &str| {
-                    let clave = format!("{nivel}|{caso}|{eje}");
-                    e.drift.get(&clave).copied()
-                };
-                let (vx, vy) = (cortante("Ex", 0), cortante("Ey", 1));
-                let (dx, dy) = (deriva("Ex", "X"), deriva("Ey", "Y"));
+                let deriva = |papel, eje| deriva(e, ed.papeles, papel, eje, Some(nivel.as_str()));
+                let (vx, vy) = (cortante(x, 0), cortante(y, 1));
+                let (dx, dy) = (deriva(x, "X"), deriva(y, "Y"));
                 [vx, vy, dx, dy].iter().any(Option::is_some).then(|| {
                     vec![
                         nivel.clone(),
@@ -193,25 +143,43 @@ impl Generador<'_> {
                 })
             })
             .collect();
+        let (ex, ey) = (ed.papeles.rotulo(x), ed.papeles.rotulo(y));
+        let titulos = [
+            format!("Vx por {ex} (ton)"),
+            format!("Vy por {ey} (ton)"),
+            format!("Deriva X por {ex}"),
+            format!("Deriva Y por {ey}"),
+        ];
         let columnas = centradas([
             ("Nivel", 3.0),
-            ("Vx por Ex (ton)", 3.5),
-            ("Vy por Ey (ton)", 3.5),
-            ("Deriva X por Ex", 3.6),
-            ("Deriva Y por Ey", 3.6),
+            (&titulos[0], 3.5),
+            (&titulos[1], 3.5),
+            (&titulos[2], 3.6),
+            (&titulos[3], 3.6),
         ]);
         self.tabla_o(
             "Cortante de piso y deriva de entrepiso (casos espectrales)",
             &columnas,
             &filas,
             9.0,
-            "El reporte no trae cortantes ni derivas de los casos espectrales «Ex» y «Ey».",
+            &format!(
+                "El reporte no trae cortantes ni derivas de los casos espectrales «{ex}» y «{ey}»."
+            ),
         );
         if !filas.is_empty() {
             self.nota(
-                "Cortante en la base del nivel y deriva máxima (Δ/h) para los casos espectrales ya escalados, tal como \
-                 los reporta ETABS (valores elásticos reducidos). «—»: el reporte no lista deriva en esa dirección.",
+                "Cortante en la base del nivel y deriva máxima (Δ/h) para los casos espectrales (valores elásticos \
+                 reducidos). «—»: el reporte no lista deriva en esa dirección.",
             );
+            if let Some(escala) = frase_de_escala(ed) {
+                self.nota(&escala);
+            }
+            for papel in [x, y] {
+                if let varios @ [_, _, ..] = ed.papeles.de(papel) {
+                    let (rotulo, casos) = (ed.papeles.rotulo(papel), enumerar(varios));
+                    self.nota(&format!("Por {rotulo}: el mayor de {casos}."));
+                }
+            }
         }
     }
 }

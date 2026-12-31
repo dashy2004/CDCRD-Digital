@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{Bloque, Campos, CasoArt38};
+use super::{Bloque, Campos, CasoArt38, Casos};
 use crate::datos::{leer_json, tiene_contenido, RESPALDO};
 use crate::etabs::{self, Etabs, COMO_EXPORTAR};
 use crate::hojas::{self, HojasDeBloque};
@@ -29,6 +29,9 @@ pub struct FuenteBloque {
     /// Bloque ya leído, con el contrato de `data.json`. Sustituye a los tres libros.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub json: Option<PathBuf>,
+    /// Los casos del modelo que hacen cada papel, si no llevan los nombres de costumbre.
+    #[serde(skip_serializing_if = "Casos::es_vacio")]
+    pub casos: Casos,
 }
 
 impl FuenteBloque {
@@ -41,6 +44,7 @@ impl FuenteBloque {
             espectro: self.espectro.map(&f),
             art38: self.art38.map(&f),
             json: self.json.map(&f),
+            casos: self.casos,
         }
     }
 }
@@ -55,6 +59,7 @@ struct Declarado {
     etabs_xlsx: Option<String>,
     espectro: Option<String>,
     art38: Option<String>,
+    casos: Option<Casos>,
 }
 
 fn con_texto(s: Option<String>) -> Option<String> {
@@ -90,6 +95,7 @@ pub(crate) fn del_manifiesto(
             espectro: ruta(d.espectro),
             art38: ruta(d.art38),
             json: None,
+            casos: d.casos.unwrap_or_default(),
         })
     });
     de_json.chain(de_libros).collect()
@@ -148,9 +154,15 @@ fn leer_partes(f: &FuenteBloque, guardado: Option<&Bloque>) -> Resultado<Bloque>
     if let Some(ruta) = &f.json {
         let previo = guardado.map(sin_respaldos);
         let leido = o_guardado(de_json(ruta), previo, "el bloque en JSON", &mut respaldos)?;
+        let casos = if f.casos.es_vacio() {
+            leido.casos
+        } else {
+            f.casos.clone()
+        };
         return Ok(Bloque {
             nombre: f.nombre.clone(),
             avisos: [leido.avisos, respaldos].concat(),
+            casos,
             ..leido
         });
     }
@@ -170,6 +182,10 @@ fn leer_partes(f: &FuenteBloque, guardado: Option<&Bloque>) -> Resultado<Bloque>
             &mut respaldos,
         )?,
     };
+    let ausentes = match &f.espectro {
+        Some(_) => hojas_ausentes(&hojas),
+        None => Vec::new(),
+    };
     let art38 = match &f.art38 {
         None => Vec::new(),
         Some(ruta) => o_guardado(
@@ -186,8 +202,9 @@ fn leer_partes(f: &FuenteBloque, guardado: Option<&Bloque>) -> Resultado<Bloque>
         tabla_espectro: hojas.tabla_espectro,
         cuasi: hojas.cuasi,
         art38,
+        casos: f.casos.clone(),
         torsion: Vec::new(),
-        avisos: [propios, respaldos].concat(),
+        avisos: [propios, respaldos, ausentes].concat(),
         otros: Campos::new(),
     })
 }
@@ -207,9 +224,31 @@ fn o_guardado<T>(
     }
 }
 
-/// Lo guardado sin los avisos de respaldos anteriores, que ya no dicen lo que pasa ahora.
+/// Principio del aviso de una hoja que se esperaba en el libro de espectro.
+const SIN_HOJA: &str = "el libro de espectro no trae la hoja de";
+
+/// Las hojas que faltan en un libro de espectro declarado: el capítulo no abre su sección.
+fn hojas_ausentes(h: &HojasDeBloque) -> Vec<String> {
+    [
+        (
+            h.espectro.is_empty(),
+            "parámetros sísmicos (SDS, SD1, Fa y Fv)",
+        ),
+        (
+            h.cuasi.is_empty(),
+            "cortante basal cuasiestático («Cortante basal» y «Carga Total de Edificio»)",
+        ),
+    ]
+    .iter()
+    .filter(|(falta, _)| *falta)
+    .map(|(_, hoja)| format!("{SIN_HOJA} {hoja}; la memoria sale sin esa sección"))
+    .collect()
+}
+
+/// Lo guardado sin los avisos de respaldos y hojas de entonces, que ya no dicen lo de ahora.
 fn sin_respaldos(g: &Bloque) -> Bloque {
-    let propios = g.avisos.iter().filter(|a| !a.ends_with(RESPALDO));
+    let de_entonces = |a: &&String| a.ends_with(RESPALDO) || a.starts_with(SIN_HOJA);
+    let propios = g.avisos.iter().filter(|a| !de_entonces(a));
     Bloque {
         avisos: propios.cloned().collect(),
         ..g.clone()
@@ -258,15 +297,17 @@ pub(crate) fn avisos_de(bloques: &[Bloque]) -> impl Iterator<Item = String> + '_
     })
 }
 
-/// Nombres de los bloques cuya lectura cambió respecto de la guardada. Los avisos no cuentan.
+/// Nombres de los bloques cuya lectura cambió respecto de la guardada. No cuentan los avisos ni
+/// los casos, que los declara la persona.
 pub(crate) fn nombres_cambiados(leidos: &[Bloque], guardados: &[Bloque]) -> Vec<String> {
-    let sin_avisos = |b: &Bloque| Bloque {
+    let leido = |b: &Bloque| Bloque {
         avisos: Vec::new(),
+        casos: Casos::default(),
         ..b.clone()
     };
     let cambio = |b: &&Bloque| {
         let previo = guardados.iter().find(|g| g.nombre == b.nombre);
-        previo.is_some_and(|g| sin_avisos(g) != sin_avisos(b))
+        previo.is_some_and(|g| leido(g) != leido(b))
     };
     let distintos = leidos.iter().filter(cambio);
     distintos.map(|b| b.nombre.clone()).collect()

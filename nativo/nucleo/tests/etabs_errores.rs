@@ -92,9 +92,10 @@ fn fila_cortada_y_celda_vacia() {
     tabla(&mut hojas, "Story Forces")[3] = json!(["N2", "Ex", "Bottom", -1961.33]);
     let m = falla(&hojas);
     assert!(m.contains("fila 5") && m.contains("VY"), "{m}");
-    // Vacía pero escrita: cero, como en el motor en Python.
+    // El motor en Python la toma por cero.
     tabla(&mut hojas, "Story Forces")[3] = json!(["N2", "Ex", "Bottom", null, 98.0665]);
-    assert_eq!(leer(&hojas).unwrap().0.shear["N2|Ex"][0], 0.0);
+    let m = falla(&hojas);
+    assert!(m.contains("fila 5") && m.contains("VX"), "{m}");
 }
 
 #[test]

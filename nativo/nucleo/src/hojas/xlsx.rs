@@ -9,13 +9,15 @@ use zip::result::ZipError;
 use zip::ZipArchive;
 
 use super::limites::{Opciones, Presupuesto, HOJAS};
-use super::xlsx_hoja::{leer_hoja, texto_enriquecido, Contexto, Formatos, PRINCIPAL};
+use super::xlsx_hoja::{comienzo_de, leer_hoja, texto_enriquecido, Contexto, Formatos, PRINCIPAL};
 use super::xml::{recorrer, Nodo};
-use super::Libro;
+use super::{Hoja, Libro};
 
 /// Atributos, en total, de una lista (hojas, relaciones, tipos de contenido).
 const ATRIBUTOS_DE_LISTA: usize = 200_000;
 const CADENAS_MAXIMAS: usize = 1_000_000;
+/// Bytes de una hoja en los que se busca su primera fila antes de cargarla.
+const COMIENZO: u64 = 64 * 1024;
 
 const TIPOS_LIBRO: [&str; 4] = [
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
@@ -53,6 +55,17 @@ impl Paquete {
         }
         self.restante -= texto.len() as u64;
         Ok(Some(texto))
+    }
+
+    /// Los primeros `COMIENZO` bytes de una parte, sin descomprimir el resto.
+    fn comienzo(&mut self, nombre: &str) -> Option<String> {
+        let mut bytes = Vec::new();
+        let entrada = self.zip.by_name(nombre).ok()?;
+        entrada.take(COMIENZO).read_to_end(&mut bytes).ok()?;
+        // El corte puede caer dentro de un carácter.
+        let enteros = std::str::from_utf8(&bytes).map_or_else(|e| e.valid_up_to(), str::len);
+        bytes.truncate(enteros);
+        String::from_utf8(bytes).ok()
     }
 
     fn obligatoria(&mut self, nombre: &str) -> Result<String, String> {
@@ -176,7 +189,13 @@ fn hojas(paquete: &mut Paquete, libro: &str, xml: &str) -> Result<Vec<(String, S
     Ok(lista)
 }
 
-pub(super) fn leer(ruta: &Path, opciones: Opciones) -> Result<Libro, String> {
+/// `interesa` recibe la primera celda escrita de cada hoja (vea `comienzo_de`); de las que no
+/// interesan queda solo eso, sin cargar el resto.
+pub(super) fn leer(
+    ruta: &Path,
+    opciones: Opciones,
+    interesa: Option<&dyn Fn(&Hoja) -> bool>,
+) -> Result<Libro, String> {
     let archivo = File::open(ruta).map_err(|e| e.to_string())?;
     let zip = ZipArchive::new(BufReader::new(archivo))
         .map_err(|e| format!("no es un libro de Excel válido: {e}"))?;
@@ -203,11 +222,21 @@ pub(super) fn leer(ruta: &Path, opciones: Opciones) -> Result<Libro, String> {
         cadenas,
         formatos,
         desde_1904,
-        errores_como_texto: opciones.errores_como_texto,
+        estricta: opciones.estricta,
     };
     let mut libro = Libro::default();
     let mut presupuesto = Presupuesto::from(opciones);
     for (nombre, ruta_hoja) in hojas(&mut paquete, &ruta_libro, &xml_libro)? {
+        if let Some(interesa) = interesa {
+            let comienzo = paquete.comienzo(&ruta_hoja);
+            match comienzo.and_then(|xml| comienzo_de(&xml, &contexto)) {
+                Some(hoja) if !interesa(&hoja) => {
+                    libro.insertar(nombre, hoja);
+                    continue;
+                }
+                _ => {}
+            }
+        }
         let xml = paquete.obligatoria(&ruta_hoja)?;
         let hoja = leer_hoja(&xml, &contexto, &mut presupuesto)
             .map_err(|e| format!("hoja «{nombre}»: {e}"))?;

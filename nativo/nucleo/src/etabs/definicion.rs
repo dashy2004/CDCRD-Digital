@@ -34,7 +34,10 @@ pub(super) fn completar(e: Etabs, t: &Tablas) -> Etabs {
         area: t.filas(AREA).map(seccion_area).collect(),
         frame_en_uso: en_uso(t, ASIG_PORTICO, PORTICO),
         area_en_uso: en_uso(t, ASIG_AREA, AREA),
-        tiene_viento: Some(patterns.iter().any(|p| p.tipo.to_lowercase() == "wind")),
+        // Sin la tabla de patrones no se sabe.
+        tiene_viento: t
+            .tiene(PATRONES)
+            .then(|| patterns.iter().any(|p| p.tipo.to_lowercase() == "wind")),
         patterns,
         loadsets: t
             .arrastrando(CARGAS_LOSA, "Name")

@@ -11,7 +11,7 @@ mod verificaciones;
 
 use std::path::{Path, PathBuf};
 
-use crate::bloques;
+use crate::bloques::{self, Bloque, Papeles};
 use crate::config::Memoria;
 use crate::datos::{tiene_contenido, Datos};
 use crate::docx::{Documento, Pagina};
@@ -32,6 +32,8 @@ pub struct Generada {
 struct Generador<'a> {
     cfg: &'a Memoria,
     datos: &'a Datos,
+    /// Los casos de cada bloque, en el orden de los datos.
+    papeles: &'a [Papeles],
     carpetas_imagenes: &'a [PathBuf],
     doc: Documento,
     capitulo: String,
@@ -63,9 +65,12 @@ pub fn generar(entrada: Entrada) -> Resultado<Generada> {
     } = entrada;
     rechazar_lo_pendiente(cfg, datos)?;
     bloques::comprobar(&datos.bloques)?;
+    let papeles = datos.bloques.iter().map(Bloque::papeles);
+    let papeles = papeles.collect::<Resultado<Vec<_>>>()?;
     let mut g = Generador {
         cfg,
         datos,
+        papeles: &papeles,
         carpetas_imagenes,
         doc: Documento::nuevo(),
         capitulo: String::new(),
@@ -88,9 +93,9 @@ pub fn generar(entrada: Entrada) -> Resultado<Generada> {
         ultimo += 1;
         g.capitulo_losas(ultimo);
     }
-    for bloque in &datos.bloques {
+    for (bloque, papeles) in datos.bloques.iter().zip(&papeles) {
         ultimo += 1;
-        g.capitulo_de_bloque(ultimo, bloque)?;
+        g.capitulo_de_bloque(ultimo, bloque, papeles)?;
     }
     if g.capitulo_fundaciones(ultimo + 1) {
         ultimo += 1;

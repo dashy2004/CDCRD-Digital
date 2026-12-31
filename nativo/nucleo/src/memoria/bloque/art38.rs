@@ -29,6 +29,7 @@ impl Generador<'_> {
             .rev()
             .map(|nivel| fila_de_art38(*nivel, &mostrados))
             .collect();
+        self.niveles_por_revisar(ed, &niveles, &mostrados);
         let peor = mostrados
             .iter()
             .flat_map(BTreeMap::values)
@@ -55,6 +56,37 @@ impl Generador<'_> {
              excentricidades accidentales.",
             o_falta(peor, 4)
         ));
+    }
+
+    /// Los niveles que la tabla marca «Revisar», con su mayor relación.
+    fn niveles_por_revisar(
+        &mut self,
+        ed: &Edificio,
+        niveles: &BTreeSet<i64>,
+        casos: &[BTreeMap<i64, &FilaArt38>],
+    ) {
+        let por_revisar: Vec<String> = niveles
+            .iter()
+            .rev()
+            .filter(|n| !conforme(**n, casos))
+            .map(|n| {
+                let relaciones = casos.iter().filter_map(|c| c.get(n));
+                let mayor = relaciones.map(|f| mayor_relacion(f)).reduce(f64::max);
+                format!("{n} (relación {})", o_falta(mayor, 4))
+            })
+            .collect();
+        let en = match por_revisar.len() {
+            0 => return,
+            1 => "el nivel",
+            _ => "los niveles",
+        };
+        self.observar(
+            ed,
+            format!(
+                "irregularidad torsional por revisar en {en} {}: la hoja del Art. 38 no lo da todo por conforme.",
+                por_revisar.join(", ")
+            ),
+        );
     }
 
     fn otros_casos(&mut self, ed: &Edificio) {
@@ -98,6 +130,13 @@ fn mayor_relacion(f: &FilaArt38) -> f64 {
     f.rx1.max(f.rx2).max(f.ry1).max(f.ry2)
 }
 
+/// Si la hoja comenta «Ok» en todo lo que dice de un nivel, y dice algo.
+fn conforme(nivel: i64, casos: &[BTreeMap<i64, &FilaArt38>]) -> bool {
+    let filas = casos.iter().filter_map(|c| c.get(&nivel));
+    let mut comentarios = filas.flat_map(|f| &f.ok).peekable();
+    comentarios.peek().is_some() && comentarios.all(|c| c.eq_ignore_ascii_case("ok"))
+}
+
 fn fila_de_art38(nivel: i64, casos: &[BTreeMap<i64, &FilaArt38>]) -> Vec<String> {
     let del_nivel: Vec<Option<&&FilaArt38>> = casos.iter().map(|c| c.get(&nivel)).collect();
     let relaciones = del_nivel.iter().flat_map(|f| {
@@ -106,10 +145,11 @@ fn fila_de_art38(nivel: i64, casos: &[BTreeMap<i64, &FilaArt38>]) -> Vec<String>
             o_falta(f.map(|f| f.ry1.max(f.ry2)), 4),
         ]
     });
-    let comentarios: Vec<&String> = del_nivel.iter().flatten().flat_map(|f| &f.ok).collect();
-    let conforme =
-        !comentarios.is_empty() && comentarios.iter().all(|c| c.eq_ignore_ascii_case("ok"));
-    let veredicto = if conforme { "Ok" } else { "Revisar" };
+    let veredicto = if conforme(nivel, casos) {
+        "Ok"
+    } else {
+        "Revisar"
+    };
     std::iter::once(nivel.to_string())
         .chain(relaciones)
         .chain([veredicto.to_owned()])

@@ -197,3 +197,31 @@ fn un_libro_danado_nombra_el_bloque() {
     let e = leer_bloque(&fuente).unwrap_err().to_string();
     assert!(e.contains("Bloque A") && e.contains("etabs.xlsx"), "{e}");
 }
+
+#[test]
+fn un_libro_de_espectro_a_medias_se_avisa() {
+    let c = Carpeta::nueva("a-medias");
+    escribir_fuentes(&c.0);
+    let man = manifiesto(&c.0);
+    let completo = armar(&man).unwrap();
+    assert!(!completo.avisos.join("\n").contains("libro de espectro"));
+    hojas_comun::libros::escribir_libro(
+        &c.0.join("hojas.xlsx"),
+        &[("Cuasiestatico", bloque_comun::cuasiestatico())],
+    );
+    let datos = armar(&man).unwrap();
+    let avisos = datos.avisos.join("\n");
+    assert!(
+        avisos.contains("Bloque A: el libro de espectro no trae la hoja de parámetros sísmicos"),
+        "{avisos}"
+    );
+    // Leído de lo guardado no se repite.
+    let p = proyecto(&c.0);
+    std::fs::remove_file(c.0.join("etabs.xlsx")).unwrap();
+    let datos = p.datos().unwrap().unwrap();
+    let veces = datos
+        .avisos
+        .iter()
+        .filter(|a| a.contains("no trae la hoja"));
+    assert_eq!(veces.count(), 1);
+}

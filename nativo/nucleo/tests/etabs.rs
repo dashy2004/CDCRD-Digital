@@ -32,7 +32,10 @@ fn definicion_en_toneladas_y_metros() {
     );
     assert_eq!(e.frame["V3070"].m_i22, None); // celda vacía: sin dato, no cero
     assert_eq!((e.area[0].elem.as_str(), e.area[0].t), ("Shell-Thin", 0.15));
-    assert_eq!(e.frame_en_uso, Some(vec!["C1".to_owned()]));
+    assert_eq!(
+        e.frame_en_uso,
+        Some(vec!["C1".to_owned(), "V3070".to_owned()])
+    );
     assert_eq!(e.patterns[0].sw, "1");
     assert_eq!(e.patterns[1].autoload, "User Coefficient");
     assert_eq!(e.tiene_viento, Some(false));
@@ -148,7 +151,11 @@ fn muros_por_pila() {
         (u.dc, u.rho_req, u.rho_act, u.tipos.len()),
         (None, Some(0.4), Some(0.35), 1)
     );
-    assert!(avisos.is_empty(), "{avisos:?}");
+    // Solo el del nudo que ETABS no verificó.
+    assert!(
+        avisos.len() == 1 && avisos[0].contains("nudos"),
+        "{avisos:?}"
+    );
 }
 
 #[test]

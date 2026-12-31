@@ -7,7 +7,8 @@ use indexmap::IndexMap;
 use super::super::numeros::{fijo, lista, o_falta, FALTA};
 use super::super::piezas::Columna;
 use super::super::Generador;
-use super::{centradas, codigo, Edificio, BASE};
+use super::{centradas, codigo, enumerar, Edificio, BASE};
+use crate::bloques::{como_declarar, en_mapa, Papel};
 use crate::docx::Alineacion::{Centro, Izquierda};
 use crate::etabs::{Combinacion, DisenoMuros, Etabs};
 use crate::texto::compacto;
@@ -15,8 +16,7 @@ use crate::texto::compacto;
 /// Nombres que ETABS pone a las combinaciones que genera para pórticos y para muros.
 const DE_PORTICO: &str = "DCon";
 const DE_MURO: &str = "DWal";
-/// Patrones sísmicos por coeficiente que busca la memoria.
-const ESTATICOS: [&str; 2] = ["Qx", "QY"];
+const ESTATICOS: [Papel; 2] = [Papel::EstaticoX, Papel::EstaticoY];
 
 impl Generador<'_> {
     pub(super) fn modelo_de_analisis(&mut self, ed: &Edificio) {
@@ -142,40 +142,34 @@ impl Generador<'_> {
 
     fn sismo_estatico(&mut self, ed: &Edificio) {
         let del_modelo = &ed.e.auto_seis;
-        let con_peso = |nombre: &&str| {
-            let q = del_modelo.get(*nombre)?;
+        let con_peso = |nombre: &str| {
+            let q = en_mapa(del_modelo, nombre)?;
             Some((q, q.w?))
         };
         let filas: Vec<Vec<String>> = ESTATICOS
             .iter()
+            .flat_map(|p| ed.papeles.de(*p))
             .filter_map(|nombre| {
                 let (q, w) = con_peso(nombre)?;
                 Some(vec![
-                    (*nombre).to_owned(),
+                    nombre.clone(),
                     o_falta(q.c, 3),
                     fijo(w, 2),
                     o_falta(q.v, 2),
                 ])
             })
             .collect();
-        let faltan: Vec<String> = ESTATICOS
-            .iter()
-            .filter(|n| con_peso(n).is_none())
-            .map(|n| format!("«{n}»"))
+        let sin_peso = |p: &Papel| {
+            let nombres = ed.papeles.de(*p);
+            nombres.is_empty() || nombres.iter().any(|n| con_peso(n).is_none())
+        };
+        // Un modelo con solo sismo espectral no tiene patrones por coeficiente.
+        let esperado = |p: &Papel| !del_modelo.is_empty() || !ed.bloque.casos.de(*p).is_empty();
+        let faltan: Vec<Papel> = ESTATICOS
+            .into_iter()
+            .filter(|p| esperado(p) && sin_peso(p))
             .collect();
-        if !faltan.is_empty() {
-            let nombres: Vec<&String> = del_modelo.keys().collect();
-            let hay = if nombres.is_empty() {
-                "El modelo no trae ninguno".to_owned()
-            } else {
-                format!("Los del modelo son: {}", lista(&nombres))
-            };
-            self.observar(ed, format!(
-                "no se encontró el peso sísmico del patrón estático por coeficiente {}, que es el nombre que busca la \
-                 memoria: sale como «—» o sin fila. {hay}.",
-                faltan.join(" ni ")
-            ));
-        }
+        self.avisar_sin_peso(ed, &faltan);
         if filas.is_empty() {
             return;
         }
@@ -186,6 +180,40 @@ impl Generador<'_> {
             ("V = C·W (ton)", 4.1),
         ]);
         self.tabla("Sismo estático por coeficiente", &columnas, &filas, 9.0);
+    }
+
+    fn avisar_sin_peso(&mut self, ed: &Edificio, faltan: &[Papel]) {
+        if faltan.is_empty() {
+            return;
+        }
+        let buscado = |p: &Papel| match ed.papeles.de(*p) {
+            [] => format!("«{}»", p.de_costumbre()),
+            nombres => format!("«{}»", nombres.join("», «")),
+        };
+        let nombres: Vec<String> = faltan
+            .iter()
+            .map(|p| format!("{} ({})", p.nombre(), buscado(p)))
+            .collect();
+        let patrones: Vec<&String> = ed.e.auto_seis.keys().collect();
+        let hay = if patrones.is_empty() {
+            "El modelo no trae ninguno".to_owned()
+        } else {
+            format!("Los del modelo son: {}", lista(&patrones))
+        };
+        let por_declarar: Vec<Papel> = faltan
+            .iter()
+            .copied()
+            .filter(|p| ed.papeles.de(*p).is_empty())
+            .collect();
+        let como = if por_declarar.is_empty() {
+            String::new()
+        } else {
+            format!(" {}.", como_declarar(&por_declarar))
+        };
+        self.observar(ed, format!(
+            "no se encontró el peso sísmico del patrón por coeficiente para {}: sale como «—» o sin fila. {hay}.{como}",
+            enumerar(&nombres)
+        ));
     }
 
     fn casos_y_combinaciones(&mut self, ed: &Edificio) {

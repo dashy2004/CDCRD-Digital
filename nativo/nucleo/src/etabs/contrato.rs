@@ -2,7 +2,8 @@
 //! mismas claves, en tonf y metros. Los mapas conservan el orden de las tablas.
 //!
 //! Las claves `sin_valor` y `sin_av` son de aquí: el Python da un cero donde ETABS no
-//! da nada, y con ellas la memoria puede decir que falta. Se omiten cuando no falta nada.
+//! da nada, y con ellas la memoria puede decir que falta. Se omiten cuando no falta nada. También
+//! `casos_modales`, para no mezclar los modos de dos casos.
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -50,6 +51,9 @@ pub struct Etabs {
     /// Cortantes máximos en X y en Y, al pie del nivel, por «nivel|caso» (tonf).
     pub shear: Mapa<[f64; 2]>,
     pub modal: Vec<Modo>,
+    /// El caso de cada modo de `modal`; vacío si los datos no lo dicen.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub casos_modales: Vec<String>,
     /// Columnas por «nivel|sección».
     pub col: Mapa<Columnas>,
     /// Vigas por «nivel|sección».

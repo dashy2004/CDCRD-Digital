@@ -113,7 +113,7 @@ fn rechaza_lo_que_no_entiende() {
         (r#"{"portada": {}}"#, "no es un proyecto"),
         (r#"{"formato": "cdcrd-proyecto"}"#, "más nueva"),
         (
-            r#"{"formato": "cdcrd-proyecto", "version": 4}"#,
+            r#"{"formato": "cdcrd-proyecto", "version": 6}"#,
             "más nueva",
         ),
         (

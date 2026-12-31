@@ -3,7 +3,9 @@
 //! Es un elemento de `bloques` en `data.json`, con las mismas claves que escribe
 //! `calculo/memoria-diseno`.
 
+mod casos;
 mod fuente;
+mod papeles;
 
 use std::collections::BTreeSet;
 
@@ -13,8 +15,12 @@ use serde_json::{Map, Value};
 use crate::etabs::Etabs;
 use crate::{ErrorNucleo, Resultado};
 
+pub(crate) use casos::como_declarar;
+pub use casos::{Asignado, Casos, Papel};
 pub(crate) use fuente::{avisos_de, del_manifiesto, leer, nombres_cambiados};
 pub use fuente::{leer_bloque, FuenteBloque};
+pub use papeles::casos_para;
+pub(crate) use papeles::{clase_de, en_mapa, modos_de, tipo_de, Clase, Papeles};
 
 /// Valores de una hoja por su clave; `null` o ausente si la hoja no lo trae.
 pub type Campos = Map<String, Value>;
@@ -39,6 +45,13 @@ pub struct Bloque {
     pub cuasi: Campos,
     #[serde(default, deserialize_with = "o_vacio")]
     pub art38: Vec<CasoArt38>,
+    /// Los casos del modelo que hacen cada papel, si no llevan los nombres de costumbre.
+    #[serde(
+        default,
+        deserialize_with = "o_vacio",
+        skip_serializing_if = "Casos::es_vacio"
+    )]
+    pub casos: Casos,
     /// Filas de la hoja de torsión en vigas, que solo traen los datos hechos a mano.
     #[serde(default, deserialize_with = "o_vacio")]
     pub torsion: Vec<Campos>,

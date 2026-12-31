@@ -79,13 +79,18 @@ pub fn leer_json(ruta: &Path) -> Resultado<Value> {
 /// Lee el manifiesto y todas las fuentes que declara.
 pub fn armar(manifiesto: &Path) -> Resultado<Datos> {
     let fuentes = fuentes_del_manifiesto(manifiesto)?;
-    Lectura::nueva(&fuentes, &Lectura::default())?
+    let datos = Lectura::nueva(&fuentes, &Lectura::default())?
         .datos(&fuentes, SinHojas::Falla)?
         .ok_or_else(|| {
             ErrorNucleo::Entrada(
                 "no hay ningún nivel de losas, libro de cargas ni bloque de ETABS que leer".into(),
             )
-        })
+        })?;
+    // Un caso mal declarado se dice ya, y no al escribir la memoria.
+    for b in &datos.bloques {
+        b.papeles()?;
+    }
+    Ok(datos)
 }
 
 /// Fuentes que declara el manifiesto, con sus rutas ya resueltas. Falla si pide algo que

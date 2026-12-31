@@ -9,6 +9,10 @@ tolerancia relativa de 1e-9. Uno de cada cuatro libros va dañado, y ahí Rust d
 error que nombre la tabla y la causa. También se pide a Rust que lea y devuelva el contrato
 que escribe el Python. No hace falta tener ETABS.
 
+Lo que Rust hace distinto a propósito: un número exigido que viene vacío es un error y no un
+cero; sin la tabla de patrones no dice si hay viento, y el Python dice que no; y lleva la
+cuenta de los elementos a los que ETABS no da un dato y el caso de cada modo.
+
 Uso: py nativo/pruebas/paridad_etabs.py [--casos 1200] [--semilla 2026] [--exe leer_etabs.exe]
      [--tablas tablas.json …]
 `--tablas` añade lecturas reales guardadas por fuentes_etabs.py; no se copian ni se muestran.
@@ -46,6 +50,11 @@ def esperado(tablas, archivo, codigo):
     e = fe.etabs_de(t)
     # Ahí el Python pone cada clave según la va encontrando; la memoria las busca por nombre.
     e["auto_seis"] = {n: {k: s[k] for k in "CWV" if k in s} for n, s in e["auto_seis"].items()}
+    if t.get(lib.MODAL) and all(f["Case"] for f in t[lib.MODAL]):
+        i = list(e).index("modal") + 1
+        e = dict([*list(e.items())[:i], ("casos_modales", [f["Case"] for f in t[lib.MODAL]]), *list(e.items())[i:]])
+    if not t.get("Load Pattern Definitions"):   # sin patrones no se sabe
+        del e["tiene_viento"]
     if e["modelo"] == archivo:                  # sin nombre de modelo vale el del libro, sin extensión
         e["modelo"] = Path(archivo).stem
     return json.loads(json.dumps(e, allow_nan=False))

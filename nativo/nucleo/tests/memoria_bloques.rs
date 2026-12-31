@@ -1,6 +1,7 @@
 //! El capítulo de un edificio en el documento: orden, datos que faltan y gráfica. Datos inventados.
 
 mod bloque_comun;
+mod documento_comun;
 #[allow(dead_code)]
 mod etabs_comun;
 mod hojas_comun;
@@ -9,9 +10,8 @@ use std::io::{Cursor, Read};
 
 use bloque_comun::{escribir_fuentes, escribir_modelo, manifiesto, Carpeta};
 use cdcrd_nucleo::bloques::Bloque;
-use cdcrd_nucleo::config::Memoria;
 use cdcrd_nucleo::datos::{armar, Datos};
-use cdcrd_nucleo::memoria::{self, Entrada, Generada};
+use documento_comun::{generar, hay, parte, texto};
 use etabs_comun::{modelo, tabla, Hojas};
 use serde_json::{json, Value};
 use zip::ZipArchive;
@@ -25,56 +25,11 @@ fn datos_de(nombre: &str, tablas: Option<&Hojas>) -> Datos {
     armar(&manifiesto(&c.0)).unwrap()
 }
 
-fn generar(datos: &Datos) -> Generada {
-    memoria::generar(Entrada {
-        cfg: &Memoria::default(),
-        datos,
-        verificaciones: &[],
-        carpetas_imagenes: &[],
-    })
-    .unwrap()
-}
-
 /// `datos` con su único bloque cambiado.
 fn con(datos: &Datos, cambio: impl Fn(&mut Bloque)) -> Datos {
     let mut otro = datos.clone();
     cambio(&mut otro.bloques[0]);
     otro
-}
-
-fn parte(docx: &[u8], nombre: &str) -> String {
-    let mut zip = ZipArchive::new(Cursor::new(docx)).unwrap();
-    let mut s = String::new();
-    zip.by_name(nombre).unwrap().read_to_string(&mut s).unwrap();
-    s
-}
-
-/// El texto del documento: párrafos en líneas y celdas separadas por «|».
-fn texto(g: &Generada) -> String {
-    let xml = parte(&g.docx, "word/document.xml")
-        .replace("</w:p></w:tc>", "|")
-        .replace("</w:p>", "\n")
-        .replace("</w:tr>", "\n");
-    let mut dentro = false;
-    let sin_marcas = xml.chars().filter(|c| match c {
-        '<' => {
-            dentro = true;
-            false
-        }
-        '>' => !std::mem::replace(&mut dentro, false),
-        _ => !dentro,
-    });
-    let limpio: String = sin_marcas.collect();
-    limpio
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&amp;", "&")
-}
-
-fn hay(donde: &str, textos: &[&str]) {
-    for t in textos {
-        assert!(donde.contains(t), "falta «{t}» en:\n{donde}");
-    }
 }
 
 #[test]
@@ -126,39 +81,82 @@ fn transcribe_los_valores_en_las_unidades_de_la_memoria() {
 }
 
 #[test]
-fn dice_lo_que_falta_en_vez_de_omitirlo_o_poner_ceros() {
+fn sin_hojas_de_calculo_el_capitulo_no_las_nombra() {
     let datos = con(&datos_de("partes", None), |b| {
         b.espectro.clear();
         b.tabla_espectro.clear();
         b.cuasi.clear();
         b.art38.clear();
     });
-    let g = generar(&datos);
-    let t = texto(&g);
+    let t = texto(&generar(&datos));
     hay(
         &t,
         &[
-            "no incluyen la hoja de espectro",
-            "no incluyen la hoja de cortante basal cuasiestático",
-            "la irregularidad torsional no se comprueba aquí",
-            "2.4  Cortante basal cuasiestático y factor de escala",
+            "2.1  Reducción de la constante de torsión en vigas",
+            "2.2  Modelo de análisis (ETABS)",
+            "2.3  Resultados del análisis",
+            "2.4  Diseño de elementos",
         ],
     );
-    assert!(!t.contains("Máximo del bloque"), "{t}");
-    assert!(!t.contains("Hoja de cálculo (Excel)"));
-    for falta in [
-        "hoja de espectro (",
-        "tabla de período",
-        "hojas del Art. 38;",
-        "cortante basal cuasiestático (",
+    for ajeno in [
+        "R-001",
+        "Art. 38",
+        "cuasiest",
+        "espectro",
+        "Máximo del bloque",
+        "Hoja de cálculo (Excel)",
+        "no incluyen la hoja",
     ] {
-        assert!(
-            g.observaciones
-                .iter()
-                .any(|o| o.starts_with("Bloque A: falta") && o.contains(falta)),
-            "{falta}"
-        );
+        assert!(!t.contains(ajeno), "sobra «{ajeno}» en:\n{t}");
     }
+}
+
+#[test]
+fn una_hoja_de_espectro_a_medias_dice_lo_que_le_falta() {
+    let sin_tabla = con(&datos_de("sin-tabla", None), |b| b.tabla_espectro.clear());
+    let g = generar(&sin_tabla);
+    hay(
+        &texto(&g),
+        &["2.1  Parámetros sísmicos (R-001)", "falta la gráfica"],
+    );
+    hay(&g.observaciones.join("\n"), &["falta la tabla de período"]);
+}
+
+#[test]
+fn sin_vigas_ni_hoja_de_torsion_no_hay_seccion_vacia() {
+    let datos = con(&datos_de("sin-vigas", None), |b| b.etabs.beam.clear());
+    let t = texto(&generar(&datos));
+    assert!(
+        !t.contains("Reducción de la constante de torsión en vigas"),
+        "{t}"
+    );
+    hay(&t, &["2.2  Irregularidad torsional (Art. 38)"]);
+}
+
+#[test]
+fn un_nivel_por_revisar_del_art_38_llega_a_las_observaciones() {
+    let datos = con(&datos_de("revisar", None), |b| {
+        let f = &mut b.art38[1].filas[0];
+        f.ry2 = 1.27;
+        f.ok = vec!["Ok".into(), "Reducir Rd".into()];
+    });
+    let g = generar(&datos);
+    hay(
+        &g.observaciones.join("\n"),
+        &["irregularidad torsional por revisar en el nivel 2 (relación 1.2700)"],
+    );
+    let conforme = generar(&datos_de("conforme", None));
+    assert!(!conforme.observaciones.join("\n").contains("por revisar"));
+}
+
+#[test]
+fn lo_que_vale_cero_por_no_venir_sale_con_raya() {
+    let datos = con(&datos_de("sin-area", None), |b| {
+        b.etabs.frame["C1"].area = 0.0;
+        b.etabs.area[0].t = 0.0;
+    });
+    let t = texto(&generar(&datos));
+    hay(&t, &["C1|C280|—|—|0.80|", "L15|Slab|Shell-Thin|C280|—|"]);
 }
 
 /// Vacía una columna entera de una tabla de ETABS.
@@ -188,11 +186,12 @@ fn una_columna_sin_datos_sale_con_raya_y_como_observacion() {
     hay(
         &todas,
         &[
-            "en 2 columna(s) ETABS no da la relación P-M-M",
-            "en 2 columna(s) ETABS no da el acero",
-            "en 1 viga(s) ETABS no da el acero superior",
+            "2 de 2 elementos traen «PMMRatio» vacía",
+            "2 de 2 elementos traen «As» vacía",
+            "1 de 1 elementos traen «AsTop» vacía",
         ],
     );
+    assert!(!todas.contains("ETABS no da el acero"), "{todas}"); // una vez basta
 }
 
 #[test]

@@ -121,7 +121,8 @@ pub(super) struct Contexto {
     pub cadenas: Vec<String>,
     pub formatos: Formatos,
     pub desde_1904: bool,
-    pub errores_como_texto: bool,
+    /// La hoja la escribió un programa: lo que `openpyxl` pasa por alto es un error.
+    pub estricta: bool,
 }
 
 /// Columna (desde 1) de una referencia como `BC12`.
@@ -200,9 +201,43 @@ fn sin_error_de_celda(celda: Celda) -> Celda {
     }
 }
 
+/// Una fórmula cuyo resultado no está en el archivo; Excel sí guarda el que es un texto vacío.
+fn sin_calcular(celda: &Nodo) -> bool {
+    let valor = celda.hijo("v").map(|v| v.texto.as_str());
+    let texto_vacio = valor == Some("") && celda.atributo("t") == Some("str");
+    celda.hijo("f").is_some() && valor.unwrap_or_default().is_empty() && !texto_vacio
+}
+
+/// Rechaza una celda sin calcular, repetida o que no va detrás de la columna `previa`.
+fn comprobar_celda(c: &Nodo, numero: usize, columna: usize, previa: usize) -> Result<(), String> {
+    let referencia = c.atributo("r").filter(|r| !r.is_empty());
+    let sitio = || match referencia {
+        Some(r) => format!("la celda {r}"),
+        None => format!("la columna {columna} de la fila {numero}"),
+    };
+    let otra_fila = referencia.is_some_and(|r| {
+        let cifras = r.trim_start_matches(|l: char| l.is_ascii_alphabetic());
+        cifras.parse() != Ok(numero)
+    });
+    if otra_fila || columna <= previa {
+        return Err(format!(
+            "{} está repetida o fuera de orden en la fila {numero}; vuelva a exportar el libro",
+            sitio()
+        ));
+    }
+    if sin_calcular(c) {
+        return Err(format!(
+            "{} tiene una fórmula sin su valor guardado: abra el libro en Excel y guárdelo",
+            sitio()
+        ));
+    }
+    Ok(())
+}
+
 /// Las celdas de un `<row>`; la fila llega hasta la columna de la última que aparece.
 fn fila_de(
     fila: &Nodo,
+    numero: usize,
     ctx: &Contexto,
     presupuesto: &mut Presupuesto,
 ) -> Result<Vec<Celda>, String> {
@@ -212,11 +247,13 @@ fn fila_de(
         let valor = valor_de(c, ctx)?;
         // Un texto compartido se copia en cada celda que lo usa.
         presupuesto.texto(valor.texto().map_or(0, str::len))?;
+        let previa = columna;
         columna = match c.atributo("r").filter(|r| !r.is_empty()) {
             Some(r) => columna_de(r).ok_or_else(|| format!("celda no válida: «{r}»"))?,
             None => columna + 1,
         };
-        let valor = if ctx.errores_como_texto {
+        let valor = if ctx.estricta {
+            comprobar_celda(c, numero, columna, previa)?;
             valor
         } else {
             sin_error_de_celda(valor)
@@ -240,6 +277,36 @@ fn indice_de(texto: &str) -> Option<usize> {
     (x.fract() == 0.0 && (0.0..=FILA_MAXIMA as f64).contains(&x)).then_some(x as usize)
 }
 
+/// La primera celda escrita de la hoja, buscada en el comienzo de su XML: en la primera fila si
+/// es A1 y, si no, en la segunda. `None` si ninguna fila cabe entera en él.
+pub(super) fn comienzo_de(xml: &str, ctx: &Contexto) -> Option<Hoja> {
+    let mut hoja = None;
+    let mut indice = 0;
+    // El XML está cortado: lo que importa es si dio tiempo a cerrar esa fila.
+    let _ = recorrer(xml, Some(PRINCIPAL), &["row"], |fila| {
+        indice = fila
+            .atributo("r")
+            .map_or(Some(indice + 1), indice_de)
+            .ok_or("número de fila no válido")?;
+        let mut celdas = Vec::new();
+        for (i, c) in fila.hijos.iter().enumerate() {
+            let columna = c.atributo("r").map_or(Some(i + 1), columna_de);
+            celdas.push((columna.ok_or("celda no válida")?, valor_de(c, ctx)?));
+        }
+        celdas.retain(|(_, c)| !c.vacia());
+        let Some((columna, primera)) = celdas.into_iter().next() else {
+            return Ok(());
+        };
+        // Solo importa si es A1: rellenar hasta su sitio costaría memoria en un libro hostil.
+        hoja = Some(match (indice, columna) {
+            (0 | 1, 1) => vec![vec![primera]],
+            _ => vec![Vec::new(), vec![primera]],
+        });
+        Err("ya está".into())
+    });
+    hoja
+}
+
 pub(super) fn leer_hoja(
     xml: &str,
     ctx: &Contexto,
@@ -252,7 +319,12 @@ pub(super) fn leer_hoja(
             Some(r) => indice_de(r).ok_or_else(|| format!("número de fila no válido: «{r}»"))?,
             None => indice + 1,
         };
-        let celdas = fila_de(&fila, ctx, presupuesto)?;
+        if ctx.estricta && indice <= hoja.len() {
+            return Err(format!(
+                "la fila {indice} está repetida o fuera de orden; vuelva a exportar el libro"
+            ));
+        }
+        let celdas = fila_de(&fila, indice, ctx, presupuesto)?;
         // Una fila repetida o fuera de orden no se cuenta, como en openpyxl.
         if indice > hoja.len() {
             presupuesto.celdas(indice - hoja.len())?;

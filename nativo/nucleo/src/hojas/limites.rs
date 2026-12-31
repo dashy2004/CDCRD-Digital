@@ -3,7 +3,7 @@
 
 const MIB: usize = 1024 * 1024;
 
-/// Hasta dónde se lee un libro y qué se hace con sus celdas de error.
+/// Hasta dónde se lee un libro y con cuánta exigencia.
 #[derive(Clone, Copy)]
 pub(super) struct Opciones {
     /// Bytes, ya descomprimidos, de una parte del archivo.
@@ -14,8 +14,9 @@ pub(super) struct Opciones {
     celdas: usize,
     /// Caracteres de texto repartidos entre todas las celdas.
     texto: usize,
-    /// Una celda con error («#N/A») queda como texto en vez de vacía, para que se note.
-    pub errores_como_texto: bool,
+    /// Una celda con error («#N/A») queda como texto en vez de vacía, para que se note; una
+    /// fórmula sin calcular y una celda o fila fuera de orden no se admiten.
+    pub estricta: bool,
 }
 
 impl Opciones {
@@ -24,14 +25,14 @@ impl Opciones {
         total: 64 * MIB as u64,
         celdas: 4_000_000,
         texto: 64 * MIB,
-        errores_como_texto: false,
+        estricta: false,
     };
     pub const EXPORTACION: Self = Self {
         parte: 128 * MIB as u64,
         total: 256 * MIB as u64,
         celdas: 8_000_000,
         texto: 128 * MIB,
-        errores_como_texto: true,
+        estricta: true,
     };
 }
 

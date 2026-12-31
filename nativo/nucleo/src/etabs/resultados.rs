@@ -15,8 +15,16 @@ pub(super) fn completar(e: Etabs, t: &Tablas) -> Etabs {
         drift: derivas(t),
         shear: cortantes(t),
         modal: t.filas(MODAL).map(modo).collect(),
+        casos_modales: casos_modales(t),
         ..e
     }
+}
+
+fn casos_modales(t: &Tablas) -> Vec<String> {
+    let casos = t.filas(MODAL).map(|f| f.texto("Case").to_owned());
+    let casos: Vec<String> = casos.collect();
+    let completos = casos.iter().all(|c| !c.is_empty());
+    casos.into_iter().filter(|_| completos).collect()
 }
 
 /// ETABS reparte un patrón en variantes, «Qx(1/2)»; de cada dato vale el primero que aparezca.

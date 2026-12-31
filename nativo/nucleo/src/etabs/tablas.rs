@@ -18,8 +18,24 @@ pub(super) struct Tabla {
     pub codigo: String,
     /// Hoja en que está, para los mensajes.
     pub hoja: String,
+    /// Claves de los campos cuya columna no está en la hoja.
+    pub sin_columna: Vec<&'static str>,
     /// Un valor por campo de la definición, en su orden.
     pub filas: Vec<Vec<Valor>>,
+}
+
+impl Tabla {
+    /// Como la nombra ETABS, con su código de diseño.
+    pub fn titulo(&self) -> String {
+        match self.codigo.as_str() {
+            "" => self.definicion.nombre.to_owned(),
+            codigo => format!("{} - {codigo}", self.definicion.nombre),
+        }
+    }
+
+    pub fn trae(&self, clave: &str) -> bool {
+        !self.sin_columna.contains(&clave)
+    }
 }
 
 /// Las tablas de un libro exportado por ETABS que hacen falta para la memoria.
@@ -65,7 +81,7 @@ impl<'a> Fila<'a> {
         }
     }
 
-    /// Una celda vacía vale cero.
+    /// Cero si la celda está vacía. Las de un campo exigido no llegan hasta aquí.
     pub fn o_cero(&self, clave: &str) -> f64 {
         self.numero(clave).unwrap_or(0.0)
     }

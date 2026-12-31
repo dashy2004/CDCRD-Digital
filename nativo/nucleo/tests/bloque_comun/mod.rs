@@ -92,7 +92,7 @@ fn tabla_del_espectro() -> Value {
     ])
 }
 
-fn cuasiestatico() -> Value {
+pub fn cuasiestatico() -> Value {
     json!([
         ["CORTANTE BASAL"],
         ["Carga Muerta:", null, 900.0],
