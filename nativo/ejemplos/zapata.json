@@ -1,0 +1,8 @@
+{
+  "id": "Z-1",
+  "zapata": {"B": 2.20, "L": 2.20, "h": 0.45, "recubrimiento": 0.075, "db": 0.016, "As_provisto_X_mm2": 2400, "As_provisto_Y_mm2": 2400},
+  "columna": {"cx": 0.30, "cy": 0.30, "posicion": "interior"},
+  "materiales": {"fc": 20.594, "fy": 411.9, "gamma_hormigon": 23.536, "db_columna": 0.01905},
+  "suelo": {"sigma_adm": 220.0, "sigma_adm_control": null},
+  "cargas": {"P_serv": 884.2, "Mx_serv": 2.7, "My_serv": 9.92, "P_serv_sismo": null, "Mx_serv_sismo": null, "My_serv_sismo": null, "sismo_aplica": false, "Pu": 1081.9, "Mux": 4.1, "Muy": 14.0}
+}

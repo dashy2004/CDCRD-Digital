@@ -1,0 +1,18 @@
+{
+  "id": "EJEMPLO",
+  "cds": "D",
+  "vivienda_unifamiliar_2_niveles": false,
+  "ecc_accidental": true,
+  "h1_por_resistencia": false,
+  "diafragma_flexible": false,
+  "derivas": [
+    {"piso": "N2", "caso": "Ex", "direccion": "X", "d_max": 0.0011, "d_prom": 0.0010},
+    {"piso": "N1", "caso": "Ex", "direccion": "X", "d_max": 0.0013, "d_prom": 0.0010},
+    {"piso": "N2", "caso": "Ey", "direccion": "Y", "d_max": 0.0011, "d_prom": 0.0010},
+    {"piso": "N1", "caso": "Ey", "direccion": "Y", "d_max": 0.0010, "d_prom": 0.0010}
+  ],
+  "desplazamientos": [
+    {"piso": "N1", "caso": "Ex", "direccion": "X", "d_max": 1.30, "d_prom": 1.00},
+    {"piso": "N1", "caso": "Ey", "direccion": "Y", "d_max": 1.00, "d_prom": 1.00}
+  ]
+}

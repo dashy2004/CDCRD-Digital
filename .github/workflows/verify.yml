@@ -60,3 +60,23 @@ jobs:
         run: python -m pytest mcp/civil3d/tests -q
         env:
           PYTHONPATH: mcp/civil3d/src
+  native-app:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: nativo
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - name: Install the Python memoria engine used as reference
+        run: python -m pip install -r ../calculo/memoria-diseno/requirements.txt
+      - name: Parity with the Python engines
+        run: |
+          cargo build --locked --bin cdcrd
+          python pruebas/paridad_memoria.py target/debug/cdcrd.exe
+          python pruebas/paridad_verificaciones.py

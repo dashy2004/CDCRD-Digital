@@ -1,0 +1,31 @@
+[package]
+name = "cdcrd"
+description = "Aplicación local de CDCRD-Digital: losas, verificaciones y memoria de cálculo"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# `cdcrd` se usa desde la consola; `cdcrd-ventana` abre la interfaz sin consola detrás.
+[[bin]]
+name = "cdcrd"
+path = "src/main.rs"
+
+[[bin]]
+name = "cdcrd-ventana"
+path = "src/ventana.rs"
+required-features = ["ventana"]
+
+[features]
+default = ["ventana"]
+ventana = ["dep:eframe", "dep:rfd"]
+
+[dependencies]
+cdcrd-nucleo = { path = "../nucleo" }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "accesskit", "clipboard"], optional = true }
+rfd = { version = "0.18", default-features = false, optional = true }
+
+[lints]
+workspace = true

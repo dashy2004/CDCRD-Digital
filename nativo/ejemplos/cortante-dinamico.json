@@ -1,0 +1,7 @@
+{
+  "id": "EJEMPLO",
+  "direcciones": [
+    {"direccion": "X", "periodo_modelo_s": 1.2, "periodo_limite_2_10_8_1_4_s": 1.0, "periodo_usado_vb_s": 1.0, "vb_kn": 500, "vu_kn": 400},
+    {"direccion": "Y", "periodo_modelo_s": 0.8, "periodo_limite_2_10_8_1_4_s": 1.0, "periodo_usado_vb_s": 0.8, "vb_kn": 300, "vu_kn": 300}
+  ]
+}

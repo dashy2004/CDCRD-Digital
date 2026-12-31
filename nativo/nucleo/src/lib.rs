@@ -1,0 +1,15 @@
+//! Núcleo de CDCRD-Digital: lectura de losas, verificaciones y memoria de cálculo.
+//!
+//! No usa la red, ni ETABS, ni un asistente de IA. Las mismas entradas dan la misma salida.
+
+pub mod config;
+pub mod datos;
+pub mod docx;
+pub mod error;
+pub mod imagenes;
+pub mod losas;
+pub mod memoria;
+pub mod texto;
+pub mod verificaciones;
+
+pub use error::{ErrorNucleo, Resultado};
