@@ -21,7 +21,8 @@ incrustan al compilar desde `datos/machine/`, que sigue siendo la única fuente.
 ## Qué falta
 
 - Cargas desde Excel y resultados de ETABS y de SAFE. Si los datos los traen, la aplicación
-  se detiene y lo dice; para esas memorias use `calculo/memoria-diseno`.
+  se detiene y lo dice; para esas memorias use `calculo/memoria-diseno`. El núcleo ya sabe leer
+  los libros `.xlsx`, `.xlsm` y `.xls` (`nucleo/src/hojas`), pero falta llevarlos a la memoria.
 - El motor de elementos finitos de EstructurasRD.
 
 ## Límites conocidos de la zapata
@@ -85,8 +86,9 @@ La consola sola no necesita WinLibs: `cargo build --release -p cdcrd --no-defaul
 cargo test
 python pruebas/paridad_memoria.py target/release/cdcrd.exe
 python pruebas/paridad_verificaciones.py
+python pruebas/paridad_hojas.py
 ```
 
-Los dos guiones comparan esta aplicación con los motores en Python; el primero necesita las
-dependencias de `calculo/memoria-diseno`. Los resultados son de apoyo: los revisa y firma el
+Los tres guiones comparan esta aplicación con los motores en Python; el primero y el último
+necesitan las dependencias de `calculo/memoria-diseno`. Los resultados son de apoyo: los revisa y firma el
 ingeniero responsable.
