@@ -25,6 +25,8 @@ const LOGICO: u16 = 0x0205; // BOOLERR
 const FORMULA: u16 = 0x0006;
 const CADENA_DE_FORMULA: u16 = 0x0207; // STRING
 const FLUJO_MAXIMO: u64 = 32 * 1024 * 1024;
+/// Una tabla de textos que llene el flujo usa unas 4100 continuaciones.
+const CONTINUACIONES_MAXIMAS: usize = 10_000;
 const CABECERA: usize = 512;
 /// Donde empieza la lista de sectores dentro de la cabecera.
 const TABLA_EN_CABECERA: usize = 76;
@@ -97,15 +99,19 @@ struct Global<'a> {
     textos: Vec<&'a [u8]>,
 }
 
-/// `calamine` corta la parte global en el primer `EOF` e inventa un texto por cada continuación
-/// vacía: un libro que aprovecha eso se leería aquí de otra forma que allí.
+/// `calamine` corta la parte global en el primer `EOF`, inventa un texto por cada continuación
+/// vacía, lee cada tabla de textos que encuentre y tarda con el cuadrado de sus continuaciones.
+/// Un libro que aprovecha algo de eso no se lee.
 fn global<'a>(flujo: &'a [u8], anulados: &mut Vec<usize>) -> Option<Global<'a>> {
     let mut g = Global::default();
-    let (mut en_textos, mut vacia) = (false, false);
+    let (mut en_textos, mut vacia, mut repetida) = (false, false, false);
     let parte = parte(flujo, 0, |lugar, tipo, datos| {
         match tipo {
             HOJA => g.hojas.push(u32_en(datos, 0)),
-            CADENAS => g.textos = vec![datos],
+            CADENAS => {
+                repetida |= !g.textos.is_empty();
+                g.textos = vec![datos];
+            }
             CONTINUACION if en_textos => {
                 vacia |= datos.is_empty();
                 g.textos.push(datos);
@@ -116,7 +122,8 @@ fn global<'a>(flujo: &'a [u8], anulados: &mut Vec<usize>) -> Option<Global<'a>> 
         en_textos = tipo == CADENAS || (tipo == CONTINUACION && en_textos);
     })?;
     g.fin = parte.fin;
-    (!parte.anidada && !vacia).then_some(g)
+    let excesiva = g.textos.len() > CONTINUACIONES_MAXIMAS + 1;
+    (!parte.anidada && !vacia && !repetida && !excesiva).then_some(g)
 }
 
 /// Lo que se va contando en una hoja, para que `calamine` no gaste de más.
@@ -325,8 +332,13 @@ mod pruebas {
         assert!(revisar(&libro(Vec::new())).is_ok());
         // Una parte dentro de la global, y una continuación vacía en los textos.
         assert!(revisar(&libro(hoja.clone())).is_err());
-        let vacia = [r(CADENAS, &[0; 8]), r(CONTINUACION, &[])].concat();
+        let tabla = r(CADENAS, &[0; 8]);
+        assert!(revisar(&libro(tabla.clone())).is_ok());
+        let vacia = [tabla.clone(), r(CONTINUACION, &[])].concat();
         assert!(revisar(&libro(vacia)).is_err());
+        assert!(revisar(&libro([tabla.clone(), tabla.clone()].concat())).is_err());
+        let muchas = r(CONTINUACION, &[0]).repeat(CONTINUACIONES_MAXIMAS + 1);
+        assert!(revisar(&libro([tabla, muchas].concat())).is_err());
     }
 
     #[test]
