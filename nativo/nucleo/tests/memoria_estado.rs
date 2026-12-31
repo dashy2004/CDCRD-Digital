@@ -167,6 +167,15 @@ fn con_el_peso_en_la_base_declarado_cuadra_y_no_se_avisa() {
         &todas,
         &["Con el peso declarado en la base (50.00 ton) se esperaban 118.75 ton"],
     );
+    // Declarado, pero sin el peso sísmico en el reporte: no se vuelve a pedir lo que ya está.
+    let mut datos = con_peso_en_la_base("sin-peso-sismico", Some(200.0));
+    datos.bloques[0].etabs.auto_seis.clear();
+    let todas = generar(&datos).observaciones.join("\n");
+    hay(
+        &todas,
+        &["El peso declarado en la base no se pudo comprobar"],
+    );
+    assert!(!todas.contains("declare «peso_en_la_base»"), "{todas}");
 }
 
 #[test]

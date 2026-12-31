@@ -136,8 +136,8 @@ impl Generador<'_> {
                 [vx, vy, dx, dy].iter().any(Option::is_some).then(|| {
                     vec![
                         nivel.clone(),
-                        o_falta(vx, 2),
-                        o_falta(vy, 2),
+                        ed.s.fuerza().o_falta(vx, 2),
+                        ed.s.fuerza().o_falta(vy, 2),
                         o_falta(dx, 6),
                         o_falta(dy, 6),
                     ]
@@ -146,8 +146,8 @@ impl Generador<'_> {
             .collect();
         let (ex, ey) = (ed.papeles.rotulo(x), ed.papeles.rotulo(y));
         let titulos = [
-            format!("Vx por {ex} (ton)"),
-            format!("Vy por {ey} (ton)"),
+            format!("Vx por {ex} ({})", ed.s.fuerza().unidad),
+            format!("Vy por {ey} ({})", ed.s.fuerza().unidad),
             format!("Deriva X por {ex}"),
             format!("Deriva Y por {ey}"),
         ];

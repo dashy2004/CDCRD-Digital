@@ -1,7 +1,7 @@
 //! Reacciones en la base: una fila por caso asignado, el total de las cargas de gravedad, el
 //! factor declarado de cada caso y lo que queda sin papel.
 
-use super::super::numeros::{fijo, lista, o_falta};
+use super::super::numeros::{fijo, lista};
 use super::super::piezas::Columna;
 use super::super::Generador;
 use super::{enumerar, maximo, Edificio};
@@ -47,12 +47,14 @@ impl Generador<'_> {
     pub(super) fn reacciones(&mut self, ed: &Edificio) {
         let casos = casos_de_la_tabla(ed);
         let filas = filas_de_reacciones(ed);
+        let unidad = ed.s.fuerza().unidad;
+        let titulos = ["|FX|", "|FY|", "FZ"].map(|f| format!("{f} ({unidad})"));
         let columnas: [Columna; 5] = [
             ("Caso", 2.6, Izquierda),
             ("Tipo", 5.0, Izquierda),
-            ("|FX| (ton)", 3.2, Centro),
-            ("|FY| (ton)", 3.2, Centro),
-            ("FZ (ton)", 3.2, Centro),
+            (&titulos[0], 3.2, Centro),
+            (&titulos[1], 3.2, Centro),
+            (&titulos[2], 3.2, Centro),
         ];
         self.tabla_o(
             "Reacciones totales en la base por caso de carga",
@@ -176,7 +178,7 @@ impl Generador<'_> {
             .filter_map(|c| {
                 let (componente, valor) = mayor_reaccion(ed, c)?;
                 (valor > REACCION_NULA)
-                    .then(|| format!("{c} ({} ton en {componente})", fijo(valor, 2)))
+                    .then(|| format!("{c} ({} en {componente})", en_fuerza(ed, valor)))
             })
             .collect();
         if sueltos.is_empty() {
@@ -238,6 +240,12 @@ pub(super) fn frase_de_escala(ed: &Edificio) -> Option<String> {
     (!frases.is_empty()).then(|| frases.join(" "))
 }
 
+/// Una fuerza con su unidad, como se escribe en una frase.
+fn en_fuerza(ed: &Edificio, valor: f64) -> String {
+    let fuerza = ed.s.fuerza();
+    format!("{} {}", fuerza.fijo(valor, 2), fuerza.unidad)
+}
+
 /// Los casos de carga de todos los papeles, sin repetir, en el orden de la tabla.
 fn casos_de_la_tabla<'a>(ed: &'a Edificio) -> Vec<&'a str> {
     let mut casos: Vec<&str> = Vec::new();
@@ -257,7 +265,7 @@ fn filas_de_reacciones(ed: &Edificio) -> Vec<Vec<String>> {
     papeles
         .flat_map(|papel| {
             let casos = ed.papeles.de(papel).iter();
-            let total = total_del_papel(ed, papel).map(|t| fila_del_total(papel, t));
+            let total = total_del_papel(ed, papel).map(|t| fila_del_total(ed, papel, t));
             casos.filter_map(move |c| fila_del_caso(ed, c)).chain(total)
         })
         .collect()
@@ -267,17 +275,18 @@ fn filas_de_reacciones(ed: &Edificio) -> Vec<Vec<String>> {
 fn fila_del_caso(ed: &Edificio, caso: &str) -> Option<Vec<String>> {
     let pasos = en_mapa(&ed.e.base, caso).filter(|p| !p.is_empty())?;
     let factor = ed.papeles.factor(caso);
-    let valores = COMPONENTES.map(|c| o_falta(maximo(pasos, c).map(|v| v * factor), 2));
+    let fuerza = ed.s.fuerza();
+    let valores = COMPONENTES.map(|c| fuerza.o_falta(maximo(pasos, c).map(|v| v * factor), 2));
     let nombre = [caso.to_owned(), tipo_de(ed.e, caso).to_owned()];
     Some(nombre.into_iter().chain(valores).collect())
 }
 
-fn fila_del_total(papel: Papel, total: [f64; 3]) -> Vec<String> {
+fn fila_del_total(ed: &Edificio, papel: Papel, total: [f64; 3]) -> Vec<String> {
     let rotulo = [
         format!("Total {}", papel.nombre()),
         "Suma con signo".to_owned(),
     ];
-    let valores = total.map(|v| fijo(v.abs(), 2));
+    let valores = total.map(|v| ed.s.fuerza().fijo(v.abs(), 2));
     rotulo.into_iter().chain(valores).collect()
 }
 

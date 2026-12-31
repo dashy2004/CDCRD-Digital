@@ -1,6 +1,6 @@
 //! Lo que el primer capítulo dice de los bloques: de dónde salen y sus indicadores.
 
-use super::super::numeros::{o_falta, FALTA};
+use super::super::numeros::{o_falta, Magnitud, Sistema, FALTA};
 use super::super::{o_guion, Generador};
 use super::estado::{no_utilizable, NUDOS};
 use super::{centradas, deriva, en_la_base, niveles_con_masa, peso_sismico, programa};
@@ -46,15 +46,15 @@ impl Resumen {
         self.nudos.is_some_and(|n| n > 0) || self.relacion.is_some_and(|r| r > 1.0)
     }
 
-    fn fila(&self, nombre: &str) -> Vec<String> {
+    fn fila(&self, nombre: &str, fuerza: Magnitud) -> Vec<String> {
         let nudos = self.nudos.map(|n| n.to_string());
         vec![
             nombre.replace("Bloque ", ""),
             self.niveles.to_string(),
-            o_falta(self.peso, 0),
+            fuerza.o_falta(self.peso, 0),
             o_falta(self.periodo, 3),
-            o_falta(self.cortantes[0], 1),
-            o_falta(self.cortantes[1], 1),
+            fuerza.o_falta(self.cortantes[0], 1),
+            fuerza.o_falta(self.cortantes[1], 1),
             o_falta(self.derivas[0], 5),
             o_falta(self.derivas[1], 5),
             o_falta(self.relacion, 3),
@@ -95,6 +95,8 @@ pub(in crate::memoria) fn origen(b: &Bloque) -> Vec<Vec<String>> {
 
 impl Generador<'_> {
     pub(in crate::memoria) fn resumen_de_bloques(&mut self) {
+        // Unas unidades mal escritas ya se rechazaron al empezar la memoria.
+        let fuerza = Sistema::de(&self.cfg.unidades).unwrap_or_default().fuerza();
         let resumenes: Vec<(&str, Resumen)> = self
             .datos
             .bloques
@@ -102,18 +104,26 @@ impl Generador<'_> {
             .zip(self.papeles)
             .map(|(b, p)| (b.nombre.as_str(), Resumen::de(&b.etabs, p)))
             .collect();
-        let filas: Vec<Vec<String>> = resumenes.iter().map(|(n, r)| r.fila(n)).collect();
+        let filas: Vec<Vec<String>> = resumenes.iter().map(|(n, r)| r.fila(n, fuerza)).collect();
         let sombreadas: Vec<usize> = (0..resumenes.len())
             .filter(|i| resumenes[*i].1.por_revisar())
             .collect();
+        let unidad = fuerza.unidad;
         let titulos = [
-            format!("V base {} (ton)", self.rotulo_comun(Papel::EspectralX, "X")),
-            format!("V base {} (ton)", self.rotulo_comun(Papel::EspectralY, "Y")),
+            format!(
+                "V base {} ({unidad})",
+                self.rotulo_comun(Papel::EspectralX, "X")
+            ),
+            format!(
+                "V base {} ({unidad})",
+                self.rotulo_comun(Papel::EspectralY, "Y")
+            ),
+            format!("W ({unidad})"),
         ];
         let columnas = centradas([
             ("Bloque", 1.3),
             ("Niveles con masa", 1.6),
-            ("W (ton)", 1.7),
+            (&titulos[2], 1.7),
             ("T modo 1 (s)", 1.7),
             (&titulos[0], 1.9),
             (&titulos[1], 1.9),

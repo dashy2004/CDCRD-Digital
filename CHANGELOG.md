@@ -27,7 +27,7 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
   escala, el viento y la torsión accidental. Se comprueba el tipo de cada caso, las cargas de
   gravedad se suman por papel y lo que queda sin papel o sin comprobar se avisa. Una tabla de
   diseño toda en error o sin revisar no se imprime, y el sismo estático se contrasta con el
-  espectral escalado. Los veredictos del Art. 38 y del escalado se calculan con los números.
+  espectral escalado. Los veredictos del Art. 38 y del escalado se calculan con los números. Con `"unidades": "SI"` esos capítulos se imprimen en kN, MPa y t.
 - Capítulo del modelo de acero desde la lectura de Tekla Structures: resumen, peso por grupo y
   por perfil, materiales, uniones, láminas y fotos, con las sumas comprobadas. Un número que falta
   en el libro es un error o sale como «—», nunca como 0, y se avisa si la exportación quedó a

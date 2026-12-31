@@ -49,6 +49,8 @@ struct Generador<'a> {
     tablas: u32,
     figuras: u32,
     observaciones: Vec<String>,
+    /// De cada figura con poca resolución, su aviso entero y el resumido.
+    figuras_borrosas: Vec<(String, String)>,
     /// Número y título de cada capítulo ya abierto, para decir cuál ocupa un número.
     abiertos: Vec<(String, String)>,
     /// Entrega académica: otra portada y sin firmas.
@@ -83,6 +85,9 @@ pub fn generar(entrada: Entrada) -> Resultado<Generada> {
         carpetas_imagenes,
     } = entrada;
     rechazar_lo_pendiente(cfg, datos)?;
+    // Lo mal escrito en `memoria.json` se dice antes de escribir nada.
+    numeros::Sistema::de(&cfg.unidades)?;
+    cfg.resolucion_minima()?;
     bloques::comprobar(&datos.bloques)?;
     let papeles = datos.bloques.iter().map(Bloque::papeles);
     let papeles = papeles.collect::<Resultado<Vec<_>>>()?;
@@ -103,6 +108,7 @@ pub fn generar(entrada: Entrada) -> Resultado<Generada> {
         tablas: 0,
         figuras: 0,
         observaciones: avisos_de_los_propios,
+        figuras_borrosas: Vec::new(),
         abiertos: Vec::new(),
         academica,
         propios: &propios,
@@ -155,6 +161,7 @@ pub fn generar(entrada: Entrada) -> Resultado<Generada> {
         ultimo = g.capitulos_propios(ultimo, Lugar::AlFinal)?;
     }
     let anexo = g.imagenes_del_anexo();
+    g.observar_figuras_borrosas();
     let observaciones = g.capitulo_observaciones(ultimo + 1);
     g.anexo_de_figuras(anexo);
     g.anexo_de_tablas();

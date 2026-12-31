@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use super::super::numeros::{con_formato, fijo, o_falta, Unidades, FALTA};
+use super::super::numeros::{con_formato, fijo, o_falta, Sistema, Unidades, FALTA};
 use super::super::Generador;
 use super::{centradas, Edificio};
 use crate::etabs::SeccionPortico;
@@ -87,6 +87,13 @@ impl Generador<'_> {
             ("Tu", 1),
             ("factor", 4),
         ];
+        let (tension, momento) = (ed.s.tension(), ed.s.momento());
+        let de_mas = usize::from(ed.s == Sistema::Si);
+        let titulos = [
+            format!("f'c ({})", tension.unidad),
+            format!("T mín. ({})", momento.unidad),
+            format!("T corrida ({})", momento.unidad),
+        ];
         let filas: Vec<Vec<String>> = ed
             .bloque
             .torsion
@@ -94,7 +101,12 @@ impl Generador<'_> {
             .map(|t| {
                 CLAVES
                     .iter()
-                    .map(|(clave, decimales)| con_formato(t.get(*clave), *decimales))
+                    .map(|(clave, decimales)| match *clave {
+                        // En MPa, un f'c sin decimales no distingue dos hormigones.
+                        "fc" => tension.de_hoja(t.get(*clave), *decimales + de_mas),
+                        "Tmin" | "Tu" => momento.de_hoja(t.get(*clave), *decimales),
+                        _ => con_formato(t.get(*clave), *decimales),
+                    })
                     .collect()
             })
             .collect();
@@ -104,11 +116,11 @@ impl Generador<'_> {
             ("h (cm)", 1.2),
             ("hf (cm)", 1.2),
             ("bf (cm)", 1.2),
-            ("f'c (kg/cm²)", 1.6),
+            (&titulos[0], 1.6),
             ("Acp (cm²)", 1.6),
             ("Pcp (cm)", 1.4),
-            ("T mín. (kg·cm)", 2.2),
-            ("T corrida (kg·cm)", 2.4),
+            (&titulos[1], 2.2),
+            (&titulos[2], 2.4),
             ("Factor", 1.5),
         ]);
         self.tabla(

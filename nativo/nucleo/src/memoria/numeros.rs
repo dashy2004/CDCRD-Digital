@@ -45,6 +45,11 @@ impl Hoja<'_> {
         con_formato(self.0.get(clave), decimales)
     }
 
+    /// Como `fijo`, en la unidad en que se imprime esa magnitud.
+    pub fn en(&self, clave: &str, decimales: usize, m: Magnitud) -> String {
+        m.de_hoja(self.0.get(clave), decimales)
+    }
+
     pub fn texto(&self, clave: &str) -> String {
         match self.0.get(clave) {
             None | Some(Value::Null) => FALTA.to_owned(),
@@ -59,6 +64,95 @@ pub(super) fn con_formato(v: Option<&Value>, decimales: usize) -> String {
     match v {
         Some(Value::String(s)) => s.clone(),
         v => o_falta(v.and_then(Value::as_f64), decimales),
+    }
+}
+
+/// Las unidades en que se imprime el capítulo de un edificio. Los datos se guardan y se comparan
+/// siempre en las técnicas (tonf, m); la conversión se hace aquí, sobre el número completo y en
+/// el momento de escribirlo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum Sistema {
+    /// tonf, kgf y cm: las de costumbre.
+    #[default]
+    Tecnico,
+    /// kN, MPa y t.
+    Si,
+}
+
+/// Una magnitud lista para imprimir: su unidad y por cuánto se multiplica el valor guardado.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Magnitud {
+    pub unidad: &'static str,
+    factor: f64,
+}
+
+impl Sistema {
+    /// El de la clave «unidades» de `memoria.json`; vacía, el técnico.
+    pub fn de(nombre: &str) -> Resultado<Self> {
+        match nombre.trim().to_lowercase().as_str() {
+            "" | "tecnicas" | "técnicas" => Ok(Self::Tecnico),
+            "si" => Ok(Self::Si),
+            otra => Err(ErrorNucleo::Entrada(format!(
+                "memoria.json: no existen las unidades «{otra}»; las hay: tecnicas y SI"
+            ))),
+        }
+    }
+
+    fn magnitud(self, tecnica: &'static str, si: &'static str, factor: f64) -> Magnitud {
+        match self {
+            Self::Tecnico => Magnitud {
+                unidad: tecnica,
+                factor: 1.0,
+            },
+            Self::Si => Magnitud { unidad: si, factor },
+        }
+    }
+
+    /// Fuerzas y pesos, guardados en tonf.
+    pub fn fuerza(self) -> Magnitud {
+        self.magnitud("ton", "kN", GRAVEDAD)
+    }
+
+    /// Cargas por área, guardadas en tonf/m².
+    pub fn carga(self) -> Magnitud {
+        self.magnitud("ton/m²", "kN/m²", GRAVEDAD)
+    }
+
+    /// Masas, guardadas en tonf·s²/m.
+    pub fn masa(self) -> Magnitud {
+        self.magnitud("ton·s²/m", "t", GRAVEDAD)
+    }
+
+    /// Tensiones de las hojas de cálculo, que van en kgf/cm².
+    pub fn tension(self) -> Magnitud {
+        self.magnitud("kg/cm²", "MPa", GRAVEDAD / 100.0)
+    }
+
+    /// Momentos de las hojas de cálculo, que van en kgf·cm.
+    pub fn momento(self) -> Magnitud {
+        self.magnitud("kg·cm", "kN·m", GRAVEDAD * 1e-5)
+    }
+}
+
+impl Magnitud {
+    pub fn de(self, x: f64) -> f64 {
+        x * self.factor
+    }
+
+    pub fn fijo(self, x: f64, decimales: usize) -> String {
+        fijo(self.de(x), decimales)
+    }
+
+    pub fn o_falta(self, x: Option<f64>, decimales: usize) -> String {
+        o_falta(x.map(|x| self.de(x)), decimales)
+    }
+
+    /// Un valor de una hoja: convertido si es un número; si la hoja escribió un texto, ese texto.
+    pub fn de_hoja(self, v: Option<&Value>, decimales: usize) -> String {
+        match v.and_then(Value::as_f64) {
+            Some(x) => self.fijo(x, decimales),
+            None => con_formato(v, decimales),
+        }
     }
 }
 

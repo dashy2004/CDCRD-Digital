@@ -1,6 +1,6 @@
 //! Peso sísmico, cortante basal cuasiestático y escalado del análisis espectral.
 
-use super::super::numeros::{fijo, o_falta, Hoja, FALTA};
+use super::super::numeros::{fijo, o_falta, Hoja, Sistema, FALTA};
 use super::super::piezas::Columna;
 use super::super::Generador;
 use super::{centradas, geometria, leida_en_la_base, peso_sismico, Edificio, FICHA};
@@ -15,15 +15,16 @@ const TOLERANCIA_PESO: f64 = 0.02;
 impl Generador<'_> {
     pub(super) fn cuasiestatico(&mut self, ed: &Edificio) {
         let cu = Hoja(&ed.bloque.cuasi);
-        let detallado = self.peso_sismico(&cu);
-        self.ficha_del_cuasiestatico(&cu, detallado);
-        self.escalado(&cu);
+        let detallado = self.peso_sismico(&cu, ed.s);
+        self.ficha_del_cuasiestatico(&cu, detallado, ed.s);
+        self.escalado(&cu, ed.s);
         self.contrastar_escalado(ed, &cu);
         self.contrastar_con_el_modelo(ed, &cu);
     }
 
     /// Carga muerta más cada carga viva por su participación; `false` si la hoja no las separa.
-    fn peso_sismico(&mut self, cu: &Hoja) -> bool {
+    fn peso_sismico(&mut self, cu: &Hoja, s: Sistema) -> bool {
+        let ton = s.fuerza();
         let vivas = [
             (
                 "Carga viva de entrepisos",
@@ -37,7 +38,7 @@ impl Generador<'_> {
         if cu.numero("muerta").is_none() || vivas.iter().all(|v| v.1.is_none()) {
             return false;
         }
-        let muerta = cu.fijo("muerta", 2);
+        let muerta = cu.en("muerta", 2, ton);
         let mut filas = vec![vec![
             "Carga muerta".to_owned(),
             muerta.clone(),
@@ -48,22 +49,26 @@ impl Generador<'_> {
             let participa = carga.zip(phi).map(|(c, f)| c * f);
             vec![
                 rotulo.to_owned(),
-                o_falta(carga, 2),
+                ton.o_falta(carga, 2),
                 o_falta(phi, 2),
-                o_falta(participa, 2),
+                ton.o_falta(participa, 2),
             ]
         }));
         filas.push(vec![
             "Peso sísmico total W".to_owned(),
             String::new(),
             String::new(),
-            cu.fijo("total", 2),
+            cu.en("total", 2, ton),
         ]);
+        let titulos = [
+            format!("Total del edificio ({})", ton.unidad),
+            format!("Entra en W ({})", ton.unidad),
+        ];
         let columnas: [Columna; 4] = [
             ("Carga", 5.6, Izquierda),
-            ("Total del edificio (ton)", 4.0, Centro),
+            (&titulos[0], 4.0, Centro),
             ("Factor de participación φ", 4.0, Centro),
-            ("Entra en W (ton)", 3.6, Centro),
+            (&titulos[1], 3.6, Centro),
         ];
         self.tabla(
             "Peso sísmico: cargas muertas y vivas consideradas",
@@ -78,8 +83,10 @@ impl Generador<'_> {
         true
     }
 
-    fn ficha_del_cuasiestatico(&mut self, cu: &Hoja, detallado: bool) {
+    fn ficha_del_cuasiestatico(&mut self, cu: &Hoja, detallado: bool, s: Sistema) {
         let f = |clave| cu.fijo(clave, 2);
+        let ton = s.fuerza();
+        let peso = |clave| format!("{} {}", cu.en(clave, 2, ton), ton.unidad);
         let participacion = if detallado {
             String::new()
         } else {
@@ -93,12 +100,12 @@ impl Generador<'_> {
         self.ficha_de(
             &[
                 ("Geometría declarada", geometria(cu)),
-                ("Carga muerta", format!("{} ton", f("muerta"))),
+                ("Carga muerta", peso("muerta")),
                 (
                     "Carga viva participante",
-                    format!("{} ton{participacion}", f("viva_part")),
+                    format!("{}{participacion}", peso("viva_part")),
                 ),
-                ("Peso sísmico total W", format!("{} ton", f("total"))),
+                ("Peso sísmico total W", peso("total")),
                 (
                     "Período aproximado",
                     format!(
@@ -118,11 +125,11 @@ impl Generador<'_> {
                 ),
                 (
                     "Cortante basal estático",
-                    format!("Vx = {} ton · Vy = {} ton", f("Vx"), f("Vy")),
+                    format!("Vx = {} · Vy = {}", peso("Vx"), peso("Vy")),
                 ),
                 (
                     "Mínimo para el análisis espectral (65 %)",
-                    format!("Vx = {} ton · Vy = {} ton", f("Vx65"), f("Vy65")),
+                    format!("Vx = {} · Vy = {}", peso("Vx65"), peso("Vy65")),
                 ),
             ],
             FICHA,
@@ -130,7 +137,12 @@ impl Generador<'_> {
         );
     }
 
-    fn escalado(&mut self, cu: &Hoja) {
+    fn escalado(&mut self, cu: &Hoja, s: Sistema) {
+        let ton = s.fuerza();
+        let titulos = [
+            format!("Cortante dinámico ({})", ton.unidad),
+            format!("65 % del estático ({})", ton.unidad),
+        ];
         let filas: Vec<Vec<String>> = DIRECCIONES
             .iter()
             .filter_map(|d| {
@@ -138,8 +150,8 @@ impl Generador<'_> {
                 let comprobacion = cumple_el_minimo(cu, d).map_or(FALTA, comprobacion_de);
                 Some(vec![
                     d.rotulo.to_owned(),
-                    fijo(fuerza, 2),
-                    cu.fijo(d.minimo, 2),
+                    ton.fijo(fuerza, 2),
+                    cu.en(d.minimo, 2, ton),
                     comprobacion.to_owned(),
                     fijo(factor, 4),
                 ])
@@ -147,8 +159,8 @@ impl Generador<'_> {
             .collect();
         let columnas = centradas([
             ("Caso espectral", 3.2),
-            ("Cortante dinámico (ton)", 4.0),
-            ("65 % del estático (ton)", 4.0),
+            (&titulos[0], 4.0),
+            (&titulos[1], 4.0),
             ("Comprobación", 3.0),
             ("Factor a usar", 3.0),
         ]);
@@ -181,11 +193,11 @@ impl Generador<'_> {
             }
             self.observar(ed, format!(
                 "en {}, la hoja de cortante basal comenta «{comentario}» y usa el factor {}; con sus números, el \
-                 cortante dinámico ({} ton) frente al mínimo ({} ton) da «{}»{}.",
+                 cortante dinámico ({}) frente al mínimo ({}) da «{}»{}.",
                 d.rotulo,
                 fijo(factor, 4),
-                fijo(fuerza, 2),
-                fijo(minimo, 2),
+                en_fuerza(ed, fuerza),
+                en_fuerza(ed, minimo),
                 comprobacion_de(cumple),
                 if cumple { String::new() } else { format!(", con factor {}", fijo(necesario, 4)) }
             ));
@@ -203,9 +215,9 @@ impl Generador<'_> {
             };
             if base > 0.0 && (base - hoja).abs() / base > TOLERANCIA_CORTANTE {
                 self.observar(ed, format!(
-                    "la hoja cuasiestática toma {} ton como cortante dinámico de {}, y el reporte de ETABS da {} ton \
+                    "la hoja cuasiestática toma {} como cortante dinámico de {}, y el reporte de ETABS da {} \
                      en la base para ese caso.",
-                    fijo(hoja, 2), ed.papeles.rotulo(d.papel), fijo(base, 2)
+                    en_fuerza(ed, hoja), ed.papeles.rotulo(d.papel), en_fuerza(ed, base)
                 ));
             }
         }
@@ -213,12 +225,12 @@ impl Generador<'_> {
         if let (Some(w), Some(total)) = (del_modelo, cu.numero("total")) {
             if w != 0.0 && total != 0.0 && (w - total).abs() / total > TOLERANCIA_PESO {
                 self.observar(ed, format!(
-                    "el peso sísmico de la hoja cuasiestática ({} ton) difiere del W que ETABS usa en los patrones \
-                     {}/{} ({} ton).",
-                    fijo(total, 2),
+                    "el peso sísmico de la hoja cuasiestática ({}) difiere del W que ETABS usa en los patrones \
+                     {}/{} ({}).",
+                    en_fuerza(ed, total),
                     ed.papeles.rotulo(Papel::EstaticoX),
                     ed.papeles.rotulo(Papel::EstaticoY),
-                    fijo(w, 2)
+                    en_fuerza(ed, w)
                 ));
             }
         }
@@ -252,6 +264,12 @@ impl Generador<'_> {
             cu.fijo("CBX", 3)
         ));
     }
+}
+
+/// Una fuerza con su unidad, como se escribe en una frase.
+fn en_fuerza(ed: &Edificio, valor: f64) -> String {
+    let fuerza = ed.s.fuerza();
+    format!("{} {}", fuerza.fijo(valor, 2), fuerza.unidad)
 }
 
 /// El primero de los dos que trae la hoja.

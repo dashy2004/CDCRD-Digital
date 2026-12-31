@@ -1,4 +1,5 @@
 {
+  "ppp_minimo": 150,
   "tipo_entrega": "academica",
   "academica": {
     "institucion": "Universidad de Ejemplo",

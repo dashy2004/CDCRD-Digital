@@ -42,8 +42,8 @@ impl Generador<'_> {
             vec![
                 nivel.to_owned(),
                 altura,
-                o_falta(masa.map(|m| ed.u.masa_de(m)), 2),
-                o_falta(masa.map(|m| ed.u.peso_de(m)), 1),
+                ed.s.masa().o_falta(masa.map(|m| ed.u.masa_de(m)), 2),
+                ed.s.fuerza().o_falta(masa.map(|m| ed.u.peso_de(m)), 1),
             ]
         };
         let mut filas: Vec<Vec<String>> =
@@ -54,11 +54,15 @@ impl Generador<'_> {
         if masas.contains_key(BASE) {
             filas.push(fila(BASE, FALTA.to_owned()));
         }
+        let de_masa = [
+            format!("Masa ({})", ed.s.masa().unidad),
+            format!("Peso equivalente ({})", ed.s.fuerza().unidad),
+        ];
         let columnas = centradas([
             ("Nivel", 4.0),
             ("Altura (m)", 4.0),
-            ("Masa (ton·s²/m)", 4.6),
-            ("Peso equivalente (ton)", 4.6),
+            (&de_masa[0], 4.6),
+            (&de_masa[1], 4.6),
         ]);
         self.tabla(
             "Niveles del modelo y masa por nivel",
@@ -86,14 +90,20 @@ impl Generador<'_> {
             conjunto.insert(patron, valor * ed.u.carga);
         }
         let patrones: BTreeSet<&str> = conjuntos.values().flat_map(|c| c.keys().copied()).collect();
-        let titulos: Vec<String> = patrones.iter().map(|p| format!("{p} (ton/m²)")).collect();
+        let carga = ed.s.carga();
+        let titulos: Vec<String> = patrones
+            .iter()
+            .map(|p| format!("{p} ({})", carga.unidad))
+            .collect();
         let ancho = 11.2 / titulos.len().max(1) as f64;
         let mut columnas: Vec<Columna> = vec![("Conjunto de carga uniforme", 6.0, Izquierda)];
         columnas.extend(titulos.iter().map(|t| (t.as_str(), ancho, Centro)));
         let filas: Vec<Vec<String>> = conjuntos
             .iter()
             .map(|(nombre, valores)| {
-                let celdas = patrones.iter().map(|p| o_falta(valores.get(p).copied(), 2));
+                let celdas = patrones
+                    .iter()
+                    .map(|p| carga.o_falta(valores.get(p).copied(), 2));
                 std::iter::once((*nombre).to_owned())
                     .chain(celdas)
                     .collect()
@@ -154,8 +164,8 @@ impl Generador<'_> {
                 Some(vec![
                     nombre.clone(),
                     o_falta(q.c, 3),
-                    fijo(w, 2),
-                    o_falta(q.v, 2),
+                    ed.s.fuerza().fijo(w, 2),
+                    ed.s.fuerza().o_falta(q.v, 2),
                 ])
             })
             .collect();
@@ -173,11 +183,13 @@ impl Generador<'_> {
         if filas.is_empty() {
             return;
         }
+        let unidad = ed.s.fuerza().unidad;
+        let de_peso = [format!("W ({unidad})"), format!("V = C·W ({unidad})")];
         let columnas = centradas([
             ("Patrón sísmico estático", 5.0),
             ("Coeficiente C", 4.0),
-            ("W (ton)", 4.1),
-            ("V = C·W (ton)", 4.1),
+            (&de_peso[0], 4.1),
+            (&de_peso[1], 4.1),
         ]);
         self.tabla("Sismo estático por coeficiente", &columnas, &filas, 9.0);
     }

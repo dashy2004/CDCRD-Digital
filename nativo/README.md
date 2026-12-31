@@ -178,6 +178,38 @@ El libro de cargas se suelta igual que los listados. Cada nivel toma las hojas q
 él («Espesor N1» y «Carga N1» para el nivel N1); si no coinciden, se eligen en la lista de la
 izquierda, bajo «Libro de cargas».
 
+### Una memoria desde `memoria.json`
+
+Con capítulos propios, el modelo de acero y sin la descripción automática del proyecto:
+
+```json
+{
+  "capitulos": ["capitulos/01_proyecto.json", "capitulos/02_cargas.json"],
+  "omitir_descripcion": true,
+  "tekla": "tekla/tekla.json",
+  "unidades": "SI",
+  "ppp_minimo": 200
+}
+```
+
+```powershell
+cdcrd memoria memoria.json memoria.docx
+```
+
+- Las rutas son relativas a `memoria.json`.
+- `omitir_descripcion`: no escribe «Descripción del proyecto»; la trae un capítulo propio.
+- `tekla`: la lectura del modelo de acero. Sus fotos van en la misma carpeta.
+- `unidades`: `"SI"` imprime los capítulos de edificio en kN, kN/m², MPa y t; sin la clave, en
+  ton y kg/cm². Las secciones siguen en cm y el acero en cm². Solo cambia lo impreso: lo que
+  se declara, como `peso_en_la_base`, va siempre en toneladas-fuerza.
+- Con edificios de ETABS: `cdcrd memoria fuentes.json memoria.docx --memoria memoria.json`.
+
+El espectro de diseño de un punto del mapa:
+
+```powershell
+cdcrd espectro --lat 18.47 --lon -69.90 --sitio d -o espectro.txt
+```
+
 `cdcrd.exe` hace lo mismo desde la consola:
 
 ```powershell

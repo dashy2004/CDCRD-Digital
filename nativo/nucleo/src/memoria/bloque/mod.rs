@@ -15,7 +15,7 @@ mod secciones;
 
 use std::fmt::Display;
 
-use super::numeros::{Hoja, Unidades};
+use super::numeros::{Hoja, Sistema, Unidades};
 use super::piezas::Columna;
 use super::{o_guion, Generador};
 use crate::bloques::{en_mapa, Bloque, Papel, Papeles};
@@ -38,17 +38,20 @@ struct Edificio<'a> {
     e: &'a Etabs,
     papeles: &'a Papeles,
     u: Unidades,
+    /// En qué unidades se imprime.
+    s: Sistema,
     con_masa: usize,
 }
 
 impl<'a> Edificio<'a> {
-    fn nuevo(bloque: &'a Bloque, papeles: &'a Papeles) -> Resultado<Self> {
+    fn nuevo(bloque: &'a Bloque, papeles: &'a Papeles, s: Sistema) -> Resultado<Self> {
         let e = &bloque.etabs;
         Ok(Self {
             bloque,
             e,
             papeles,
             u: Unidades::de(&e.unidad_long)?,
+            s,
             con_masa: niveles_con_masa(e),
         })
     }
@@ -74,7 +77,8 @@ impl<'g> Generador<'g> {
         bloque: &Bloque,
         papeles: &Papeles,
     ) -> Resultado<()> {
-        let ed = Edificio::nuevo(bloque, papeles)?;
+        let sistema = Sistema::de(&self.cfg.unidades)?;
+        let ed = Edificio::nuevo(bloque, papeles, sistema)?;
         self.abrir_capitulo(&n.to_string(), &format!("{n}  {}", bloque.nombre));
         self.vista_del_modelo(&ed);
         self.ficha_del_modelo(&ed);

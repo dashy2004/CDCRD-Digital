@@ -7,6 +7,7 @@ mod texto;
 use super::Generador;
 use crate::capitulos::citas::identidad;
 use crate::capitulos::{hallar, Bloque, Capitulo, Clase, Figura, Lugar};
+use crate::config::PPP_MINIMO;
 use crate::docx::{estilo, Alineacion, Borde, Ecuacion, Parrafo, Trazo};
 use crate::imagenes::Imagen;
 use crate::{ErrorNucleo, Resultado};
@@ -15,8 +16,6 @@ use texto::{con_tramos, Letra};
 /// Alto máximo de una figura: más alta no deja sitio a su rótulo en la misma página.
 const ALTO_DE_FIGURA_CM: f64 = 17.0;
 const ALTO_SIN_FIGURA_CM: f64 = 7.0;
-/// Puntos por pulgada por debajo de los cuales una figura impresa se ve borrosa.
-const RESOLUCION_MINIMA: f64 = 150.0;
 const CM_POR_PULGADA: f64 = 2.54;
 
 /// Ancho con que se imprime una imagen a la que se pide `ancho_cm` sin pasar de un alto.
@@ -267,16 +266,40 @@ impl<'a> Generador<'a> {
     fn avisar_si_tiene_poca_resolucion(&mut self, c: &Capitulo, f: &Figura, imagen: &Imagen) {
         let ancho_cm = ancho_impreso(imagen, f.ancho_cm, ALTO_DE_FIGURA_CM);
         let resolucion = f64::from(imagen.ancho) * CM_POR_PULGADA / ancho_cm;
-        if resolucion >= RESOLUCION_MINIMA {
+        // Un mínimo mal escrito ya se rechazó al empezar la memoria.
+        let minima = self.cfg.resolucion_minima().unwrap_or(PPP_MINIMO);
+        if resolucion >= minima {
             return;
         }
-        let hacen_falta = (RESOLUCION_MINIMA * ancho_cm / CM_POR_PULGADA).ceil();
-        self.observaciones.push(format!(
+        let hacen_falta = (minima * ancho_cm / CM_POR_PULGADA).ceil();
+        let aviso = format!(
             "Capítulo «{}»: la figura «{}» ({}) se imprime a {resolucion:.0} puntos por pulgada, con sus {} \
-             píxeles de ancho en {ancho_cm:.1} cm; el mínimo es {RESOLUCION_MINIMA:.0}. Use una imagen de al \
+             píxeles de ancho en {ancho_cm:.1} cm; el mínimo es {minima:.0}. Use una imagen de al \
              menos {hacen_falta:.0} píxeles de ancho o imprímala más pequeña.",
             c.titulo, f.titulo, f.ruta, imagen.ancho
-        ));
+        );
+        let resumen = format!("{} ({resolucion:.0}; {hacen_falta:.0} píxeles)", f.ruta);
+        self.figuras_borrosas.push((aviso, resumen));
+    }
+
+    /// Las figuras con poca resolución, en una sola observación: una por figura taparía las demás.
+    pub(super) fn observar_figuras_borrosas(&mut self) {
+        let borrosas = std::mem::take(&mut self.figuras_borrosas);
+        let observacion = match borrosas.as_slice() {
+            [] => return,
+            [(aviso, _)] => aviso.clone(),
+            varias => {
+                let minima = self.cfg.resolucion_minima().unwrap_or(PPP_MINIMO);
+                let resumenes: Vec<&str> = varias.iter().map(|(_, r)| r.as_str()).collect();
+                format!(
+                    "{} figuras se imprimen a menos de {minima:.0} puntos por pulgada. De cada una, su resolución y el \
+                     ancho de imagen que le hace falta: {}.",
+                    varias.len(),
+                    resumenes.join(", ")
+                )
+            }
+        };
+        self.observaciones.push(observacion);
     }
 
     /// La imagen de una figura: junto al archivo del capítulo o donde las demás. Si no se puede

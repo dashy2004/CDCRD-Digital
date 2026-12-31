@@ -109,9 +109,10 @@ Uno por objeto. Un texto suelto en la lista vale como párrafo.
 - `figura`: `ruta` y `titulo` son obligatorios. `ancho_cm`, por defecto 14 y como máximo 17.2.
   `fuente` sale bajo el rótulo y es texto como cualquier otro: puede citar otra figura o llevar
   un dato. Si la imagen falta o no es PNG ni JPEG, queda un espacio reservado y una
-  observación; no detiene la memoria. Tampoco la detiene una imagen con menos de 150 puntos
+  observación; no detiene la memoria. Tampoco la detiene una imagen con menos de 200 puntos
   por pulgada al tamaño con que se imprime: queda una observación con lo que mide y los
-  píxeles que harían falta. La imagen va con su rótulo, y el rótulo con su fuente.
+  píxeles que harían falta. Ese mínimo se cambia en `memoria.json` con `"ppp_minimo": 300`; un
+  valor que no sea un número mayor que cero es un error. La imagen va con su rótulo, y el rótulo con su fuente.
 - En `figura`, `tabla` y `ejemplo` la `clave` va dentro del objeto o a su lado.
 - Una clave desconocida en cualquier objeto es un error: suele ser una errata.
 

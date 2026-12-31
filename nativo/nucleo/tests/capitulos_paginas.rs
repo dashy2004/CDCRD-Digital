@@ -155,10 +155,28 @@ fn una_figura_con_poca_resolucion_queda_como_observacion_y_no_detiene_la_memoria
     assert_eq!(
         g.observaciones,
         ["Capítulo «Vigas»: la figura «Sección ancha» (viga.png) se imprime a 141 puntos por pulgada, con sus 891 \
-          píxeles de ancho en 16.0 cm; el mínimo es 150. Use una imagen de al menos 945 píxeles de ancho o \
+          píxeles de ancho en 16.0 cm; el mínimo es 200. Use una imagen de al menos 1260 píxeles de ancho o \
           imprímala más pequeña."]
     );
     assert_eq!(documento(&g).matches("<w:drawing>").count(), 2);
+}
+
+#[test]
+fn varias_figuras_con_poca_resolucion_van_en_una_sola_observacion() {
+    let p = Proyecto::nuevo("resolucion-varias");
+    copiar_figura(&p);
+    let g = con_capitulo(
+        &p,
+        &json!({"titulo": "Vigas", "contenido": [
+            {"figura": {"ruta": "viga.png", "titulo": "Una", "ancho_cm": 16}},
+            {"figura": {"ruta": "viga.png", "titulo": "Otra", "ancho_cm": 15}}
+        ]}),
+    );
+    assert_eq!(
+        g.observaciones,
+        ["2 figuras se imprimen a menos de 200 puntos por pulgada. De cada una, su resolución y el ancho de imagen \
+          que le hace falta: viga.png (141; 1260 píxeles), viga.png (151; 1182 píxeles)."]
+    );
 }
 
 #[test]
@@ -232,4 +250,26 @@ fn los_archivos_se_toman_del_proyecto_y_no_del_directorio_de_trabajo() {
             "Capítulo «Vigas»: la imagen «{imagen}» de c.json no se encontró."
         )]
     );
+}
+
+#[test]
+fn la_resolucion_minima_de_las_figuras_se_puede_declarar() {
+    let p = Proyecto::nuevo("resolucion-declarada");
+    copiar_figura(&p);
+    let capitulo = json!({"titulo": "Vigas", "contenido": [
+        {"figura": {"ruta": "viga.png", "titulo": "Sección ancha", "ancho_cm": 16}}
+    ]});
+    let archivo = p.escribir("c.json", &capitulo);
+    // 141 puntos por pulgada bastan si se piden 120, y no si se piden 300.
+    let con = |ppp: Value| p.generar(json!({"capitulos": [archivo], "ppp_minimo": ppp}));
+    assert!(con(json!(120)).unwrap().observaciones.is_empty());
+    let exigente = con(json!(300)).unwrap().observaciones.join("\n");
+    assert!(
+        exigente.contains("el mínimo es 300. Use una imagen de al menos 1890 píxeles"),
+        "{exigente}"
+    );
+    for malo in [json!(0), json!(-200)] {
+        let e = con(malo.clone()).map(|_| ()).unwrap_err().to_string();
+        assert!(e.contains("ppp_minimo"), "{malo}: {e}");
+    }
 }

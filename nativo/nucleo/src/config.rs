@@ -16,6 +16,9 @@ pub use propios::{
     Academica, FormatoDeDatos, FormatoDeNumeros, FuenteDeDatos, Indices, Integrante,
 };
 
+/// Puntos por pulgada por debajo de los cuales una figura impresa se ve borrosa.
+pub const PPP_MINIMO: f64 = 200.0;
+
 /// Claves que este programa no usa; se conservan para no perderlas al volver a guardar.
 type Otros = Map<String, Value>;
 
@@ -36,6 +39,13 @@ pub struct Memoria {
     /// en la misma carpeta, con el índice que la lectura nombra.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub tekla: String,
+    /// Unidades en que se imprimen los capítulos de edificio: «SI» (kN, MPa, t) o, vacío, las
+    /// técnicas de costumbre (ton, kg/cm²). Lo que declara el usuario no cambia de unidad.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub unidades: String,
+    /// Puntos por pulgada por debajo de los cuales se avisa de que una figura saldrá borrosa.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ppp_minimo: Option<f64>,
     pub fundaciones: Fundaciones,
     pub anexo_figuras: Vec<Figura>,
     pub observaciones_extra: Vec<String>,
@@ -218,6 +228,8 @@ impl Default for Memoria {
             normas: Vec::new(),
             vistas_bloque: IndexMap::new(),
             tekla: String::new(),
+            unidades: String::new(),
+            ppp_minimo: None,
             fundaciones: Fundaciones::default(),
             anexo_figuras: Vec::new(),
             observaciones_extra: Vec::new(),
@@ -271,6 +283,17 @@ impl Memoria {
                 imagen.to_owned()
             }
         })
+    }
+
+    /// Los puntos por pulgada que se piden a una figura; sin declararlos, los de costumbre.
+    pub fn resolucion_minima(&self) -> Resultado<f64> {
+        match self.ppp_minimo {
+            None => Ok(PPP_MINIMO),
+            Some(ppp) if ppp.is_finite() && ppp > 0.0 => Ok(ppp),
+            Some(ppp) => Err(ErrorNucleo::Entrada(format!(
+                "memoria.json: «ppp_minimo» debe ser un número mayor que cero, y es {ppp}"
+            ))),
+        }
     }
 
     /// Si la entrega es académica: portada de asignatura, sin hoja de control ni firmas.
