@@ -5,6 +5,8 @@ use std::process::ExitCode;
 
 use cdcrd_nucleo::config::Memoria;
 use cdcrd_nucleo::datos::{armar, guardar_json, leer_json, Datos};
+use cdcrd_nucleo::memoria::Entrada;
+use cdcrd_nucleo::proyecto::{Contenido, EXTENSION};
 use cdcrd_nucleo::{memoria, verificaciones, ErrorNucleo, Resultado};
 
 const AYUDA: &str = "\
@@ -14,6 +16,8 @@ cdcrd — cálculo y memoria de CDCRD-Digital, sin internet y sin IA
       Lee los listados de losas declarados en el manifiesto.
   cdcrd memoria <fuentes.json | data.json> <memoria.docx> [--memoria <memoria.json>] [--imagenes <carpeta>]
       Genera el Word. Si memoria.json no existe, lo crea para que se edite.
+  cdcrd memoria <proyecto.cdcrd> <memoria.docx> [--imagenes <carpeta>]
+      Genera el Word de un proyecto guardado desde la ventana, con sus verificaciones.
   cdcrd verificar <verificación> <entrada.json> [-o <salida.json>]
       Comprueba contra el CDCRD. Termina con 0 si CUMPLE o no aplica, y con 1 en los demás casos.
   cdcrd verificaciones
@@ -144,6 +148,12 @@ fn datos_de(entrada: &Path) -> Resultado<Datos> {
 
 fn generar_memoria(entrada: &Path, salida: &Path, o: &Opciones) -> Resultado<ExitCode> {
     comprobar_salida(salida, "docx", entrada)?;
+    if entrada
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION))
+    {
+        return generar_del_proyecto(entrada, salida, o);
+    }
     let datos = datos_de(entrada)?;
     let editable = o
         .memoria
@@ -162,7 +172,40 @@ fn generar_memoria(entrada: &Path, salida: &Path, o: &Opciones) -> Resultado<Exi
     };
     let junto = editable.parent().map(Path::to_path_buf);
     let carpetas: Vec<PathBuf> = o.imagenes.clone().into_iter().chain(junto).collect();
-    let g = memoria::generar_archivo(&cfg, &datos, salida, &carpetas)?;
+    escribir_memoria(
+        Entrada {
+            cfg: &cfg,
+            datos: &datos,
+            verificaciones: &[],
+            carpetas_imagenes: &carpetas,
+        },
+        salida,
+    )
+}
+
+fn generar_del_proyecto(ruta: &Path, salida: &Path, o: &Opciones) -> Resultado<ExitCode> {
+    if o.memoria.is_some() {
+        return Err(ErrorNucleo::Entrada(
+            "el proyecto ya trae los textos de la memoria; quite --memoria".into(),
+        ));
+    }
+    let p = Contenido::abrir(ruta)?;
+    let datos = p.datos()?.unwrap_or_default();
+    let junto = ruta.parent().map(Path::to_path_buf);
+    let carpetas: Vec<PathBuf> = o.imagenes.clone().into_iter().chain(junto).collect();
+    escribir_memoria(
+        Entrada {
+            cfg: &p.memoria,
+            datos: &datos,
+            verificaciones: &p.verificaciones,
+            carpetas_imagenes: &carpetas,
+        },
+        salida,
+    )
+}
+
+fn escribir_memoria(entrada: Entrada, salida: &Path) -> Resultado<ExitCode> {
+    let g = memoria::generar_archivo(entrada, salida)?;
     println!("Memoria en {}", salida.display());
     mostrar("Observaciones", &g.observaciones);
     Ok(ExitCode::SUCCESS)

@@ -9,6 +9,7 @@ pub mod error;
 pub mod imagenes;
 pub mod losas;
 pub mod memoria;
+pub mod proyecto;
 pub mod texto;
 pub mod verificaciones;
 

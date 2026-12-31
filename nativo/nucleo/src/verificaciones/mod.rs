@@ -26,17 +26,22 @@
 #[cfg(test)]
 mod apoyo_pruebas;
 mod cadenas;
+pub mod campos;
 mod cortante_dinamico;
 mod deriva;
 mod irregularidad_torsional;
 mod irregularidades_verticales;
 mod masa_modal;
 mod numeros;
+pub mod presentacion;
 mod zapata;
 
 pub use numeros::redondear;
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use crate::{ErrorNucleo, Resultado};
 
 /// Nombres de las verificaciones, en el orden en que se presentan.
 pub const NOMBRES: [&str; 6] = [
@@ -47,6 +52,52 @@ pub const NOMBRES: [&str; 6] = [
     "irregularidad-torsional",
     "irregularidades-verticales",
 ];
+
+/// Una verificación guardada en el proyecto. El resultado no se guarda: se calcula al usarlo.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Verificacion {
+    /// Uno de `NOMBRES`.
+    pub tipo: String,
+    #[serde(default)]
+    pub nombre: String,
+    #[serde(default)]
+    pub en_memoria: bool,
+    #[serde(default)]
+    pub entrada: Value,
+}
+
+impl Verificacion {
+    pub fn resultado(&self) -> Resultado<Value> {
+        verificar(&self.tipo, &self.entrada).ok_or_else(|| {
+            ErrorNucleo::Entrada(format!("no existe la verificación «{}»", self.tipo))
+        })
+    }
+
+    /// Título de la verificación y el nombre que se le dio.
+    pub fn rotulo(&self) -> String {
+        let titulo = titulo(&self.tipo).unwrap_or(&self.tipo);
+        match self.nombre.trim() {
+            "" => titulo.to_owned(),
+            nombre => format!("{titulo} — {nombre}"),
+        }
+    }
+}
+
+/// Entrada de ejemplo de la verificación `nombre`.
+pub fn ejemplo(nombre: &str) -> Option<Value> {
+    let texto = match nombre {
+        "deriva" => include_str!("../../../ejemplos/deriva.json"),
+        "masa-modal" => include_str!("../../../ejemplos/masa-modal.json"),
+        "cortante-dinamico" => include_str!("../../../ejemplos/cortante-dinamico.json"),
+        "zapata" => include_str!("../../../ejemplos/zapata.json"),
+        "irregularidad-torsional" => include_str!("../../../ejemplos/irregularidad-torsional.json"),
+        "irregularidades-verticales" => {
+            include_str!("../../../ejemplos/irregularidades-verticales.json")
+        }
+        _ => return None,
+    };
+    serde_json::from_str(texto).ok()
+}
 
 /// Corre la verificación `nombre` sobre `entrada`. `None` si el nombre no existe.
 pub fn verificar(nombre: &str, entrada: &Value) -> Option<Value> {

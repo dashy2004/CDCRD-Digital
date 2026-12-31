@@ -3,6 +3,7 @@
 mod capitulos;
 mod frente;
 mod piezas;
+mod verificaciones;
 
 use std::path::{Path, PathBuf};
 
@@ -10,6 +11,7 @@ use crate::config::Memoria;
 use crate::datos::{tiene_contenido, Datos};
 use crate::docx::{Documento, Pagina};
 use crate::imagenes::Imagen;
+use crate::verificaciones::Verificacion;
 use crate::{ErrorNucleo, Resultado};
 
 /// Ancho útil de la página carta con los márgenes de la memoria.
@@ -33,8 +35,24 @@ struct Generador<'a> {
     observaciones: Vec<String>,
 }
 
-/// Genera el documento. Las imágenes se buscan en `carpetas_imagenes`, en orden.
-pub fn generar(cfg: &Memoria, datos: &Datos, carpetas_imagenes: &[PathBuf]) -> Resultado<Generada> {
+/// Lo que se escribe en la memoria.
+#[derive(Clone, Copy)]
+pub struct Entrada<'a> {
+    pub cfg: &'a Memoria,
+    pub datos: &'a Datos,
+    /// Solo se escriben las marcadas para la memoria.
+    pub verificaciones: &'a [Verificacion],
+    /// Carpetas donde se buscan las imágenes, en orden.
+    pub carpetas_imagenes: &'a [PathBuf],
+}
+
+pub fn generar(entrada: Entrada) -> Resultado<Generada> {
+    let Entrada {
+        cfg,
+        datos,
+        verificaciones,
+        carpetas_imagenes,
+    } = entrada;
     rechazar_lo_pendiente(cfg, datos)?;
     let mut g = Generador {
         cfg,
@@ -57,6 +75,9 @@ pub fn generar(cfg: &Memoria, datos: &Datos, carpetas_imagenes: &[PathBuf]) -> R
         g.capitulo_losas(ultimo);
     }
     if g.capitulo_fundaciones(ultimo + 1) {
+        ultimo += 1;
+    }
+    if g.capitulo_verificaciones(ultimo + 1, verificaciones)? {
         ultimo += 1;
     }
     let anexo = g.imagenes_del_anexo();
@@ -150,14 +171,9 @@ impl Generador<'_> {
     }
 }
 
-/// Lee los datos y lo editable, genera la memoria y la escribe en `salida`.
-pub fn generar_archivo(
-    cfg: &Memoria,
-    datos: &Datos,
-    salida: &Path,
-    carpetas_imagenes: &[PathBuf],
-) -> Resultado<Generada> {
-    let generada = generar(cfg, datos, carpetas_imagenes)?;
+/// Genera la memoria y la escribe en `salida`.
+pub fn generar_archivo(entrada: Entrada, salida: &Path) -> Resultado<Generada> {
+    let generada = generar(entrada)?;
     std::fs::write(salida, &generada.docx).map_err(|e| {
         let causa =
             if e.kind() == std::io::ErrorKind::PermissionDenied || e.raw_os_error() == Some(32) {

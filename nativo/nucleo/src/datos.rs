@@ -104,13 +104,37 @@ pub(crate) fn tiene_contenido(v: &Value) -> bool {
 
 /// Lee el listado y el `.DL` de cada nivel.
 pub fn armar_niveles(niveles: &[FuenteNivel]) -> Resultado<Datos> {
+    armar_con_respaldo(niveles, &[])
+}
+
+/// Lee cada nivel; si su listado o su `.DL` ya no está, usa la lectura guardada y lo avisa.
+pub fn armar_con_respaldo(niveles: &[FuenteNivel], guardados: &[Nivel]) -> Resultado<Datos> {
     if niveles.is_empty() {
         return Err(ErrorNucleo::Entrada(
             "no hay ningún nivel de losas que leer".into(),
         ));
     }
-    let leidos: Resultado<Vec<Nivel>> = niveles.iter().map(leer_nivel).collect();
+    let leer = |n: &FuenteNivel| match guardados.iter().find(|g| g.nombre == n.nombre) {
+        Some(g) if falta_un_archivo(n) => Ok(desde_respaldo(g)),
+        _ => leer_nivel(n),
+    };
+    let leidos: Resultado<Vec<Nivel>> = niveles.iter().map(leer).collect();
     Datos::de_niveles(leidos?)
+}
+
+const AVISO_RESPALDO: &str =
+    "no se encontró el listado; se usa la última lectura guardada en el proyecto";
+
+fn falta_un_archivo(n: &FuenteNivel) -> bool {
+    [&n.txt, &n.dl].into_iter().flatten().any(|p| !p.is_file())
+}
+
+fn desde_respaldo(guardado: &Nivel) -> Nivel {
+    let mut nivel = guardado.clone();
+    if !nivel.avisos.iter().any(|a| a == AVISO_RESPALDO) {
+        nivel.avisos.push(AVISO_RESPALDO.to_owned());
+    }
+    nivel
 }
 
 fn leer_nivel(n: &FuenteNivel) -> Resultado<Nivel> {

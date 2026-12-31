@@ -1,17 +1,37 @@
 //! El documento generado: contenido, estructura del paquete y casos que deben detenerlo.
 
 use std::io::{Cursor, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use cdcrd_nucleo::config::{Figura, Fundaciones, Memoria, Par};
 use cdcrd_nucleo::datos::{armar, Datos};
-use cdcrd_nucleo::memoria::generar;
+use cdcrd_nucleo::memoria::{self, Entrada, Generada};
+use cdcrd_nucleo::verificaciones::{ejemplo, Verificacion};
+use cdcrd_nucleo::Resultado;
 use serde_json::json;
 use zip::ZipArchive;
 
 fn demo() -> Datos {
     let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../calculo/memoria-diseno/ejemplo");
     armar(&raiz.join("fuentes.json")).unwrap()
+}
+
+fn generar(cfg: &Memoria, datos: &Datos, carpetas_imagenes: &[PathBuf]) -> Resultado<Generada> {
+    con_verificaciones(cfg, datos, carpetas_imagenes, &[])
+}
+
+fn con_verificaciones(
+    cfg: &Memoria,
+    datos: &Datos,
+    carpetas_imagenes: &[PathBuf],
+    verificaciones: &[Verificacion],
+) -> Resultado<Generada> {
+    memoria::generar(Entrada {
+        cfg,
+        datos,
+        verificaciones,
+        carpetas_imagenes,
+    })
 }
 
 fn parte(docx: &[u8], nombre: &str) -> String {
@@ -178,4 +198,40 @@ fn un_anexo_que_no_sabe_escribir_la_detiene() {
     assert!(e.contains("MIVHED"), "{e}");
     let vacia = Memoria::desde_json(json!({"checklist_mivhed": ""})).unwrap();
     assert!(generar(&vacia, &demo(), &[]).is_ok());
+}
+
+#[test]
+fn las_verificaciones_llevan_sus_datos_y_su_resultado() {
+    let una = |tipo: &str, nombre: &str, en_memoria| Verificacion {
+        tipo: tipo.into(),
+        nombre: nombre.into(),
+        en_memoria,
+        entrada: ejemplo(tipo).unwrap(),
+    };
+    let lista = [
+        una("cortante-dinamico", "Bloque A", true),
+        una("deriva", "Bloque A", true),
+        una("masa-modal", "Oculta", false),
+    ];
+    // Sin losas también hay memoria.
+    let g = con_verificaciones(&Memoria::default(), &Datos::default(), &[], &lista).unwrap();
+    let doc = parte(&g.docx, "word/document.xml");
+    for texto in [
+        "2  Verificaciones normativas",
+        "2.1  Escalado del cortante dinámico — Bloque A",
+        "Vb estático (kN)",
+        "500.0 kN",
+        "Multiplicar las fuerzas del análisis modal por 1.250.",
+        "2.2  Derivas de piso — Bloque A",
+        "Categoría de riesgo",
+        "I o II",
+        "3  Observaciones para revisión",
+    ] {
+        assert!(doc.contains(texto), "falta «{texto}»");
+    }
+    assert!(!doc.contains("Oculta"));
+    assert_eq!(
+        g.observaciones,
+        ["Verificación «Escalado del cortante dinámico — Bloque A»: NO CUMPLE."]
+    );
 }

@@ -4,7 +4,7 @@ use super::{Generador, ANCHO_CM};
 use crate::docx::{estilo, Alineacion, Borde, Celda, Fila, Parrafo, Tabla, Trazo};
 
 /// Columnas de una tabla: título, ancho relativo y alineación.
-pub(super) type Columna = (&'static str, f64, Alineacion);
+pub(super) type Columna<'a> = (&'a str, f64, Alineacion);
 
 pub(super) fn espacio(puntos: f64) -> Parrafo {
     Parrafo::nuevo().alto_exacto(puntos)

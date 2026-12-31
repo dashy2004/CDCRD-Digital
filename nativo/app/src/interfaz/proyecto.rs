@@ -188,7 +188,15 @@ impl Proyecto {
             .flatten()
             .map(Path::to_path_buf)
             .collect();
-        let g = memoria::generar_archivo(&self.cfg, datos, salida, &carpetas)?;
+        let g = memoria::generar_archivo(
+            memoria::Entrada {
+                cfg: &self.cfg,
+                datos,
+                verificaciones: &[],
+                carpetas_imagenes: &carpetas,
+            },
+            salida,
+        )?;
         let editable = al_lado(salida, "memoria");
         guardar_json(&al_lado(salida, "data"), datos)?;
         guardar_json(&editable, &self.cfg)?;
