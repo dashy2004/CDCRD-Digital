@@ -16,7 +16,7 @@ use crate::comprobar_salida;
 const RENGLONES: usize = 15;
 
 /// Reparte los argumentos entre las opciones que se admiten; cada una recibe los que la siguen.
-fn opciones<'a>(
+pub(crate) fn opciones<'a>(
     argumentos: &[&'a str],
     admitidas: &[&str],
 ) -> Resultado<BTreeMap<String, Vec<&'a str>>> {
