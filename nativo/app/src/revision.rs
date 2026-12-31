@@ -113,6 +113,12 @@ fn mostrar_comparacion(r: &Comparacion) {
         &r.solo_espacio,
     );
     lista("Avisos", &r.avisos);
+    if r.solidos_regrabados > 0 {
+        println!(
+            "Sólidos regrabados con la misma forma: {}",
+            r.solidos_regrabados
+        );
+    }
     if r.son_iguales() {
         println!("No hay diferencias.");
     }

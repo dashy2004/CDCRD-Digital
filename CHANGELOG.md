@@ -20,7 +20,7 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
 - El libro de cargas de Excel entra en la memoria con su capítulo y se cruza con cada listado:
   luces, espesores y cargas que no cuadran quedan en las observaciones.
 - `cdcrd comparar`: qué objetos faltan, son nuevos o cambian entre dos versiones de un DXF, con
-  archivos de cientos de MB.
+  archivos de cientos de MB. Los sólidos se comparan por su forma, no por sus bytes.
 - `cdcrd auditar`: revisa la tabla de piezas de un modelo sin abrir Revit (cortes por nivel, tipos,
   marcas y piezas repetidas entre modelos).
 - Un proyecto se guarda en un solo archivo `.cdcrd`, con sus losas, verificaciones y textos. Las

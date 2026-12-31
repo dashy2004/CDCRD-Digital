@@ -14,6 +14,7 @@ pub mod losas;
 pub mod memoria;
 pub mod piezas;
 pub mod proyecto;
+mod solidos;
 pub mod texto;
 pub mod verificaciones;
 

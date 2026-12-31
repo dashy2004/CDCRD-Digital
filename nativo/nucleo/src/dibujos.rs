@@ -12,6 +12,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
+use crate::solidos::{self, Diferencia};
 use crate::texto::decodificar;
 use crate::{ErrorNucleo, Resultado};
 
@@ -31,7 +32,6 @@ const SECCION_DE_SOLIDOS: &str = "ACDSDATA";
 const REGISTRO_DE_SOLIDO: &[u8] = b"ACDSRECORD";
 const DUENO_DEL_SOLIDO: u16 = 320;
 const DATOS_BINARIOS: u16 = 310;
-const CAMBIO_DE_SOLIDO: &str = "geometría del sólido";
 const MARCA_BINARIA: &[u8] = b"AutoCAD Binary DXF";
 
 /// Lo que la comparación no mira, para decirlo siempre junto al resultado.
@@ -71,6 +71,8 @@ pub struct Comparacion {
     /// Solo cambia el espacio modelo o presentación. Suele venir de guardar con otra lámina a la
     /// vista, sin que nadie tocara el objeto.
     pub solo_espacio: Vec<Objeto>,
+    /// Sólidos con otros bytes y la misma forma: solo se volvieron a guardar.
+    pub solidos_regrabados: usize,
     pub avisos: Vec<String>,
 }
 
@@ -103,26 +105,26 @@ pub fn comparar(antes: &Path, despues: &Path, tolerancia: f64) -> Resultado<Comp
         avisos: avisos(&a, &b),
         ..Comparacion::default()
     };
-    let (mut fa, mut fb) = (abrir(antes)?, abrir(despues)?);
+    let mut par = Par {
+        antes: Lado::abrir(antes, &a)?,
+        despues: Lado::abrir(despues, &b)?,
+    };
     let ids: BTreeSet<u64> = a.fichas.keys().chain(b.fichas.keys()).copied().collect();
     for id in ids {
         match (a.fichas.get(&id), b.fichas.get(&id)) {
             (Some(x), Some(y)) if a.tipo(x) == b.tipo(y) => {
-                let mismo_solido = a.solidos.get(&id) == b.solidos.get(&id);
-                if mismo_solido && x.huella == y.huella && x.largo == y.largo {
+                let solido = par.solido(id)?;
+                r.solidos_regrabados += usize::from(solido == Some(Diferencia::Ninguna));
+                let solido = solido.and_then(cambio_del_solido);
+                if solido.is_none() && x.sitio.igual(&y.sitio) {
                     continue;
                 }
-                let campos = (
-                    campos_de(&mut fa, x).map_err(|e| ErrorNucleo::archivo(antes, e))?,
-                    campos_de(&mut fb, y).map_err(|e| ErrorNucleo::archivo(despues, e))?,
-                );
+                let campos = (par.antes.campos(&x.sitio)?, par.despues.campos(&y.sitio)?);
                 let codigos = codigos_distintos(a.tipo(x), &campos.0, &campos.1, tolerancia);
-                if codigos.is_empty() && mismo_solido {
-                    if enlaces(&campos.0) != enlaces(&campos.1) {
-                        r.solo_enlaces.push(b.objeto(id, y));
-                    }
-                } else {
-                    r.anotar(b.objeto(id, y), &codigos, mismo_solido);
+                if !codigos.is_empty() || solido.is_some() {
+                    r.anotar(b.objeto(id, y), &codigos, solido);
+                } else if enlaces(&campos.0) != enlaces(&campos.1) {
+                    r.solo_enlaces.push(b.objeto(id, y));
                 }
             }
             // El mismo identificador en otro tipo de objeto es otro objeto.
@@ -135,18 +137,98 @@ pub fn comparar(antes: &Path, despues: &Path, tolerancia: f64) -> Resultado<Comp
     Ok(r)
 }
 
+/// Los dos archivos abiertos, para volver a leer lo que difiere.
+struct Par<'a> {
+    antes: Lado<'a>,
+    despues: Lado<'a>,
+}
+
+struct Lado<'a> {
+    ruta: &'a Path,
+    archivo: File,
+    indice: &'a Indice,
+}
+
+impl<'a> Lado<'a> {
+    fn abrir(ruta: &'a Path, indice: &'a Indice) -> Resultado<Self> {
+        Ok(Self {
+            ruta,
+            archivo: abrir(ruta)?,
+            indice,
+        })
+    }
+
+    fn campos(&mut self, s: &Sitio) -> Resultado<Vec<Campo>> {
+        campos_de(&mut self.archivo, s).map_err(|e| ErrorNucleo::archivo(self.ruta, e))
+    }
+
+    fn solidos(&self, id: u64) -> &'a [Sitio] {
+        self.indice.solidos.get(&id).map_or(&[], Vec::as_slice)
+    }
+
+    fn bytes(&mut self, s: &Sitio) -> Resultado<Option<Vec<u8>>> {
+        Ok(bytes_de(&self.campos(s)?))
+    }
+}
+
+impl Par<'_> {
+    /// Diferencia entre los sólidos guardados aparte; `None` si no hay o son los mismos bytes.
+    fn solido(&mut self, id: u64) -> Resultado<Option<Diferencia>> {
+        let (a, b) = (self.antes.solidos(id), self.despues.solidos(id));
+        if a.len() != b.len() {
+            // Puede ser el mismo sólido guardado de otra manera, dentro del objeto o aparte.
+            return Ok(Some(Diferencia::SinEntender));
+        }
+        let mut peor = None;
+        for (x, y) in a.iter().zip(b).filter(|(x, y)| !x.igual(y)) {
+            let d = match (self.antes.bytes(x)?, self.despues.bytes(y)?) {
+                (Some(x), Some(y)) if x == y => continue,
+                (Some(x), Some(y)) => solidos::comparar(&x, &y),
+                _ => None,
+            };
+            peor = peor.max(Some(d.unwrap_or(Diferencia::SinEntender)));
+        }
+        Ok(peor)
+    }
+}
+
+fn cambio_del_solido(d: Diferencia) -> Option<&'static str> {
+    match d {
+        Diferencia::Ninguna => None,
+        Diferencia::Atributos => Some("datos que cuelgan del sólido, no su forma"),
+        Diferencia::SinEntender => Some("datos del sólido, sin poder comprobar si cambia su forma"),
+        Diferencia::Forma => Some("geometría del sólido"),
+    }
+}
+
+/// Los datos binarios de un registro, escritos en hexadecimal.
+fn bytes_de(campos: &[Campo]) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    for (_, valor) in campos.iter().filter(|(c, _)| *c == DATOS_BINARIOS) {
+        let cifras: Option<Vec<u8>> = valor
+            .trim()
+            .chars()
+            .map(|c| c.to_digit(16).map(|d| d as u8))
+            .collect();
+        for par in cifras?.chunks(2) {
+            let [alto, bajo] = par else { return None };
+            bytes.push(alto << 4 | bajo);
+        }
+    }
+    Some(bytes)
+}
+
 impl Comparacion {
-    fn anotar(&mut self, objeto: Objeto, codigos: &BTreeSet<u16>, mismo_solido: bool) {
-        if mismo_solido && codigos.iter().all(|c| ESPACIO.contains(c)) {
+    fn anotar(&mut self, objeto: Objeto, codigos: &BTreeSet<u16>, solido: Option<&str>) {
+        if solido.is_none() && codigos.iter().all(|c| ESPACIO.contains(c)) {
             self.solo_espacio.push(objeto);
         } else if es_propio(&objeto.tipo) {
             self.propios_distintos.push(objeto);
         } else {
-            let solido = (!mismo_solido).then(|| CAMBIO_DE_SOLIDO.to_owned());
             let cambios: BTreeSet<String> = codigos
                 .iter()
                 .map(|c| nombre_de(*c))
-                .chain(solido)
+                .chain(solido.map(str::to_owned))
                 .collect();
             self.cambian.push(Cambio {
                 objeto,
@@ -188,10 +270,22 @@ fn avisos(a: &Indice, b: &Indice) -> Vec<String> {
 
 /// Dónde está un objeto en el archivo y la huella de su contenido.
 struct Ficha {
+    sitio: Sitio,
+    grupo: u32,
+}
+
+/// Un tramo del archivo y la huella de su contenido.
+#[derive(Clone, Copy)]
+struct Sitio {
     huella: u64,
     desde: u64,
     largo: u64,
-    grupo: u32,
+}
+
+impl Sitio {
+    fn igual(&self, otro: &Self) -> bool {
+        self.huella == otro.huella && self.largo == otro.largo
+    }
 }
 
 /// Tipo, capa y si está dentro de un bloque.
@@ -202,8 +296,8 @@ struct Indice {
     fichas: HashMap<u64, Ficha>,
     grupos: Vec<Grupo>,
     numeros: HashMap<Grupo, u32>,
-    /// Huella de la geometría guardada aparte, por identificador del sólido.
-    solidos: HashMap<u64, u64>,
+    /// Registros con la geometría guardada aparte, por identificador del sólido.
+    solidos: HashMap<u64, Vec<Sitio>>,
     sin_identificador: usize,
     repetidos: usize,
 }
@@ -224,7 +318,7 @@ impl Indice {
         let mut seccion: Option<String> = None;
         let mut abre_seccion = false;
         let mut objeto: Option<EnCurso> = None;
-        let mut solido: Option<(Option<u64>, DefaultHasher)> = None;
+        let mut solido: Option<(Option<u64>, DefaultHasher, u64)> = None;
         loop {
             let inicio = pares.posicion;
             let Some(codigo) = pares.siguiente()? else {
@@ -238,10 +332,12 @@ impl Indice {
                 if let Some(o) = objeto.take() {
                     indice.guardar(o, inicio, seccion.as_deref() == Some("BLOCKS"));
                 }
-                if let Some((Some(id), huella)) = solido.take() {
-                    // Si un sólido tuviera varios registros, cuentan todos.
-                    let h = indice.solidos.entry(id).or_default();
-                    *h = h.rotate_left(1) ^ huella.finish();
+                if let Some((Some(id), huella, desde)) = solido.take() {
+                    indice.solidos.entry(id).or_default().push(Sitio {
+                        huella: huella.finish(),
+                        desde,
+                        largo: inicio - desde,
+                    });
                 }
                 abre_seccion = false;
                 match valor.trim_ascii() {
@@ -249,7 +345,7 @@ impl Indice {
                     b"SECTION" => abre_seccion = true,
                     b"ENDSEC" => seccion = None,
                     REGISTRO_DE_SOLIDO if seccion.as_deref() == Some(SECCION_DE_SOLIDOS) => {
-                        solido = Some((None, DefaultHasher::new()));
+                        solido = Some((None, DefaultHasher::new(), pares.posicion));
                     }
                     tipo if matches!(seccion.as_deref(), Some("ENTITIES" | "BLOCKS")) => {
                         objeto = Some(EnCurso {
@@ -274,7 +370,7 @@ impl Indice {
                 } else if codigo == CAPA && o.capa.is_none() {
                     o.capa = Some(decodificar(valor));
                 }
-            } else if let Some((id, huella)) = &mut solido {
+            } else if let Some((id, huella, _)) = &mut solido {
                 match codigo {
                     DUENO_DEL_SOLIDO if id.is_none() => *id = identificador_de(valor),
                     DATOS_BINARIOS => huella.write(valor),
@@ -294,9 +390,11 @@ impl Indice {
             Entry::Occupied(_) => self.repetidos += 1,
             Entry::Vacant(v) => {
                 v.insert(Ficha {
-                    huella: o.huella.finish(),
-                    desde: o.desde,
-                    largo: hasta - o.desde,
+                    sitio: Sitio {
+                        huella: o.huella.finish(),
+                        desde: o.desde,
+                        largo: hasta - o.desde,
+                    },
                     grupo,
                 });
             }
@@ -425,9 +523,9 @@ fn codigo_de(linea: &[u8]) -> Option<u16> {
 
 type Campo = (u16, String);
 
-fn campos_de(archivo: &mut File, f: &Ficha) -> std::io::Result<Vec<Campo>> {
-    archivo.seek(SeekFrom::Start(f.desde))?;
-    let mut lector = BufReader::new(archivo.take(f.largo));
+fn campos_de(archivo: &mut File, s: &Sitio) -> std::io::Result<Vec<Campo>> {
+    archivo.seek(SeekFrom::Start(s.desde))?;
+    let mut lector = BufReader::new(archivo.take(s.largo));
     let (mut codigo, mut valor) = (Vec::new(), Vec::new());
     let mut campos = Vec::new();
     while leer_linea(&mut lector, &mut codigo)? > 0 {
@@ -445,8 +543,26 @@ fn es_enlace(codigo: u16) -> bool {
     matches!(codigo, 102 | 320..=369 | 390..=399 | 480 | 481 | 1005)
 }
 
-fn sin_enlaces(campos: &[Campo]) -> Vec<&Campo> {
-    campos.iter().filter(|(c, _)| !es_enlace(*c)).collect()
+/// Lo que se compara de un objeto: sin enlaces ni valores por defecto.
+fn comparables<'a>(tipo: &str, campos: &'a [Campo]) -> Vec<&'a Campo> {
+    campos
+        .iter()
+        .filter(|(c, v)| !es_enlace(*c) && !es_por_defecto(tipo, *c, v))
+        .collect()
+}
+
+/// Valores que la referencia de DXF permite omitir: unos programas los escriben y otros no.
+fn es_por_defecto(tipo: &str, codigo: u16, valor: &str) -> bool {
+    let por_defecto = match (tipo, codigo) {
+        ("LWPOLYLINE", 38 | 40..=43 | 70) => 0.0,
+        ("MTEXT", 48) => return false, // ahí es el ancho de columna
+        (_, 39 | 60 | 67 | 210 | 220) => 0.0,
+        (_, 48 | 230) => 1.0,
+        (_, 62) => 256.0,
+        (_, 370) => -1.0,
+        _ => return false,
+    };
+    !es_propio(tipo) && valor.trim().parse() == Ok(por_defecto)
 }
 
 fn enlaces(campos: &[Campo]) -> Vec<&Campo> {
@@ -459,7 +575,7 @@ fn es_propio(tipo: &str) -> bool {
 
 /// Códigos cuyo valor cambia, sin contar los enlaces. Cero es «los mismos datos en otro orden».
 fn codigos_distintos(tipo: &str, a: &[Campo], b: &[Campo], tolerancia: f64) -> BTreeSet<u16> {
-    let (a, b) = (&sin_enlaces(a), &sin_enlaces(b));
+    let (a, b) = (&comparables(tipo, a), &comparables(tipo, b));
     let igual = |codigo, x: &str, y: &str| {
         x == y || son_iguales(codigo, x, y, tolerancia_de(tipo, codigo, tolerancia))
     };
@@ -484,7 +600,9 @@ fn codigos_distintos(tipo: &str, a: &[Campo], b: &[Campo], tolerancia: f64) -> B
         })
         .copied()
         .collect();
-    if distintos.is_empty() {
+    // El orden solo dice algo si hay datos repetidos, como los vértices. La marca 100 no es un dato.
+    let hay_repetidos = de_a.iter().any(|(c, v)| *c != 100 && v.len() > 1);
+    if distintos.is_empty() && hay_repetidos {
         BTreeSet::from([0])
     } else {
         distintos

@@ -175,6 +175,28 @@ fn un_objeto_de_civil_3d_que_difiere_se_dice_sin_interpretarlo() {
 }
 
 #[test]
+fn un_valor_por_defecto_escrito_u_omitido_es_lo_mismo() {
+    let t = Temporal::nueva("defecto");
+    let con = |tipo: &str, x: &str| plano(&[objeto(tipo, "A1", "0", x)]);
+    for (tipo, antes, despues, iguales) in [
+        ("LWPOLYLINE", "43 0.0|10 0|20 0", "10 0|20 0", true),
+        ("LWPOLYLINE", "43 0.5|10 0|20 0", "10 0|20 0", false),
+        (
+            "LINE",
+            "370    -1|10 0|210 0.0|220 0.0|230 1.0",
+            "10 0",
+            true,
+        ),
+        ("LINE", "10 0|210 0.0|220 0.0|230 -1.0", "10 0", false),
+        ("CIRCLE", "10 0|40 0.0", "10 0", false),
+        ("LINE", "62 3|6 EJE|10 0", "6 EJE|62 3|10 0", true),
+    ] {
+        let r = t.comparar(&con(tipo, antes), &con(tipo, despues));
+        assert_eq!(r.son_iguales(), iguales, "{tipo}: {antes} → {despues}");
+    }
+}
+
+#[test]
 fn ve_el_cambio_de_un_solido_guardado_aparte() {
     let t = Temporal::nueva("solido");
     let con = |x: f64, datos: &str| {
@@ -188,13 +210,15 @@ fn ve_el_cambio_de_un_solido_guardado_aparte() {
     assert!(t
         .comparar(&con(1.0, "00FF"), &con(1.0, "00FF"))
         .son_iguales());
+    // Los mismos datos con otro fin de línea o partidos de otra manera no son un cambio.
+    let otro = con(1.0, "00\n310\nFF").replace('\n', "\r\n");
+    let r = t.comparar(&con(1.0, "00FF"), &otro);
+    assert!(r.son_iguales() && r.solidos_regrabados == 0);
     let r = t.comparar(&con(1.0, "00FF"), &con(1.0, "00FE"));
-    assert_eq!(r.cambian[0].cambios, ["geometría del sólido"]);
+    let cambio = "datos del sólido, sin poder comprobar si cambia su forma";
+    assert_eq!(r.cambian[0].cambios, [cambio]);
     let r = t.comparar(&con(1.0, "00FF"), &con(2.0, "00FE"));
-    assert_eq!(
-        r.cambian[0].cambios,
-        ["escala del tipo de línea", "geometría del sólido"]
-    );
+    assert_eq!(r.cambian[0].cambios, [cambio, "escala del tipo de línea"]);
 }
 
 #[test]

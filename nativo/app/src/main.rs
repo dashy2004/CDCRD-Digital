@@ -51,6 +51,10 @@ fn main() -> ExitCode {
 
 fn ejecutar(argumentos: &[String]) -> Resultado<ExitCode> {
     let a: Vec<&str> = argumentos.iter().map(String::as_str).collect();
+    if a.iter().any(|x| matches!(*x, "--help" | "-h")) {
+        print!("{AYUDA}");
+        return Ok(ExitCode::SUCCESS);
+    }
     match a.as_slice() {
         ["datos", fuentes, salida] => leer_datos(Path::new(fuentes), Path::new(salida)),
         ["memoria", entrada, salida, opciones @ ..] => generar_memoria(
@@ -77,7 +81,7 @@ fn ejecutar(argumentos: &[String]) -> Resultado<ExitCode> {
             println!("cdcrd {}", env!("CARGO_PKG_VERSION"));
             Ok(ExitCode::SUCCESS)
         }
-        [] | ["--help" | "-h" | "ayuda"] => {
+        [] | ["ayuda"] => {
             print!("{AYUDA}");
             Ok(ExitCode::SUCCESS)
         }
@@ -271,6 +275,19 @@ fn mostrar(titulo: &str, textos: &[String]) {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn la_ayuda_vale_detras_de_cualquier_orden() {
+        for a in [
+            &["auditar", "--help"][..],
+            &["comparar", "-h"],
+            &["ayuda"],
+            &[],
+        ] {
+            let a: Vec<String> = a.iter().map(|x| (*x).to_owned()).collect();
+            assert!(ejecutar(&a).is_ok(), "{a:?}");
+        }
+    }
 
     #[test]
     fn la_salida_no_puede_pisar_la_entrada() {

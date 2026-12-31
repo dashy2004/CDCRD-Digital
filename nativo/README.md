@@ -96,6 +96,11 @@ segundos. Un DWG se guarda antes como DXF. Límites:
   datos que un programa guarda fuera del objeto.
 - `--tolerancia` vale para las posiciones, no para ángulos, escalas ni curvaturas.
 - De los objetos de Civil 3D dice si difieren, no en qué.
+- Los sólidos se comparan por su forma y su posición, no por sus bytes, que cambian al guardar.
+  Los que solo se volvieron a guardar se cuentan aparte. Está probado con sólidos escritos por
+  AutoCAD (ASM 232) y por ODA. Uno que no se pueda leer sale como cambio sin comprobar.
+- Un valor por defecto escrito en un archivo y omitido en el otro cuenta como igual, solo en los
+  más comunes: ancho de polilínea, elevación, grosor, color, escala de línea y normal.
 
 ### Auditar las piezas de un modelo
 
