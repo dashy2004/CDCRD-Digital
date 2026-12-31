@@ -23,7 +23,6 @@ incrustan al compilar desde `datos/machine/`, que sigue siendo la única fuente.
 - Cargas desde Excel y resultados de ETABS y de SAFE. Si los datos los traen, la aplicación
   se detiene y lo dice; para esas memorias use `calculo/memoria-diseno`.
 - El motor de elementos finitos de EstructurasRD.
-- Paquete de instalación.
 
 ## Límites conocidos de la zapata
 
@@ -45,6 +44,8 @@ Lo que el modelo no alcanza queda INCOMPLETO, no CUMPLE:
 - Transcribe los tres decimales del listado; el Python redondea a dos.
 
 ## Uso
+
+Para instalarla, vea [instalador/README.md](instalador/README.md).
 
 `cdcrd-ventana.exe` abre la interfaz. En «Losas y memoria» suelte los `.TXT` y complete los
 datos del documento; en «Verificaciones» agregue las que necesite. «Guardar» reúne todo en un

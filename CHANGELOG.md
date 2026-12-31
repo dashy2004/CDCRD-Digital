@@ -15,6 +15,10 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
   sin Python y sin asistente de IA. Lee los listados de losas, corre seis verificaciones contra
   el CDCRD y escribe la memoria de cálculo en Word. Los límites normativos salen de
   `datos/machine/`. Aún no lee cargas de Excel ni resultados de ETABS y SAFE.
+- Un proyecto se guarda en un solo archivo `.cdcrd`, con sus losas, verificaciones y textos. Las
+  verificaciones se llenan en formularios o se pegan de Excel, y entran como capítulo en la memoria.
+- Instalador para Windows (`nativo/instalador/`): por usuario, sin administrador, asocia `.cdcrd`
+  y al desinstalar no toca proyectos ni documentos. Sin firmar.
 
 ### Verificaciones de edificio
 
