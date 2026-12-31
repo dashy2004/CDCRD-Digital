@@ -87,7 +87,10 @@ que es lo que el código publica y lo que lee cualquiera en la figura. La otra l
 uniforme de 0.02 g anclado en 0.90, 1.00 y 1.10) daría, por ejemplo, Ss ≈ 0.74 g en vez de
 0.63 g en Santo Domingo. La orden avisa cuando el punto cae en un tramo de 0.04 g.
 
-Otros tres rótulos de curvas finas fijan su puesto: 0.62 y 0.80 y 1.15 en Ss.
+Otros tres rótulos de curvas finas fijan su puesto: 0.62, 0.80 y 1.15 en Ss. El de 0.62 está
+en la tercera curva fina por debajo de la maestra de 0.70; contando de 0.02 en 0.02 desde 0.70
+esa curva sería la de 0.64. Alrededor de Santo Domingo, por eso, seguir el rótulo da unos
+0.02 g menos que contar curvas: el margen de lectura de Ss ahí es de 0.62 a 0.65 g.
 
 ## Superficie e interpolación
 
