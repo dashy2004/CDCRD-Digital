@@ -1,5 +1,6 @@
 //! Consola de CDCRD-Digital: lee losas, verifica contra el CDCRD y genera la memoria.
 
+mod espectro;
 mod revision;
 
 use std::path::{Path, PathBuf};
@@ -37,6 +38,11 @@ cdcrd — cálculo y memoria de CDCRD-Digital, sin internet y sin IA
   cdcrd auditar <piezas.csv> --niveles <z1> <z2>… [--ajenos <nivel>…] [--otro <otro.csv>] [-o <informe.json>]
       Busca piezas que cruzan un nivel, sin tipo, sin marca o repetidas en otro modelo.
       Las elevaciones van en m. Termina con 0 si no hay hallazgos y con 1 si los hay.
+  cdcrd espectro (--lat <lat> --lon <lon> | --lugar <cabecera>) --sitio <A-E> [--codigo cdcrd|r001]
+                 [--r001-por tabla|mapa] [-o <espectro.json | espectro.txt>]
+      Espectro elástico de diseño de un punto, leído de las Figuras 3 a 6 del CDCRD. Con r001
+      da el del reglamento anterior para comparar. El .txt son dos columnas, período en s y
+      aceleración en g, sin encabezado: lo que importa ETABS como «Period vs Value».
   cdcrd --version
 ";
 
@@ -82,6 +88,7 @@ fn ejecutar(argumentos: &[String]) -> Resultado<ExitCode> {
         }
         ["comparar", antes, despues, opciones @ ..] => revision::comparar(antes, despues, opciones),
         ["auditar", tabla, opciones @ ..] => revision::auditar(tabla, opciones),
+        ["espectro", opciones @ ..] => espectro::espectro(opciones),
         ["--version"] => {
             println!("cdcrd {}", env!("CARGO_PKG_VERSION"));
             Ok(ExitCode::SUCCESS)

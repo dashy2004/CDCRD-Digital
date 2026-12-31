@@ -1,0 +1,61 @@
+{
+ "parametro": "espectro_r001",
+ "descripcion": "Parámetros del espectro del Reglamento R-001 (2011), para comparar con el CDCRD",
+ "fuente": {
+  "documento": "R-001, Reglamento para el análisis y diseño sísmico de estructuras (Decreto 201-11)",
+  "articulos": ["8", "9", "21", "34"],
+  "tablas": ["1", "4", "5", "6"],
+  "paginas_pdf": [10, 11, 17, 23, 24],
+  "paginas_impresas": [6, 7, 13, 19, 20],
+  "sha256": "79a4e85c4e9783a15ba2301c2f9ec9fbf3aba1c19e129df1ebaead97c5983535",
+  "metodo": "lectura de la página del PDF oficial, cotejada con el texto extraído",
+  "fecha_extraccion": "2026-12-31"
+ },
+ "zonas": {
+  "umbral_ss_g": 0.95,
+  "I": {"Ss": 1.55, "S1": 0.75},
+  "II": {"Ss": 0.95, "S1": 0.55}
+ },
+ "Fa": {
+  "indexado_por": "Ss",
+  "puntos_Ss": [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9],
+  "nota_ultimo_punto": ">=0.90",
+  "clases": {
+   "A": [0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8],
+   "B": [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+   "C": [1.2, 1.2, 1.2, 1.2, 1.1, 1.0, 1.0],
+   "D": [1.6, 1.5, 1.4, 1.3, 1.2, 1.2, 1.2],
+   "E": [2.3, 2.0, 1.7, 1.5, 1.3, 1.1, 1.0],
+   "F": "análisis dinámico del suelo (nota b)"
+  }
+ },
+ "Fv": {
+  "indexado_por": "S1",
+  "puntos_S1": [0.2, 0.3, 0.4, 0.5],
+  "nota_ultimo_punto": ">=0.50",
+  "clases": {
+   "A": [0.8, 0.8, 0.8, 0.8],
+   "B": [1.0, 1.0, 1.0, 1.0],
+   "C": [1.6, 1.5, 1.4, 1.3],
+   "D": [2.0, 1.8, 1.6, 1.5],
+   "E": [3.2, 2.8, 2.4, 2.4],
+   "F": "análisis dinámico del suelo (nota b)"
+  }
+ },
+ "tabla_6": {
+  "nota": "factores para los valores de la Tabla 1 (Zonas I y II); coinciden con la última columna de las Tablas 4 y 5",
+  "A": {"Fa": 0.8, "Fv": 0.8},
+  "B": {"Fa": 1.0, "Fv": 1.0},
+  "C": {"Fa": 1.0, "Fv": 1.3},
+  "D": {"Fa": 1.2, "Fv": 1.5},
+  "E": {"Fa": 1.0, "Fv": 2.4}
+ },
+ "calculo": {
+  "SDS": "(2/3) * Fa * Ss",
+  "SD1": "(2/3) * Fv * S1",
+  "T0": "0.2 * SD1 / SDS",
+  "Ts": "5 * T0",
+  "forma": ["Sa = SDS * (0.4 + 0.6*T/T0) para T <= T0", "Sa = SDS para T0 < T <= Ts", "Sa = SD1 / T para T > Ts"],
+  "campo_cercano": "Sa = Fa*Ss para T <= Ts y Sa = Fv*S1/T para T > Ts (párrafo del Art. 34; Mapa 11)"
+ }
+}

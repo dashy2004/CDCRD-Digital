@@ -1,0 +1,51 @@
+{
+ "parametro": "cabeceras_de_provincia",
+ "descripcion": "Coordenadas aproximadas de la cabecera de cada provincia, para ubicar un punto por nombre",
+ "fuente": {
+  "metodo": "coordenadas del centro de cada ciudad, de conocimiento general; no salen de un registro oficial",
+  "precision": "unos 2 km; un proyecto debe entrar con las coordenadas de su solar",
+  "zona_art10": "zona que la Tabla 2 del Art. 10 del R-001 asigna a la cabecera (p. PDF 11 a 14)",
+  "fecha_extraccion": "2026-12-31"
+ },
+ "valores": [
+  {"provincia": "Azua", "cabecera": "Azua", "lat": 18.453, "lon": -70.735, "zona_art10": "II"},
+  {"provincia": "Bahoruco", "cabecera": "Neiba", "lat": 18.481, "lon": -71.419, "zona_art10": "II"},
+  {"provincia": "Barahona", "cabecera": "Barahona", "lat": 18.208, "lon": -71.100, "zona_art10": "II"},
+  {"provincia": "Dajabón", "cabecera": "Dajabón", "lat": 19.549, "lon": -71.708, "zona_art10": "I"},
+  {"provincia": "Distrito Nacional", "cabecera": "Santo Domingo", "lat": 18.480, "lon": -69.940, "zona_art10": "II"},
+  {"provincia": "Duarte", "cabecera": "San Francisco de Macorís", "lat": 19.301, "lon": -70.253, "zona_art10": "I"},
+  {"provincia": "El Seibo", "cabecera": "El Seibo", "lat": 18.765, "lon": -69.039, "zona_art10": "I"},
+  {"provincia": "Elías Piña", "cabecera": "Comendador", "lat": 18.877, "lon": -71.704, "zona_art10": "II"},
+  {"provincia": "Espaillat", "cabecera": "Moca", "lat": 19.394, "lon": -70.523, "zona_art10": "I"},
+  {"provincia": "Hato Mayor", "cabecera": "Hato Mayor", "lat": 18.763, "lon": -69.257, "zona_art10": "II"},
+  {"provincia": "Hermanas Mirabal", "cabecera": "Salcedo", "lat": 19.378, "lon": -70.417, "zona_art10": "I"},
+  {"provincia": "Independencia", "cabecera": "Jimaní", "lat": 18.492, "lon": -71.851, "zona_art10": "II"},
+  {"provincia": "La Altagracia", "cabecera": "Higüey", "lat": 18.617, "lon": -68.708, "zona_art10": "I"},
+  {"provincia": "La Romana", "cabecera": "La Romana", "lat": 18.427, "lon": -68.973, "zona_art10": "I"},
+  {"provincia": "La Vega", "cabecera": "La Vega", "lat": 19.222, "lon": -70.529, "zona_art10": "I"},
+  {"provincia": "María Trinidad Sánchez", "cabecera": "Nagua", "lat": 19.383, "lon": -69.847, "zona_art10": "I"},
+  {"provincia": "Monseñor Nouel", "cabecera": "Bonao", "lat": 18.937, "lon": -70.409, "zona_art10": "I"},
+  {"provincia": "Monte Cristi", "cabecera": "Monte Cristi", "lat": 19.848, "lon": -71.645, "zona_art10": "I"},
+  {"provincia": "Monte Plata", "cabecera": "Monte Plata", "lat": 18.807, "lon": -69.784, "zona_art10": "II"},
+  {"provincia": "Pedernales", "cabecera": "Pedernales", "lat": 18.037, "lon": -71.744, "zona_art10": "II"},
+  {"provincia": "Peravia", "cabecera": "Baní", "lat": 18.280, "lon": -70.331, "zona_art10": "II"},
+  {"provincia": "Puerto Plata", "cabecera": "Puerto Plata", "lat": 19.793, "lon": -70.688, "zona_art10": "I"},
+  {"provincia": "Samaná", "cabecera": "Samaná", "lat": 19.206, "lon": -69.336, "zona_art10": "I"},
+  {"provincia": "San Cristóbal", "cabecera": "San Cristóbal", "lat": 18.417, "lon": -70.107, "zona_art10": "II"},
+  {"provincia": "San José de Ocoa", "cabecera": "San José de Ocoa", "lat": 18.547, "lon": -70.506, "zona_art10": "II"},
+  {"provincia": "San Juan", "cabecera": "San Juan de la Maguana", "lat": 18.806, "lon": -71.230, "zona_art10": "II"},
+  {"provincia": "San Pedro de Macorís", "cabecera": "San Pedro de Macorís", "lat": 18.462, "lon": -69.306, "zona_art10": "II"},
+  {"provincia": "Sánchez Ramírez", "cabecera": "Cotuí", "lat": 19.053, "lon": -70.149, "zona_art10": "I"},
+  {"provincia": "Santiago", "cabecera": "Santiago", "lat": 19.451, "lon": -70.697, "zona_art10": "I"},
+  {"provincia": "Santiago Rodríguez", "cabecera": "Sabaneta", "lat": 19.478, "lon": -71.341, "zona_art10": "I"},
+  {"provincia": "Santo Domingo", "cabecera": "Santo Domingo Este", "lat": 18.488, "lon": -69.857, "zona_art10": "II"},
+  {"provincia": "Valverde", "cabecera": "Mao", "lat": 19.552, "lon": -71.078, "zona_art10": "I"}
+ ],
+ "otras_localidades_art10": [
+  {"provincia": "La Vega", "localidad": "Constanza", "lat": 18.909, "lon": -70.745, "zona_art10": "II"},
+  {"provincia": "Hato Mayor", "localidad": "Sabana de la Mar", "lat": 19.059, "lon": -69.388, "zona_art10": "I"},
+  {"provincia": "Monte Plata", "localidad": "Sabana Grande de Boyá", "lat": 18.945, "lon": -69.793, "zona_art10": "I"},
+  {"provincia": "Elías Piña", "localidad": "Río Limpio", "lat": 19.247, "lon": -71.533, "zona_art10": "I"},
+  {"provincia": "San Pedro de Macorís", "localidad": "Boca de Cumayasa", "lat": 18.403, "lon": -69.083, "zona_art10": "I"}
+ ]
+}
