@@ -1,0 +1,128 @@
+//! Lectores de las hojas de cálculo de la memoria, réplica de `fuentes_excel.py` y
+//! `fuentes_cargas.py`: la misma salida, campo por campo.
+//!
+//! Las tablas se localizan por sus rótulos, no por posiciones fijas de celda. Las funciones
+//! `*_de` reciben las hojas ya cargadas y no tocan el disco.
+//!
+//! Los `.xls` se leen con `calamine`. Los `.xlsx` y `.xlsm` se leen con un lector propio,
+//! porque `calamine` no distingue un entero de un decimal ni conserva el ancho de cada
+//! fila, y la salida depende de ambas cosas.
+//!
+//! Donde el Python omite un dato o se detiene con una excepción interna, aquí sale un error
+//! que dice qué hoja es.
+
+mod art38;
+mod celda;
+mod cuasi;
+mod espectro;
+mod fecha;
+mod limites;
+mod niveles;
+mod rotulos;
+mod sobrecarga;
+mod xls;
+mod xls_integridad;
+mod xls_limpio;
+mod xls_sst;
+mod xlsx;
+mod xlsx_hoja;
+mod xml;
+
+use std::path::Path;
+
+use serde_json::{json, Value};
+
+use crate::{ErrorNucleo, Resultado};
+
+pub use art38::art38_de;
+pub use celda::{Celda, Hoja};
+pub use cuasi::cuasi_de;
+pub use espectro::{espectro_de, tabla_espectro_de};
+pub use fecha::Fecha;
+pub use niveles::{cargas_de, diferencias_de_luces, espesores_de, hoja_del_nivel};
+pub use sobrecarga::{encabezado_de, sobrecarga_de};
+
+/// Las hojas de un libro, en su orden.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Libro(Vec<(String, Hoja)>);
+
+impl Libro {
+    /// Añade una hoja; si el nombre ya estaba, sustituye su contenido sin moverla.
+    pub fn insertar(&mut self, nombre: String, hoja: Hoja) {
+        match self.0.iter_mut().find(|(n, _)| *n == nombre) {
+            Some(puesta) => puesta.1 = hoja,
+            None => self.0.push((nombre, hoja)),
+        }
+    }
+
+    pub fn hoja(&self, nombre: &str) -> Option<&Hoja> {
+        self.hojas().find(|(n, _)| *n == nombre).map(|(_, h)| h)
+    }
+
+    pub fn hojas(&self) -> impl Iterator<Item = (&str, &Hoja)> {
+        self.0.iter().map(|(n, h)| (n.as_str(), h))
+    }
+}
+
+impl FromIterator<(String, Hoja)> for Libro {
+    fn from_iter<I: IntoIterator<Item = (String, Hoja)>>(hojas: I) -> Self {
+        let mut libro = Self::default();
+        for (nombre, hoja) in hojas {
+            libro.insertar(nombre, hoja);
+        }
+        libro
+    }
+}
+
+fn error(mensaje: impl Into<String>) -> ErrorNucleo {
+    ErrorNucleo::Entrada(mensaje.into())
+}
+
+/// Carga todas las hojas de un `.xls`, `.xlsx` o `.xlsm`.
+pub fn abrir(ruta: &Path) -> Resultado<Libro> {
+    if !ruta.is_file() {
+        return Err(error(format!(
+            "no existe la hoja de cálculo: {}",
+            ruta.display()
+        )));
+    }
+    let extension = ruta
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy().to_lowercase()))
+        .unwrap_or_default();
+    let leido = match extension.as_str() {
+        ".xls" => xls::leer(ruta),
+        ".xlsx" | ".xlsm" => xlsx::leer(ruta),
+        _ => {
+            return Err(error(format!(
+                "formato de hoja de cálculo no admitido: {extension}"
+            )))
+        }
+    };
+    leido.map_err(|causa| ErrorNucleo::Formato {
+        ruta: ruta.display().to_string(),
+        causa,
+    })
+}
+
+/// Claves `espectro`, `tabla_espectro`, `cuasi`, `art38` y `torsion` de un bloque de `data.json`.
+pub fn hojas_de_bloque(espectro: &Path, art38: Option<&Path>) -> Resultado<Value> {
+    let libro = abrir(espectro)?;
+    let parametros = espectro_de(&libro)?;
+    let tabla: Vec<Value> = tabla_espectro_de(&libro)
+        .into_iter()
+        .map(|(periodo, aceleracion)| json!([periodo, aceleracion]))
+        .collect();
+    let cuasi = cuasi_de(&libro)?;
+    let casos = match art38.filter(|r| !r.as_os_str().is_empty()) {
+        Some(ruta) => art38_de(&abrir(ruta)?)?,
+        None => Vec::new(),
+    };
+    Ok(json!({
+        "espectro": parametros,
+        "tabla_espectro": tabla,
+        "cuasi": cuasi,
+        "art38": casos,
+        "torsion": [],
+    }))
+}

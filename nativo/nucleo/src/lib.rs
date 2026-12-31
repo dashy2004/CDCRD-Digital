@@ -6,6 +6,7 @@ pub mod config;
 pub mod datos;
 pub mod docx;
 pub mod error;
+pub mod hojas;
 pub mod imagenes;
 pub mod losas;
 pub mod memoria;
