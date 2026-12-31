@@ -1,5 +1,7 @@
 //! Consola de CDCRD-Digital: lee losas, verifica contra el CDCRD y genera la memoria.
 
+mod revision;
+
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -24,6 +26,12 @@ cdcrd — cálculo y memoria de CDCRD-Digital, sin internet y sin IA
       Comprueba contra el CDCRD. Termina con 0 si CUMPLE o no aplica, y con 1 en los demás casos.
   cdcrd verificaciones
       Lista las verificaciones disponibles.
+  cdcrd comparar <antes.dxf> <después.dxf> [--tolerancia <t>] [-o <informe.json>]
+      Dice qué objetos faltan, son nuevos o cambian entre dos versiones de un dibujo.
+      Termina con 0 si no hay diferencias y con 1 si las hay.
+  cdcrd auditar <piezas.csv> --niveles <z1> <z2>… [--ajenos <nivel>…] [--otro <otro.csv>] [-o <informe.json>]
+      Busca piezas que cruzan un nivel, sin tipo, sin marca o repetidas en otro modelo.
+      Las elevaciones van en m. Termina con 0 si no hay hallazgos y con 1 si los hay.
   cdcrd --version
 ";
 
@@ -63,6 +71,8 @@ fn ejecutar(argumentos: &[String]) -> Resultado<ExitCode> {
             }
             Ok(ExitCode::SUCCESS)
         }
+        ["comparar", antes, despues, opciones @ ..] => revision::comparar(antes, despues, opciones),
+        ["auditar", tabla, opciones @ ..] => revision::auditar(tabla, opciones),
         ["--version"] => {
             println!("cdcrd {}", env!("CARGO_PKG_VERSION"));
             Ok(ExitCode::SUCCESS)

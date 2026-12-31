@@ -75,9 +75,40 @@ cdcrd memoria fuentes.json memoria.docx --memoria memoria.json
 cdcrd memoria edificio.cdcrd memoria.docx
 cdcrd verificar zapata ejemplos/zapata.json
 cdcrd verificaciones
+cdcrd comparar antes.dxf despues.dxf -o cambios.json
+cdcrd auditar piezas.csv --niveles 0 4 7.5 --ajenos "Level 1" --otro otro-modelo.csv -o informe.json
 ```
 
 `verificar` termina con 0 si cumple o no aplica, con 1 en los demás casos y con 2 si hubo un error.
+`comparar` y `auditar` terminan con 0 si no encuentran nada, con 1 si hay algo que ver y con 2 si
+hubo un error. Todavía no están en la ventana.
+
+### Comparar dos dibujos
+
+Empareja los objetos de dos DXF de texto por su identificador y dice cuáles faltan, cuáles son
+nuevos y qué cambió en los demás. No carga los archivos en memoria: dos de 300 MB tardan unos
+segundos. Un DWG se guarda antes como DXF. Límites:
+
+- Solo sirve entre versiones del mismo archivo. Si se rehízo o se insertó en otro, los
+  identificadores cambian; en ese caso avisa.
+- Mira los objetos del dibujo y de los bloques. No mira las tablas de capas y estilos, las
+  presentaciones, las unidades, los grupos, el orden de dibujo, las definiciones de imágenes ni los
+  datos que un programa guarda fuera del objeto.
+- `--tolerancia` vale para las posiciones, no para ángulos, escalas ni curvaturas.
+- De los objetos de Civil 3D dice si difieren, no en qué.
+
+### Auditar las piezas de un modelo
+
+Lee una tabla con una fila por pieza, separada por «;», con esta cabecera:
+
+```text
+id;categoria;familia;tipo;nivel;marca;comentarios;volumen_m3;x_min;y_min;z_min;x_max;y_max;z_max
+```
+
+Las categorías pueden venir en inglés o en español. Va en m y m³, con las cotas en el mismo origen que las elevaciones de `--niveles`. Busca columnas y
+muros que cruzan un nivel sin cortarse, piezas sin tipo, con tipo genérico, colgadas de un nivel
+ajeno, sin marca o con nombres de herramientas, y las que se repiten en otro modelo. Mira la caja
+que envuelve a la pieza, no su geometría: una columna inclinada junto a un piso sale como hallazgo.
 
 ## Compilar
 

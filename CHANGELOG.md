@@ -19,6 +19,10 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
   `.xlsm` y `.xls`, sin Excel instalado. Los tres últimos están en el núcleo, sin conectar todavía.
 - El libro de cargas de Excel entra en la memoria con su capítulo y se cruza con cada listado:
   luces, espesores y cargas que no cuadran quedan en las observaciones.
+- `cdcrd comparar`: qué objetos faltan, son nuevos o cambian entre dos versiones de un DXF, con
+  archivos de cientos de MB.
+- `cdcrd auditar`: revisa la tabla de piezas de un modelo sin abrir Revit (cortes por nivel, tipos,
+  marcas y piezas repetidas entre modelos).
 - Un proyecto se guarda en un solo archivo `.cdcrd`, con sus losas, verificaciones y textos. Las
   verificaciones se llenan en formularios o se pegan de Excel, y entran como capítulo en la memoria.
 - Instalador para Windows (`nativo/instalador/`): por usuario, sin administrador, asocia `.cdcrd`

@@ -5,12 +5,14 @@
 pub mod cargas;
 pub mod config;
 pub mod datos;
+pub mod dibujos;
 pub mod docx;
 pub mod error;
 pub mod hojas;
 pub mod imagenes;
 pub mod losas;
 pub mod memoria;
+pub mod piezas;
 pub mod proyecto;
 pub mod texto;
 pub mod verificaciones;

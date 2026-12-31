@@ -1,6 +1,7 @@
 //! Junta las fuentes declaradas en un manifiesto (`fuentes.json`) en los datos de la memoria.
 
 use std::collections::BTreeSet;
+use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -402,6 +403,9 @@ fn avisos_del_nivel(nv: &Nivel) -> Vec<String> {
 
 /// Escribe un valor como JSON legible.
 pub fn guardar_json(ruta: &Path, valor: &impl Serialize) -> Resultado<()> {
-    let texto = serde_json::to_string_pretty(valor).map_err(|e| ErrorNucleo::formato(ruta, e))?;
-    std::fs::write(ruta, texto + "\n").map_err(|e| ErrorNucleo::archivo(ruta, e))
+    let error = |e: std::io::Error| ErrorNucleo::archivo(ruta, e);
+    let mut archivo = BufWriter::new(std::fs::File::create(ruta).map_err(error)?);
+    serde_json::to_writer_pretty(&mut archivo, valor).map_err(|e| ErrorNucleo::archivo(ruta, e))?;
+    archivo.write_all(b"\n").map_err(error)?;
+    archivo.flush().map_err(error)
 }

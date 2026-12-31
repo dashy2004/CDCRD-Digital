@@ -564,6 +564,7 @@ dependencies = [
  "eframe",
  "egui_kittest",
  "rfd",
+ "serde",
  "serde_json",
  "zip 2.6.1",
 ]
