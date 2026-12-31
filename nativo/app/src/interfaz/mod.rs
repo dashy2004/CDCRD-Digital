@@ -1,15 +1,21 @@
 //! Ventana de CDCRD-Digital.
 
 mod estilo;
+mod formulario;
 mod memoria;
 mod proyecto;
+#[cfg(test)]
+mod pruebas;
 mod tabla;
 mod verificaciones;
 
 use std::path::PathBuf;
 
+use cdcrd_nucleo::proyecto::EXTENSION;
 use cdcrd_nucleo::Resultado;
-use eframe::egui::{self, CentralPanel, Frame, Margin, Panel, RichText, Ui};
+use eframe::egui::{
+    self, Frame, Key, KeyboardShortcut, Margin, Modifiers, Panel, RichText, Ui, ViewportCommand,
+};
 
 use proyecto::Proyecto;
 
@@ -30,6 +36,8 @@ pub struct Aplicacion {
     memoria: memoria::Estado,
     verificaciones: verificaciones::Estado,
     mensaje: Option<Mensaje>,
+    /// Último título puesto a la ventana.
+    titulo: String,
 }
 
 impl Aplicacion {
@@ -42,6 +50,7 @@ impl Aplicacion {
             memoria: memoria::Estado::default(),
             verificaciones: verificaciones::Estado::default(),
             mensaje: None,
+            titulo: String::new(),
         };
         app.abrir(rutas);
         app
@@ -53,11 +62,114 @@ impl Aplicacion {
     }
 
     fn abrir(&mut self, rutas: &[PathBuf]) {
-        if rutas.is_empty() {
+        let sustituye = rutas.iter().any(|r| proyecto::es_proyecto(r));
+        if rutas.is_empty() || (sustituye && !self.puede_descartar()) {
             return;
         }
         let r = self.proyecto.abrir(rutas);
-        self.informar(r, |_| None);
+        if sustituye && r.is_ok() {
+            self.memoria = memoria::Estado::default();
+            self.verificaciones = verificaciones::Estado::default();
+        }
+        self.informar(r, |()| None);
+    }
+
+    fn nuevo(&mut self) {
+        if self.puede_descartar() {
+            self.proyecto = Proyecto::default();
+            self.memoria = memoria::Estado::default();
+            self.verificaciones = verificaciones::Estado::default();
+            self.mensaje = None;
+        }
+    }
+
+    /// Guarda en el archivo abierto o, si no hay, pregunta dónde. Devuelve si se guardó.
+    fn guardar(&mut self, preguntar: bool) -> bool {
+        let ruta = match &self.proyecto.ruta {
+            Some(r) if !preguntar => Some(r.clone()),
+            _ => self.elegir_proyecto(),
+        };
+        let Some(ruta) = ruta else {
+            return false;
+        };
+        let r = self.proyecto.guardar(&ruta);
+        let guardado = r.is_ok();
+        self.informar(r, |()| {
+            Some(format!("Proyecto guardado en {}.", ruta.display()))
+        });
+        guardado
+    }
+
+    fn elegir_proyecto(&self) -> Option<PathBuf> {
+        let mut dialogo = rfd::FileDialog::new()
+            .set_title("Guardar el proyecto")
+            .add_filter("Proyecto de CDCRD", &[EXTENSION])
+            .set_file_name(format!("{}.{EXTENSION}", self.proyecto.nombre()));
+        if let Some(c) = &self.proyecto.carpeta {
+            dialogo = dialogo.set_directory(c);
+        }
+        dialogo.save_file()
+    }
+
+    /// Si hay cambios, pregunta qué hacer con ellos. Devuelve si se puede seguir.
+    fn puede_descartar(&mut self) -> bool {
+        if !self.proyecto.sin_guardar() {
+            return true;
+        }
+        let respuesta = rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Warning)
+            .set_title("Cambios sin guardar")
+            .set_description(format!(
+                "¿Guardar los cambios de «{}»?",
+                self.proyecto.nombre()
+            ))
+            .set_buttons(rfd::MessageButtons::YesNoCancel)
+            .show();
+        match respuesta {
+            rfd::MessageDialogResult::Yes => self.guardar(false),
+            rfd::MessageDialogResult::No => true,
+            _ => false,
+        }
+    }
+
+    fn botones_de_proyecto(&mut self, ui: &mut Ui) {
+        const ABRIR: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::O);
+        const GUARDAR: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
+        let (con_o, con_s) =
+            ui.input_mut(|i| (i.consume_shortcut(&ABRIR), i.consume_shortcut(&GUARDAR)));
+        if ui.button("Nuevo").clicked() {
+            self.nuevo();
+        }
+        if ui.button("Abrir…").on_hover_text("Ctrl+O").clicked() || con_o {
+            let elegido = rfd::FileDialog::new()
+                .set_title("Abrir un proyecto")
+                .add_filter("Proyecto de CDCRD", &[EXTENSION])
+                .pick_file();
+            self.abrir(elegido.as_slice());
+        }
+        if ui.button("Guardar").on_hover_text("Ctrl+S").clicked() || con_s {
+            self.guardar(false);
+        }
+        if ui.button("Guardar como…").clicked() {
+            self.guardar(true);
+        }
+    }
+
+    /// Título de la ventana, con «•» si hay cambios, y pregunta al cerrarla.
+    fn al_dia_con_la_ventana(&mut self, ctx: &egui::Context) {
+        let marca = if self.proyecto.sin_guardar() {
+            "• "
+        } else {
+            ""
+        };
+        let titulo = format!("{marca}{} — CDCRD", self.proyecto.nombre());
+        if titulo != self.titulo {
+            ctx.send_viewport_cmd(ViewportCommand::Title(titulo.clone()));
+            self.titulo = titulo;
+        }
+        if ctx.input(|i| i.viewport().close_requested()) && !self.puede_descartar() {
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+        }
     }
 
     /// Muestra el error, o el texto que corresponda al resultado.
@@ -78,11 +190,13 @@ impl Aplicacion {
             );
             ui.add_space(12.0);
             for (vista, nombre) in [
-                (Vista::Memoria, "Memoria de losas"),
+                (Vista::Memoria, "Losas y memoria"),
                 (Vista::Verificaciones, "Verificaciones"),
             ] {
                 ui.selectable_value(&mut self.vista, vista, RichText::new(nombre).size(14.0));
             }
+            ui.add_space(12.0);
+            self.botones_de_proyecto(ui);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let version = concat!(
                     "v",
@@ -123,6 +237,13 @@ impl eframe::App for Aplicacion {
     }
 
     fn ui(&mut self, ui: &mut Ui, _marco: &mut eframe::Frame) {
+        self.mostrar(ui);
+    }
+}
+
+impl Aplicacion {
+    /// Dibuja la ventana entera y atiende lo que se haga en ella.
+    fn mostrar(&mut self, ui: &mut Ui) {
         let soltados: Vec<PathBuf> = ui.input(|i| {
             i.raw
                 .dropped_files
@@ -131,6 +252,7 @@ impl eframe::App for Aplicacion {
                 .collect()
         });
         self.abrir(&soltados);
+        self.al_dia_con_la_ventana(&ui.ctx().clone());
         Panel::top("barra")
             .frame(marco(estilo::PANEL, 12))
             .show_separator_line(false)
@@ -142,11 +264,7 @@ impl eframe::App for Aplicacion {
         }
         match self.vista {
             Vista::Memoria => self.vista_memoria(ui),
-            Vista::Verificaciones => {
-                CentralPanel::default()
-                    .frame(marco(estilo::FONDO, 16))
-                    .show(ui, |ui| self.verificaciones.mostrar(ui));
-            }
+            Vista::Verificaciones => self.vista_verificaciones(ui),
         }
     }
 }

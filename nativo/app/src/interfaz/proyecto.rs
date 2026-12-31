@@ -1,11 +1,11 @@
-//! Lo que la ventana tiene abierto: niveles de losas, sus resultados y lo editable de la memoria.
+//! Lo que la ventana tiene abierto: niveles de losas, verificaciones y textos de la memoria.
 
 use std::path::{Path, PathBuf};
 
 use cdcrd_nucleo::config::Memoria;
-use cdcrd_nucleo::datos::{
-    armar_niveles, guardar_json, leer_json, niveles_del_manifiesto, Datos, FuenteNivel,
-};
+use cdcrd_nucleo::datos::{leer_json, niveles_del_manifiesto, Datos, FuenteNivel};
+use cdcrd_nucleo::proyecto::{Contenido, EXTENSION};
+use cdcrd_nucleo::verificaciones::Verificacion;
 use cdcrd_nucleo::{memoria, ErrorNucleo, Resultado};
 
 #[derive(Default, Clone)]
@@ -13,10 +13,15 @@ pub struct Proyecto {
     pub niveles: Vec<FuenteNivel>,
     pub datos: Option<Datos>,
     pub cfg: Memoria,
-    /// `memoria.json` de donde salió `cfg` o donde se guardó por última vez.
-    pub cfg_ruta: Option<PathBuf>,
+    pub verificaciones: Vec<Verificacion>,
+    /// Archivo `.cdcrd` abierto o donde se guardó por última vez.
+    pub ruta: Option<PathBuf>,
     /// Carpeta del último archivo abierto; ahí se propone guardar.
     pub carpeta: Option<PathBuf>,
+    /// Carpeta de donde salió `cfg`; ahí se buscan primero sus imágenes.
+    carpeta_cfg: Option<PathBuf>,
+    /// Lo último guardado, para saber si hay cambios.
+    guardado: Contenido,
 }
 
 fn con_extension(ruta: &Path, extension: &str) -> bool {
@@ -41,8 +46,20 @@ fn es_el_mismo(a: &Path, b: &Path) -> bool {
 }
 
 impl Proyecto {
-    /// Abre listados `.TXT`, sus `.DL`, un manifiesto o un `memoria.json`, y vuelve a leer todo.
+    /// Abre un proyecto, que sustituye a todo lo abierto, o añade a este listados `.TXT`, sus
+    /// `.DL`, un manifiesto o un `memoria.json`.
     pub fn abrir(&mut self, rutas: &[PathBuf]) -> Resultado<()> {
+        if let [ruta] = rutas {
+            if es_proyecto(ruta) {
+                *self = Self::del_archivo(ruta)?;
+                return Ok(());
+            }
+        }
+        if rutas.iter().any(|r| es_proyecto(r)) {
+            return Err(ErrorNucleo::Entrada(
+                "abra el proyecto solo y añada después los demás archivos".into(),
+            ));
+        }
         // Se trabaja en una copia: si un archivo falla, lo que estaba abierto queda como estaba.
         let mut nuevo = self.clone();
         for ruta in rutas {
@@ -52,17 +69,69 @@ impl Proyecto {
                 nuevo.agregar_nivel(ruta)?;
             }
         }
-        nuevo.datos = leer(&nuevo.niveles)?;
+        nuevo.datos = nuevo.contenido().datos()?;
         nuevo.carpeta = rutas.last().and_then(|r| r.parent()).map(Path::to_path_buf);
         *self = nuevo;
         Ok(())
+    }
+
+    fn del_archivo(ruta: &Path) -> Resultado<Self> {
+        let c = Contenido::abrir(ruta)?;
+        let carpeta = ruta.parent().map(Path::to_path_buf);
+        let mut p = Self {
+            datos: c.datos()?,
+            niveles: c.niveles,
+            cfg: c.memoria,
+            verificaciones: c.verificaciones,
+            ruta: Some(ruta.to_path_buf()),
+            carpeta: carpeta.clone(),
+            carpeta_cfg: carpeta,
+            guardado: Contenido::default(),
+        };
+        p.guardado = p.contenido();
+        Ok(p)
+    }
+
+    fn contenido(&self) -> Contenido {
+        Contenido {
+            niveles: self.niveles.clone(),
+            lecturas: self.leidos().cloned().collect(),
+            memoria: self.cfg.clone(),
+            verificaciones: self.verificaciones.clone(),
+        }
+    }
+
+    pub fn sin_guardar(&self) -> bool {
+        // Sin copiar nada: la ventana lo pregunta en cada cuadro.
+        let g = &self.guardado;
+        self.niveles != g.niveles
+            || self.cfg != g.memoria
+            || self.verificaciones != g.verificaciones
+            || !self.leidos().eq(&g.lecturas)
+    }
+
+    pub fn guardar(&mut self, ruta: &Path) -> Resultado<()> {
+        let contenido = self.contenido();
+        contenido.guardar(ruta)?;
+        self.guardado = contenido;
+        self.ruta = Some(ruta.to_path_buf());
+        self.carpeta = ruta.parent().map(Path::to_path_buf);
+        Ok(())
+    }
+
+    /// Nombre para el título de la ventana.
+    pub fn nombre(&self) -> String {
+        self.ruta
+            .as_deref()
+            .and_then(Path::file_stem)
+            .map_or_else(|| "Sin título".into(), |n| n.to_string_lossy().into_owned())
     }
 
     fn abrir_json(&mut self, ruta: &Path) -> Resultado<()> {
         let v = leer_json(ruta)?;
         if v.get("portada").is_some() {
             self.cfg = Memoria::leer(ruta)?;
-            self.cfg_ruta = Some(ruta.to_path_buf());
+            self.carpeta_cfg = ruta.parent().map(Path::to_path_buf);
         } else if v.get("niveles").is_some() {
             self.niveles = niveles_del_manifiesto(ruta)?;
         } else {
@@ -156,24 +225,19 @@ impl Proyecto {
         self.datos.iter().flat_map(|d| &d.niveles)
     }
 
-    /// `memoria.json` que se reemplazaría al guardar en `salida` sin haberlo abierto aquí.
-    pub fn editable_ajeno(&self, salida: &Path) -> Option<PathBuf> {
-        let ruta = al_lado(salida, "memoria");
-        let propio = self
-            .cfg_ruta
-            .as_deref()
-            .is_some_and(|r| es_el_mismo(r, &ruta));
-        (ruta.exists() && !propio).then_some(ruta)
+    /// Hay algo que escribir en la memoria.
+    pub fn hay_contenido(&self) -> bool {
+        self.datos.is_some() || self.verificaciones.iter().any(|v| v.en_memoria)
     }
 
-    /// Escribe el Word y, junto a él, los datos y lo editable, para poder repetirlo.
+    /// Escribe el Word; devuelve las observaciones que deja en él.
     pub fn generar(&mut self, salida: &Path) -> Resultado<Vec<String>> {
-        let en_disco = leer(&self.niveles)?;
-        let Some(datos) = &en_disco else {
+        if !self.hay_contenido() {
             return Err(ErrorNucleo::Entrada(
-                "agregue al menos un nivel de losas".into(),
+                "agregue un nivel de losas o marque una verificación para la memoria".into(),
             ));
-        };
+        }
+        let en_disco = self.contenido().datos()?;
         if en_disco != self.datos {
             self.datos = en_disco;
             return Err(ErrorNucleo::Entrada(
@@ -182,39 +246,27 @@ impl Proyecto {
                     .into(),
             ));
         }
-        let junto_a_cfg = self.cfg_ruta.as_deref().and_then(Path::parent);
-        let carpetas: Vec<PathBuf> = [junto_a_cfg, self.carpeta.as_deref(), salida.parent()]
-            .into_iter()
-            .flatten()
-            .map(Path::to_path_buf)
-            .collect();
-        let g = memoria::generar_archivo(
-            memoria::Entrada {
-                cfg: &self.cfg,
-                datos,
-                verificaciones: &[],
-                carpetas_imagenes: &carpetas,
-            },
-            salida,
-        )?;
-        let editable = al_lado(salida, "memoria");
-        guardar_json(&al_lado(salida, "data"), datos)?;
-        guardar_json(&editable, &self.cfg)?;
-        self.cfg_ruta = Some(editable);
-        Ok(g.observaciones)
+        let carpetas: Vec<PathBuf> = [
+            self.carpeta_cfg.as_deref(),
+            self.carpeta.as_deref(),
+            salida.parent(),
+        ]
+        .into_iter()
+        .flatten()
+        .map(Path::to_path_buf)
+        .collect();
+        let entrada = memoria::Entrada {
+            cfg: &self.cfg,
+            datos: &en_disco.unwrap_or_default(),
+            verificaciones: &self.verificaciones,
+            carpetas_imagenes: &carpetas,
+        };
+        Ok(memoria::generar_archivo(entrada, salida)?.observaciones)
     }
 }
 
-/// `edificio.docx` -> `edificio.data.json`: no pisa los archivos de otra memoria de la carpeta.
-fn al_lado(salida: &Path, que: &str) -> PathBuf {
-    salida.with_extension(format!("{que}.json"))
-}
-
-fn leer(niveles: &[FuenteNivel]) -> Resultado<Option<Datos>> {
-    if niveles.is_empty() {
-        return Ok(None);
-    }
-    armar_niveles(niveles).map(Some)
+pub fn es_proyecto(ruta: &Path) -> bool {
+    con_extension(ruta, EXTENSION)
 }
 
 #[cfg(test)]
@@ -343,41 +395,39 @@ mod pruebas {
     }
 
     #[test]
-    fn avisa_antes_de_reemplazar_un_editable_que_no_abrio() {
-        let c = Temporal::nueva("editable");
-        let salida = c.0.join("edificio.docx");
+    fn se_guarda_y_se_vuelve_a_abrir() {
+        let c = Temporal::nueva("guardar");
+        let ruta = c.0.join("edificio.cdcrd");
         let mut p = Proyecto::default();
-        p.abrir(&[ejemplo("fuentes.json")]).unwrap();
-        assert!(p.editable_ajeno(&salida).is_none());
-        p.generar(&salida).unwrap();
-        assert!(
-            p.editable_ajeno(&salida).is_none(),
-            "lo escribió este mismo proyecto"
-        );
+        assert!(!p.sin_guardar());
+        p.abrir(&[c.copiar(TXT, "a.TXT")]).unwrap();
+        p.cfg.portada.titulo = "Edificio de prueba".into();
+        assert!(p.sin_guardar());
+        p.guardar(&ruta).unwrap();
+        assert!(!p.sin_guardar());
+        assert_eq!(p.nombre(), "edificio");
+
         let mut otro = Proyecto::default();
-        otro.abrir(&[ejemplo("fuentes.json")]).unwrap();
-        assert_eq!(
-            otro.editable_ajeno(&salida),
-            Some(c.0.join("edificio.memoria.json"))
-        );
-        otro.abrir(&[c.0.join("edificio.memoria.json")]).unwrap();
-        assert!(otro.editable_ajeno(&salida).is_none());
+        otro.abrir(std::slice::from_ref(&ruta)).unwrap();
+        assert!(!otro.sin_guardar());
+        assert_eq!(otro.cfg.portada.titulo, "Edificio de prueba");
+        assert_eq!(otro.datos, p.datos);
+        assert!(otro.abrir(&[ruta, c.0.join("a.TXT")]).is_err());
+        assert_eq!(otro.niveles.len(), 1);
     }
 
     #[test]
-    fn genera_y_deja_con_que_repetirlo() {
-        let c = Temporal::nueva("repetir");
-        let carpeta = &c.0;
-        let salida = carpeta.join("edificio.docx");
-        assert!(Proyecto::default().generar(&salida).is_err());
+    fn hay_memoria_solo_con_verificaciones() {
+        let c = Temporal::nueva("solo-verificaciones");
+        let salida = c.0.join("m.docx");
         let mut p = Proyecto::default();
-        p.abrir(&[ejemplo("fuentes.json")]).unwrap();
-        p.cfg.portada.titulo = "Edificio de prueba".into();
-        p.generar(&salida).unwrap();
-        let mut otro = Proyecto::default();
-        otro.abrir(&[carpeta.join("edificio.memoria.json")])
-            .unwrap();
-        assert!(carpeta.join("edificio.data.json").is_file());
-        assert_eq!(otro.cfg.portada.titulo, "Edificio de prueba");
+        assert!(p.generar(&salida).is_err());
+        p.verificaciones
+            .push(crate::interfaz::verificaciones::nueva("zapata"));
+        let observaciones = p.generar(&salida).unwrap();
+        assert!(salida.is_file());
+        assert_eq!(observaciones.len(), 1, "{observaciones:?}");
+        p.verificaciones[0].en_memoria = false;
+        assert!(p.generar(&salida).is_err());
     }
 }

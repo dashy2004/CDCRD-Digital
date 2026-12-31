@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use cdcrd_nucleo::losas::Nivel;
 use eframe::egui::{
-    self, Button, CentralPanel, Color32, Panel, RichText, ScrollArea, TextEdit, Ui,
+    self, Button, CentralPanel, Color32, Panel, RichText, ScrollArea, Sense, TextEdit, Ui, Vec2,
 };
 
 use super::tabla::{self, Columna};
@@ -122,7 +122,9 @@ impl Aplicacion {
                 } else {
                     Color32::TRANSPARENT
                 };
-                ui.label(RichText::new("■").size(10.0).color(borde));
+                // Dibujada, para no depender de que la fuente traiga el símbolo.
+                let (marca, _) = ui.allocate_exact_size(Vec2::splat(7.0), Sense::hover());
+                ui.painter().rect_filled(marca, 1.0, borde);
                 let campo = ui
                     .add(TextEdit::singleline(&mut texto).desired_width(190.0))
                     .on_hover_text("Nombre del nivel, como saldrá en la memoria");
@@ -172,7 +174,7 @@ impl Aplicacion {
 
     fn generar(&mut self, ui: &mut Ui, orden: &mut Option<Orden>) {
         ui.add_space(8.0);
-        let hay_datos = self.proyecto.datos.is_some();
+        let hay_datos = self.proyecto.hay_contenido();
         let texto = RichText::new("Generar memoria en Word…")
             .strong()
             .color(Color32::WHITE);
@@ -181,12 +183,9 @@ impl Aplicacion {
             .min_size(egui::vec2(ui.available_width(), 36.0));
         let r = ui
             .add_enabled(hay_datos, boton)
-            .on_disabled_hover_text("Agregue primero un listado de Losas.exe");
+            .on_disabled_hover_text("Agregue un listado de Losas.exe o una verificación");
         if r.clicked() {
-            *orden = self
-                .elegir_salida()
-                .filter(|r| self.puede_reemplazar(r))
-                .map(Orden::Generar);
+            *orden = self.elegir_salida().map(Orden::Generar);
         }
         if let Some(ruta) = &self.memoria.generada {
             if ui.button("Abrir la última memoria").clicked() {
@@ -204,30 +203,11 @@ impl Aplicacion {
         let mut dialogo = rfd::FileDialog::new()
             .set_title("Guardar la memoria")
             .add_filter("Documento de Word", &["docx"])
-            .set_file_name("memoria.docx");
+            .set_file_name(format!("{} - memoria.docx", self.proyecto.nombre()));
         if let Some(c) = &self.proyecto.carpeta {
             dialogo = dialogo.set_directory(c);
         }
         dialogo.save_file()
-    }
-
-    /// El diálogo de guardar solo pregunta por el Word; esto pregunta por sus datos editables.
-    fn puede_reemplazar(&self, salida: &std::path::Path) -> bool {
-        let Some(ajeno) = self.proyecto.editable_ajeno(salida) else {
-            return true;
-        };
-        let pregunta = format!(
-            "{} tiene los datos de otra memoria. ¿Reemplazarlos por los de esta ventana?\n\n\
-             Para conservarlos, responda que no y abra primero ese archivo.",
-            ajeno.display()
-        );
-        rfd::MessageDialog::new()
-            .set_level(rfd::MessageLevel::Warning)
-            .set_title("Datos de la memoria")
-            .set_description(pregunta)
-            .set_buttons(rfd::MessageButtons::YesNo)
-            .show()
-            == rfd::MessageDialogResult::Yes
     }
 
     fn resultados(&self, ui: &mut Ui, orden: &mut Option<Orden>) {

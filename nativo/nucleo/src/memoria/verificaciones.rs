@@ -5,6 +5,7 @@ use serde_json::Value;
 use super::piezas::Columna;
 use super::Generador;
 use crate::docx::Alineacion::{Centro, Izquierda};
+use crate::docx::{estilo, Parrafo, Trazo};
 use crate::verificaciones::campos::{bloques, como_texto, leer, Bloque, Campo};
 use crate::verificaciones::presentacion::{notas, renglones, Renglon};
 use crate::verificaciones::{veredicto, Verificacion};
@@ -49,7 +50,7 @@ impl Generador<'_> {
         let rotulo = v.rotulo();
         let conclusion = veredicto(&resultado).unwrap_or("INCOMPLETO");
         self.doc.titulo(2, &format!("{numero}  {rotulo}"));
-        self.ficha(&[("Resultado", conclusion)], (6.0, 11.2), 9.5);
+        self.conclusion(conclusion);
         for bloque in bloques(&v.tipo) {
             self.datos_de_entrada(bloque, &v.entrada);
         }
@@ -62,6 +63,27 @@ impl Generador<'_> {
                 .push(format!("Verificación «{rotulo}»: {conclusion}."));
         }
         Ok(())
+    }
+
+    /// Va pegada a la tabla que sigue, para no quedar sola al pie de una página.
+    fn conclusion(&mut self, texto: &str) {
+        let p = Parrafo::nuevo()
+            .alinear(Izquierda)
+            .espaciar(0.0, 4.0)
+            .con_siguiente(true)
+            .trazo(Trazo::nuevo(
+                "Resultado: ",
+                estilo::INTERFAZ,
+                10.0,
+                estilo::TINTA,
+            ))
+            .trazo(Trazo::nuevo(
+                texto,
+                estilo::INTERFAZ_FUERTE,
+                10.0,
+                estilo::ACENTO,
+            ));
+        self.doc.parrafo(&p);
     }
 
     fn datos_de_entrada(&mut self, bloque: &Bloque, entrada: &Value) {
