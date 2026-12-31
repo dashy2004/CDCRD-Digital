@@ -19,7 +19,7 @@ use crate::bloques::{self, Bloque, Papeles};
 use crate::capitulos::{Lugar, Propios, Tabla};
 use crate::config::Memoria;
 use crate::datos::{tiene_contenido, Datos};
-use crate::docx::{Documento, Pagina};
+use crate::docx::{tiene_sobrantes, Documento, Pagina};
 use crate::imagenes::Imagen;
 use crate::verificaciones::Verificacion;
 use crate::{ErrorNucleo, Resultado};
@@ -48,6 +48,8 @@ struct Generador<'a> {
     tablas: u32,
     figuras: u32,
     observaciones: Vec<String>,
+    /// Número y título de cada capítulo ya abierto, para decir cuál ocupa un número.
+    abiertos: Vec<(String, String)>,
     /// Entrega académica: otra portada y sin firmas.
     academica: bool,
     /// Los capítulos propios y lo que se lleva contado en el que está abierto.
@@ -99,6 +101,7 @@ pub fn generar(entrada: Entrada) -> Resultado<Generada> {
         tablas: 0,
         figuras: 0,
         observaciones: Vec::new(),
+        abiertos: Vec::new(),
         academica,
         propios: &propios,
         secciones: 0,
@@ -113,37 +116,92 @@ pub fn generar(entrada: Entrada) -> Resultado<Generada> {
         g.hoja_de_control(!academica);
     }
     g.indice();
-    g.capitulo_proyecto(1);
-    let mut ultimo = g.capitulos_propios(1, Lugar::DespuesDeProyecto)?;
-    if g.capitulo_cargas(ultimo + 1) {
-        ultimo += 1;
+    // Los capítulos propios pueden traer su propia descripción del proyecto.
+    let mut ultimo = if cfg.omitir_descripcion && !propios.capitulos.is_empty() {
+        0
+    } else {
+        g.capitulo_proyecto(1);
+        1
+    };
+    if solo_capitulos_propios(cfg, datos, verificaciones) {
+        // Nada del programa los separa: van seguidos y manda el número que pida cada uno.
+        ultimo = g.capitulos_propios_por_numero(ultimo)?;
+    } else {
+        ultimo = g.capitulos_propios(ultimo, Lugar::DespuesDeProyecto)?;
+        if g.capitulo_cargas(ultimo + 1) {
+            ultimo += 1;
+        }
+        if !datos.niveles.is_empty() {
+            ultimo += 1;
+            g.capitulo_losas(ultimo);
+        }
+        ultimo = g.capitulos_propios(ultimo, Lugar::AntesDeEdificio)?;
+        for (bloque, papeles) in datos.bloques.iter().zip(&papeles) {
+            ultimo += 1;
+            g.capitulo_de_bloque(ultimo, bloque, papeles)?;
+        }
+        ultimo = g.capitulos_propios(ultimo, Lugar::DespuesDeEdificio)?;
+        if g.capitulo_fundaciones(ultimo + 1) {
+            ultimo += 1;
+        }
+        if g.capitulo_verificaciones(ultimo + 1, verificaciones)? {
+            ultimo += 1;
+        }
+        ultimo = g.capitulos_propios(ultimo, Lugar::AlFinal)?;
     }
-    if !datos.niveles.is_empty() {
-        ultimo += 1;
-        g.capitulo_losas(ultimo);
-    }
-    ultimo = g.capitulos_propios(ultimo, Lugar::AntesDeEdificio)?;
-    for (bloque, papeles) in datos.bloques.iter().zip(&papeles) {
-        ultimo += 1;
-        g.capitulo_de_bloque(ultimo, bloque, papeles)?;
-    }
-    ultimo = g.capitulos_propios(ultimo, Lugar::DespuesDeEdificio)?;
-    if g.capitulo_fundaciones(ultimo + 1) {
-        ultimo += 1;
-    }
-    if g.capitulo_verificaciones(ultimo + 1, verificaciones)? {
-        ultimo += 1;
-    }
-    ultimo = g.capitulos_propios(ultimo, Lugar::AlFinal)?;
     let anexo = g.imagenes_del_anexo();
     let observaciones = g.capitulo_observaciones(ultimo + 1);
     g.anexo_de_figuras(anexo);
     g.anexo_de_tablas();
     g.resolver_remisiones()?;
+    let pagina = pagina(cfg, logo, academica);
+    if !propios.capitulos.is_empty() || !cfg.datos_capitulos.is_empty() {
+        sin_marcas_sobrantes(&g.doc, &pagina)?;
+    }
     Ok(Generada {
-        docx: g.doc.empaquetar(&pagina(cfg, logo, academica))?,
+        docx: g.doc.empaquetar(&pagina)?,
         observaciones,
     })
+}
+
+/// El programa no escribe ningún capítulo entre los propios: ni cargas, ni losas, ni edificios,
+/// ni fundaciones, ni verificaciones.
+fn solo_capitulos_propios(cfg: &Memoria, datos: &Datos, verificaciones: &[Verificacion]) -> bool {
+    let fundaciones = &cfg.fundaciones;
+    datos.sobrecarga.is_empty()
+        && datos.niveles.is_empty()
+        && datos.bloques.is_empty()
+        && fundaciones.texto.is_empty()
+        && fundaciones.figuras.is_empty()
+        && !verificaciones.iter().any(|v| v.en_memoria)
+}
+
+/// Comprobación final de una memoria con capítulos propios: en el documento no puede quedar
+/// una marca `{{…}}` ni una cita `[[…]]` sin cambiar. Si queda, se dice dónde y no se emite.
+fn sin_marcas_sobrantes(doc: &Documento, pagina: &Pagina) -> Resultado<()> {
+    let mut hallados = doc.sin_cambiar();
+    let de_la_pagina = [
+        ("el encabezado", &pagina.encabezado_fuerte),
+        ("el encabezado", &pagina.encabezado),
+        ("el pie de página", &pagina.pie),
+    ];
+    for (donde, texto) in de_la_pagina {
+        if tiene_sobrantes(texto) {
+            hallados.push(format!("en {donde}: «{texto}»"));
+        }
+    }
+    if hallados.is_empty() {
+        return Ok(());
+    }
+    let lista: Vec<String> = hallados
+        .iter()
+        .enumerate()
+        .map(|(i, h)| format!("  {}. {h}", i + 1))
+        .collect();
+    Err(ErrorNucleo::Entrada(format!(
+        "en el documento quedó texto sin interpretar ({{{{…}}}} o [[…]]); la memoria no se generó:\n{}",
+        lista.join("\n")
+    )))
 }
 
 /// Un capítulo que falta debe detener la emisión: el documento parecería completo sin estarlo.

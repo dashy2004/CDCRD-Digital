@@ -55,6 +55,10 @@ def esperado(tablas, archivo, codigo):
         e = dict([*list(e.items())[:i], ("casos_modales", [f["Case"] for f in t[lib.MODAL]]), *list(e.items())[i:]])
     if not t.get("Load Pattern Definitions"):   # sin patrones no se sabe
         del e["tiene_viento"]
+    else:                                       # con patrones «Other» y ninguno «Wind», tampoco
+        tipos = {str(f.get("Type", "")).lower() for f in t["Load Pattern Definitions"]}
+        if "other" in tipos and "wind" not in tipos:
+            del e["tiene_viento"]
     if e["modelo"] == archivo:                  # sin nombre de modelo vale el del libro, sin extensión
         e["modelo"] = Path(archivo).stem
     return json.loads(json.dumps(e, allow_nan=False))
@@ -63,6 +67,7 @@ def esperado(tablas, archivo, codigo):
 def sin_ausentes(e):
     """Lo leído sin la cuenta de elementos a los que ETABS no da un dato, que el Python no lleva."""
     e = copy.deepcopy(e)
+    e.pop("estado_diseno", None)
     pilas = (e.get("muros") or {}).get("pilas") or {}
     for grupo in [*e["col"].values(), *e["beam"].values(), *pilas.values()]:
         grupo.pop("sin_valor", None)

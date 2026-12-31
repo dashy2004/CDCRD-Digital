@@ -4,8 +4,9 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
+use super::citas::llano;
 use super::lector::Lector;
-use super::{Bloque, Capitulo, Clase, Figura, Lugar};
+use super::{Bloque, Capitulo, Clase, Figura, Lugar, Tramo};
 
 /// Ancho útil de la página; una figura no puede pedir más.
 const ANCHO_MAXIMO_CM: f64 = 17.2;
@@ -64,6 +65,36 @@ pub(super) fn texto_obligado(l: &mut Lector, objeto: &Objeto, clave: &str, de: &
     }
 }
 
+/// El texto de `clave` con su formato, citas y fórmulas. Sin él, ningún tramo.
+pub(super) fn con_formato(l: &mut Lector, objeto: &Objeto, clave: &str) -> Vec<Tramo> {
+    match objeto.get(clave) {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::String(s)) => l.tramos(s),
+        Some(Value::Number(n)) => vec![Tramo::texto(l.formato.tal_cual(&n.to_string()))],
+        Some(otro) => {
+            l.error(format!("«{clave}» debe ser un texto y llegó {otro}"));
+            Vec::new()
+        }
+    }
+}
+
+/// Un título, que es obligatorio: como se escribe y, sin formato, como se nombra en los
+/// mensajes.
+pub(super) fn titulo_obligado(
+    l: &mut Lector,
+    objeto: &Objeto,
+    clave: &str,
+    de: &str,
+) -> (String, Vec<Tramo>) {
+    let antes = l.errores.len();
+    let tramos = con_formato(l, objeto, clave);
+    let texto = llano(&tramos);
+    if texto.trim().is_empty() && l.errores.len() == antes {
+        l.error(format!("falta «{clave}» en {de}"));
+    }
+    (texto, tramos)
+}
+
 pub(super) fn clave_de(l: &mut Lector, objeto: &Objeto, clase: Clase) -> Option<String> {
     let clave = match objeto.get("clave")? {
         Value::String(s) => s.trim().to_owned(),
@@ -89,7 +120,7 @@ pub(super) fn capitulo(
     };
     let admitidas = ["titulo", "numero", "lugar", "estado", "contenido"];
     sobran(l, objeto, &admitidas, "el capítulo");
-    let titulo = texto_obligado(l, objeto, "titulo", "el capítulo");
+    let (titulo, titulo_escrito) = titulo_obligado(l, objeto, "titulo", "el capítulo");
     let numero = match objeto.get("numero") {
         None | Some(Value::Null) => None,
         Some(v) => match v
@@ -152,6 +183,7 @@ pub(super) fn capitulo(
     }
     Some(Capitulo {
         titulo,
+        titulo_escrito,
         numero,
         lugar,
         provisional,
@@ -227,8 +259,8 @@ fn bloque(l: &mut Lector, v: &Value) -> Option<Bloque> {
         _ => {
             let t = texto(l)?;
             match *clase {
-                "seccion" => Some(Bloque::Seccion(l.sustituir(t))),
-                "subseccion" => Some(Bloque::Subseccion(l.sustituir(t))),
+                "seccion" => Some(Bloque::Seccion(l.tramos(t))),
+                "subseccion" => Some(Bloque::Subseccion(l.tramos(t))),
                 "parrafo" => Some(Bloque::Parrafo(l.tramos(t))),
                 "nota" => Some(Bloque::Nota(l.tramos(t))),
                 "aviso" => Some(Bloque::Aviso(l.tramos(t))),
@@ -309,11 +341,14 @@ fn figura(l: &mut Lector, objeto: &Objeto) -> Option<Bloque> {
             }
         },
     };
+    let ruta = texto_obligado(l, objeto, "ruta", "la figura");
+    let (titulo, titulo_escrito) = titulo_obligado(l, objeto, "titulo", "la figura");
     Some(Bloque::Figura(Figura {
-        ruta: texto_obligado(l, objeto, "ruta", "la figura"),
-        titulo: texto_obligado(l, objeto, "titulo", "la figura"),
+        ruta,
+        titulo,
+        titulo_escrito,
         ancho_cm,
-        fuente: texto(l, objeto, "fuente").unwrap_or_default(),
+        fuente: con_formato(l, objeto, "fuente"),
         clave: clave_de(l, objeto, Clase::Figura),
     }))
 }

@@ -238,8 +238,8 @@ fn lo_que_falta_o_no_es_un_numero_se_dice_con_su_fila_y_su_columna() {
             .to_owned(),
         "fila 2 («V-2»), columna «Viga»: se pidieron decimales y «V-2» no es un número".to_owned(),
         format!("fila 2 («V-2»), columna «Acero»: {falta}"),
+        // En «Estado», a la fila 2 le falta un dato: queda sin comprobar, que no es un error.
         format!("fila 2 («V-2»), columna «X»: {falta}"),
-        format!("fila 2 («V-2»), columna «Estado»: {falta}"),
     ];
     assert_eq!(errores, esperados);
     let escrita = errores_de(json!({"titulo": "T", "encabezados": ["a", "b"],

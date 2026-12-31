@@ -2,9 +2,11 @@
 
 mod analisis;
 mod art38;
+mod contraste;
 mod cuasi;
 mod diseno;
 mod espectro;
+mod estado;
 mod modelo;
 mod muros;
 mod reacciones;
@@ -159,7 +161,8 @@ impl<'g> Generador<'g> {
     /// Lo que se sabe del bloque sin mirar sus tablas.
     pub(super) fn observaciones_de_bloque(&mut self, b: &Bloque) {
         let (nombre, e) = (&b.nombre, &b.etabs);
-        if e.tiene_viento == Some(false) {
+        // Con el papel de viento declarado, los casos están aunque sus patrones sean de otro tipo.
+        if e.tiene_viento == Some(false) && b.casos.viento.is_empty() {
             self.observaciones.push(format!(
                 "{nombre}: el modelo de ETABS no define ningún patrón de carga de viento."
             ));

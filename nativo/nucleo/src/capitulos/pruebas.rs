@@ -82,7 +82,7 @@ fn lee_los_capitulos_con_sus_datos_en_json_y_en_csv() {
     let capitulo = json!({
         "titulo": "Muros y vigas", "lugar": "antes_de_edificio", "estado": "provisional", "numero": 3,
         "contenido": [
-            {"seccion": "Cortante"},
+            {"seccion": "Cortante según [[ec-vn]]"},
             {"subseccion": "Regla"},
             "Un texto suelto también es un párrafo, con Vu = {{m.M3.Vu|1}} kN.",
             {"parrafo": "Según [[ec-vn]], la [[fig:muro]], [[tab:vigas]] y [[ej:m3]]."},
@@ -91,7 +91,8 @@ fn lee_los_capitulos_con_sus_datos_en_json_y_en_csv() {
             {"aviso": "aviso"},
             {"ecuacion": "\\phi V_n \\ge V_u", "numero": true, "clave": "ec-vn"},
             {"ecuacion": "a = b"},
-            {"figura": {"ruta": "img/muro.png", "titulo": "Muro", "ancho_cm": 12, "fuente": "Propia"},
+            {"figura": {"ruta": "img/muro.png", "titulo": "Muro", "ancho_cm": 12,
+                        "fuente": "Propia, con [[tab:vigas]] y $V_u$"},
              "clave": "muro"},
             {"tabla": {"titulo": "Vigas", "clave": "vigas", "datos": "v",
                        "columnas": [["viga", "Viga"], ["Mu", "$M_u$", 1]]}},
@@ -146,18 +147,36 @@ fn lee_los_capitulos_con_sus_datos_en_json_y_en_csv() {
         panic!("{:?}", cap.bloques[9]);
     };
     assert_eq!(
-        (f.clave.as_deref(), f.ancho_cm, f.fuente.as_str()),
-        (Some("muro"), 12.0, "Propia")
+        (f.clave.as_deref(), f.ancho_cm, f.titulo.as_str()),
+        (Some("muro"), 12.0, "Muro")
+    );
+    // La fuente y los títulos pasan por el mismo lector que los párrafos.
+    assert_eq!(
+        en_linea(&f.fuente),
+        "[Propia, con ][→tab:vigas][ y ][$V_u$]"
+    );
+    assert_eq!(en_linea(&f.titulo_escrito), "[Muro]");
+    assert!(
+        matches!(&cap.bloques[0], Bloque::Seccion(t) if en_linea(t) == "[Cortante según ][→ec-vn]")
     );
     let Bloque::Tabla(t) = &cap.bloques[10] else {
         panic!("{:?}", cap.bloques[10]);
     };
     assert_eq!(plano(&t.filas[1].celdas[1]), "230.0");
     // Las citas llevan a su clave, con prefijo o sin él.
-    assert_eq!(propios.destino("ec-vn"), Some(("ec-vn", Clase::Ecuacion)));
-    assert_eq!(propios.destino("fig:muro"), Some(("muro", Clase::Figura)));
-    assert_eq!(propios.destino("ej:m3"), Some(("m3", Clase::Ejemplo)));
-    assert_eq!(propios.destino("tab:m3"), None);
+    assert_eq!(
+        lector::destino(propios.claves(), "ec-vn").ok(),
+        Some(("ec-vn", Clase::Ecuacion))
+    );
+    assert_eq!(
+        lector::destino(propios.claves(), "fig:muro").ok(),
+        Some(("muro", Clase::Figura))
+    );
+    assert_eq!(
+        lector::destino(propios.claves(), "ej:m3").ok(),
+        Some(("m3", Clase::Ejemplo))
+    );
+    assert_eq!(lector::destino(propios.claves(), "tab:m3").ok(), None);
 }
 
 #[test]
@@ -224,7 +243,6 @@ fn reune_todos_los_errores_en_uno_solo() {
         "datos_capitulos «mal»: se esperaba una ruta y llegó 5",
         "datos_capitulos «d»: el decimal de los datos es «.» o «,», no «;»",
         "memoria.json, simbolos: «SDS» debe llevar un solo guion bajo",
-        "memoria.json: {{m.M9.caso}}: en muros.json, no existe «M9»; hay: M3",
         "uno.json: el capítulo no tiene «autor»; admite: titulo, numero, lugar, estado, contenido",
         "uno.json: «numero» es el número del capítulo, un entero desde 1, y llegó 0",
         "uno.json: «lugar» es despues_de_proyecto, antes_de_edificio, despues_de_edificio o al_final",
@@ -256,6 +274,8 @@ fn reune_todos_los_errores_en_uno_solo() {
         "tres.json: al capítulo le falta «contenido», la lista de sus bloques",
         "no se encontró el capítulo «capitulos/no-existe.json»",
         "roto.json no tiene el formato esperado",
+        // Los textos de memoria.json se leen después: pueden citar lo que declaran los capítulos.
+        "memoria.json: {{m.M9.caso}}: en muros.json, no existe «M9»; hay: M3",
         "bloque 1 (parrafo): [[nada]]: ningún bloque tiene esa clave",
     ];
     let mut desde = 0;
@@ -274,6 +294,25 @@ fn reune_todos_los_errores_en_uno_solo() {
         "{ultimo}"
     );
     assert_eq!(e.lines().count() - 1, esperados.len() - 1, "{e}");
+}
+
+#[test]
+fn omitir_la_descripcion_solo_vale_con_capitulos_propios() {
+    let c = Carpeta::nueva("omitir");
+    let e = c
+        .leer(json!({"omitir_descripcion": true}))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        e.contains("«omitir_descripcion» solo vale con capítulos propios"),
+        "{e}"
+    );
+    c.escribir(
+        "capitulos/c.json",
+        &json!({"titulo": "C", "contenido": ["x"]}).to_string(),
+    );
+    let con_capitulo = json!({"omitir_descripcion": true, "capitulos": ["capitulos/c.json"]});
+    assert_eq!(c.leer(con_capitulo).unwrap().capitulos.len(), 1);
 }
 
 #[test]

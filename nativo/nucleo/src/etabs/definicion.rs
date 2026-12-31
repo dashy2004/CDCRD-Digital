@@ -34,10 +34,7 @@ pub(super) fn completar(e: Etabs, t: &Tablas) -> Etabs {
         area: t.filas(AREA).map(seccion_area).collect(),
         frame_en_uso: en_uso(t, ASIG_PORTICO, PORTICO),
         area_en_uso: en_uso(t, ASIG_AREA, AREA),
-        // Sin la tabla de patrones no se sabe.
-        tiene_viento: t
-            .tiene(PATRONES)
-            .then(|| patterns.iter().any(|p| p.tipo.to_lowercase() == "wind")),
+        tiene_viento: tiene_viento(t, &patterns),
         patterns,
         loadsets: t
             .arrastrando(CARGAS_LOSA, "Name")
@@ -58,6 +55,21 @@ pub(super) fn completar(e: Etabs, t: &Tablas) -> Etabs {
             .collect(),
         combos: combinaciones(t),
         ..e
+    }
+}
+
+/// Si el modelo define viento. Sin la tabla de patrones no se sabe, y tampoco si hay patrones de
+/// tipo «Other», que es como se cargan a mano muchos vientos.
+fn tiene_viento(t: &Tablas, patrones: &[Patron]) -> Option<bool> {
+    let de_tipo = |tipo: &str| patrones.iter().any(|p| p.tipo.to_lowercase() == tipo);
+    if !t.tiene(PATRONES) {
+        None
+    } else if de_tipo("wind") {
+        Some(true)
+    } else if de_tipo("other") {
+        None
+    } else {
+        Some(false)
     }
 }
 

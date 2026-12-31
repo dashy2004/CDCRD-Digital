@@ -7,6 +7,9 @@ use zip::{CompressionMethod, ZipWriter};
 
 use super::elementos::{Parrafo, Tabla, Trazo};
 use super::grafico::Grafico;
+use super::remisiones::{
+    con_numeros, texto_de, tiene_sobrantes, ABRE_REMISION, CIERRA_REMISION, LARGO_DE_UNA_CITA,
+};
 use super::{escapar, estilo, partes, twips_de_cm};
 use crate::imagenes::Imagen;
 use crate::{ErrorNucleo, Resultado};
@@ -37,16 +40,6 @@ pub struct Documento {
     listas: Vec<(usize, char, String)>,
     /// Rótulos anotados, con la letra de su lista.
     rotulos: Vec<(char, String)>,
-}
-
-/// Marcas que encierran una remisión hasta que se conoce su número. Son de uso privado en
-/// Unicode: no aparecen en un texto corriente.
-const ABRE_REMISION: char = '\u{E000}';
-const CIERRA_REMISION: char = '\u{E001}';
-
-/// Texto que ocupa el sitio de una remisión a `clave` hasta que `Documento::resolver` lo cambia.
-pub fn remision(clave: &str) -> String {
-    format!("{ABRE_REMISION}{clave}{CIERRA_REMISION}")
 }
 
 impl Documento {
@@ -126,7 +119,38 @@ impl Documento {
             lista.0 = mover(lista.0);
         }
         self.cuerpo = nuevo;
+        // Los títulos y los rótulos se vuelven a escribir en el índice y en las listas.
+        let titulos = self.titulos.iter_mut().map(|t| &mut t.1);
+        for texto in titulos.chain(self.rotulos.iter_mut().map(|r| &mut r.1)) {
+            *texto = con_numeros(texto, &numero)?;
+        }
         Ok(())
+    }
+
+    /// Los párrafos donde quedó sin cambiar una marca `{{…}}`, una cita `[[…]]` o una remisión,
+    /// cada uno con el capítulo en que está. En un documento bien generado no hay ninguno.
+    pub fn sin_cambiar(&self) -> Vec<String> {
+        let mut hallados: Vec<String> = Vec::new();
+        let mut capitulo = String::new();
+        for parrafo in self.cuerpo.split("<w:p>").skip(1) {
+            let texto = texto_de(parrafo.split("</w:p>").next().unwrap_or(parrafo));
+            if parrafo.contains(r#"<w:pStyle w:val="Heading1"/>"#) {
+                capitulo.clone_from(&texto);
+            }
+            if !tiene_sobrantes(&texto) {
+                continue;
+            }
+            let donde = match capitulo.as_str() {
+                "" => "antes del primer capítulo".to_owned(),
+                c => format!("en «{c}»"),
+            };
+            let recortado: String = texto.chars().take(LARGO_DE_UNA_CITA).collect();
+            let aviso = format!("{donde}: «{recortado}»");
+            if !hallados.contains(&aviso) {
+                hallados.push(aviso);
+            }
+        }
+        hallados
     }
 
     /// Registra una imagen y devuelve su relación y su número.

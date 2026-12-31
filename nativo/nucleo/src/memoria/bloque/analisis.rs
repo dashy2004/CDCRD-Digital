@@ -14,6 +14,7 @@ impl Generador<'_> {
     pub(super) fn resultados_del_analisis(&mut self, ed: &Edificio) {
         self.subseccion("Reacciones en la base");
         self.reacciones(ed);
+        self.contrastar_estatico_y_espectral(ed);
         self.subseccion("Modos de vibración");
         self.modos(ed);
         self.subseccion("Cortantes y derivas por nivel");

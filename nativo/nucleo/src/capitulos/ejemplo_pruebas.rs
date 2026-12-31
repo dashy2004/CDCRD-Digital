@@ -48,26 +48,27 @@ fn completo() -> Value {
 fn lee_los_datos_los_pasos_y_decide_el_veredicto() {
     let e = bueno(completo());
     assert_eq!(
-        (e.titulo.as_str(), e.clausula.as_str()),
-        ("Cortante del muro M3", "5.11.12.6.3")
+        (e.titulo.as_str(), plano(&e.clausula)),
+        ("Cortante del muro M3", "5.11.12.6.3".to_owned())
     );
+    assert_eq!(en_linea(&e.titulo_escrito), "[Cortante del muro M3]");
     assert_eq!(e.clave.as_deref(), Some("ej-m3"));
     assert_eq!(e.datos.len(), 3);
     // El nombre de un dato admite el formato del texto.
     assert_eq!(en_linea(&e.datos[0].nombre), "[$V_u$][, cortante último]");
     assert_eq!(
-        (e.datos[0].valor.as_str(), e.datos[0].unidad.as_str()),
-        ("1,180.0", "kN")
+        (plano(&e.datos[0].valor), plano(&e.datos[0].unidad)),
+        ("1,180.0".to_owned(), "kN".to_owned())
     );
     assert_eq!(
-        (e.datos[1].valor.as_str(), e.datos[1].unidad.as_str()),
-        ("28", "MPa")
+        (plano(&e.datos[1].valor), plano(&e.datos[1].unidad)),
+        ("28".to_owned(), "MPa".to_owned())
     );
     assert_eq!(
-        (plano(&e.datos[2].nombre), e.datos[2].valor.as_str()),
-        ("Tipo de muro".to_owned(), "Muro norte")
+        (plano(&e.datos[2].nombre), plano(&e.datos[2].valor)),
+        ("Tipo de muro".to_owned(), "Muro norte".to_owned())
     );
-    assert_eq!(e.datos[2].unidad, "");
+    assert!(e.datos[2].unidad.is_empty());
     // El resultado va al final del último renglón: tras la sustitución, tras la fórmula o solo.
     let renglones =
         |i: usize| -> Vec<&str> { e.pasos[i].renglones.iter().map(|r| r.fuente()).collect() };

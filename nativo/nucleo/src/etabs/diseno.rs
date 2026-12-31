@@ -2,11 +2,13 @@
 //! cada grupo de la memoria.
 
 use super::campos::{COLUMNAS, NUDOS, VIGAS};
-use super::contrato::{Columnas, Etabs, Mapa, Nudos, Vigas};
+use super::contrato::{Columnas, EstadoDiseno, Etabs, Mapa, Nudos, Vigas};
 use super::mensajes::mensajes_de;
 use super::tablas::{Fila, Tablas};
 
 const LARGO_MENSAJE: usize = 110;
+/// El modo en que ETABS dimensiona el acero de una columna en vez de comprobar el que tiene.
+const MODO_DISENO: &str = "Design";
 /// Mensaje de un nudo cuya relación viga/columna excede el límite.
 pub(crate) const EXCEDE: &str = "Beam/Column capacity ratio exceeds limit";
 
@@ -39,6 +41,11 @@ struct Elemento<T> {
     nivel: String,
     seccion: String,
     con_mensaje: bool,
+    con_error: bool,
+    /// Su `Status` dice que ETABS no lo revisó.
+    sin_revisar: bool,
+    /// Cuántos datos se anotan de su tabla.
+    datos_esperados: usize,
     /// Claves que ninguna de sus filas trae.
     sin_valor: Vec<&'static str>,
     envolvente: T,
@@ -62,6 +69,8 @@ struct Columna {
     combo: String,
     acero: f64,
     minimo: f64,
+    /// En modo «Design» y no en «Check».
+    en_modo_diseno: bool,
 }
 
 #[derive(Default)]
@@ -83,7 +92,25 @@ pub(super) fn completar(e: Etabs, t: &Tablas) -> Etabs {
     let columnas = por_elemento(t, &DE_COLUMNAS, &mut msgs, sumar_columna);
     let vigas = por_elemento(t, &DE_VIGAS, &mut msgs, sumar_viga);
     let nudos = por_elemento(t, &DE_NUDOS, &mut msgs, sumar_nudo);
+    let sin_dato_de_nudo =
+        |n: &Elemento<Nudo>| n.envolvente.bc.is_none() && n.envolvente.js.is_none();
+    let en_diseno = columnas.values().filter(|c| c.envolvente.en_modo_diseno);
+    let estados = [
+        (
+            "col",
+            EstadoDiseno {
+                en_modo_diseno: en_diseno.count(),
+                ..estado_de(&columnas, sin_todos_los_datos)
+            },
+        ),
+        ("viga", estado_de(&vigas, sin_todos_los_datos)),
+        ("nudo", estado_de(&nudos, sin_dato_de_nudo)),
+    ];
+    let con_algo = estados
+        .into_iter()
+        .filter_map(|(clave, estado)| Some((clave.to_owned(), estado.si_dice_algo()?)));
     Etabs {
+        estado_diseno: con_algo.collect(),
         col: agrupar_columnas(&columnas),
         beam: agrupar_vigas(&vigas),
         joint: agrupar_nudos(&nudos),
@@ -93,6 +120,33 @@ pub(super) fn completar(e: Etabs, t: &Tablas) -> Etabs {
         n_joint: nudos.len(),
         ..e
     }
+}
+
+/// Si no trae ninguno de los datos de su tabla que se anotan.
+fn sin_todos_los_datos<T>(e: &Elemento<T>) -> bool {
+    !e.sin_valor.is_empty() && e.sin_valor.len() == e.datos_esperados
+}
+
+fn estado_de<T>(
+    elementos: &Mapa<Elemento<T>>,
+    sin_dato: impl Fn(&Elemento<T>) -> bool,
+) -> EstadoDiseno {
+    let cuenta =
+        |cual: &dyn Fn(&Elemento<T>) -> bool| elementos.values().filter(|e| cual(e)).count();
+    EstadoDiseno {
+        n: elementos.len(),
+        con_error: cuenta(&|e| e.con_error),
+        sin_revisar: cuenta(&|e| e.sin_revisar),
+        sin_dato: cuenta(&sin_dato),
+        en_modo_diseno: 0,
+    }
+}
+
+/// Lo que el `Status` de una fila dice de su elemento: si hay error («See Errors», «Error: See
+/// Message») y si no se revisó («Joint check not done.»). Los mensajes sueltos se cuentan aparte.
+fn estado_de_la_fila(f: &Fila) -> (bool, bool) {
+    let estado = f.texto("Status").to_lowercase();
+    (estado.contains("error"), estado.contains("not done"))
 }
 
 /// Reúne las estaciones de cada elemento y cuenta sus mensajes.
@@ -110,6 +164,9 @@ fn por_elemento<T: Default>(
                 nivel: f.texto("Story").to_owned(),
                 seccion: f.texto("DesignSect").to_owned(),
                 con_mensaje: false,
+                con_error: false,
+                sin_revisar: false,
+                datos_esperados: origen.datos.len(),
                 sin_valor: origen.datos.to_vec(),
                 envolvente: T::default(),
             });
@@ -120,6 +177,9 @@ fn por_elemento<T: Default>(
                 .or_default() += 1;
             e.con_mensaje = true;
         }
+        let (con_error, sin_revisar) = estado_de_la_fila(&f);
+        e.con_error |= con_error;
+        e.sin_revisar |= sin_revisar;
         e.sin_valor.retain(|clave| f.numero(clave).is_none());
         sumar(&mut e.envolvente, &f);
     }
@@ -134,6 +194,7 @@ fn sumar_columna(c: &mut Columna, f: &Fila) {
     }
     c.acero = c.acero.max(f.o_cero("As"));
     c.minimo = c.minimo.max(f.o_cero("AsMin"));
+    c.en_modo_diseno |= f.texto("DesignOpt") == MODO_DISENO;
 }
 
 fn sumar_viga(v: &mut Viga, f: &Fila) {

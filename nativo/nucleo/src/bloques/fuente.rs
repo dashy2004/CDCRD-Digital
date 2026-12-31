@@ -32,6 +32,9 @@ pub struct FuenteBloque {
     /// Los casos del modelo que hacen cada papel, si no llevan los nombres de costumbre.
     #[serde(skip_serializing_if = "Casos::es_vacio")]
     pub casos: Casos,
+    /// Parte del peso sísmico (ton) que cae en el nivel de la base y no da fuerza de piso.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub peso_en_la_base: Option<f64>,
 }
 
 impl FuenteBloque {
@@ -45,6 +48,7 @@ impl FuenteBloque {
             art38: self.art38.map(&f),
             json: self.json.map(&f),
             casos: self.casos,
+            peso_en_la_base: self.peso_en_la_base,
         }
     }
 }
@@ -60,6 +64,7 @@ struct Declarado {
     espectro: Option<String>,
     art38: Option<String>,
     casos: Option<Casos>,
+    peso_en_la_base: Option<f64>,
 }
 
 fn con_texto(s: Option<String>) -> Option<String> {
@@ -96,6 +101,7 @@ pub(crate) fn del_manifiesto(
             art38: ruta(d.art38),
             json: None,
             casos: d.casos.unwrap_or_default(),
+            peso_en_la_base: d.peso_en_la_base,
         })
     });
     de_json.chain(de_libros).collect()
@@ -163,6 +169,7 @@ fn leer_partes(f: &FuenteBloque, guardado: Option<&Bloque>) -> Resultado<Bloque>
             nombre: f.nombre.clone(),
             avisos: [leido.avisos, respaldos].concat(),
             casos,
+            peso_en_la_base: f.peso_en_la_base.or(leido.peso_en_la_base),
             ..leido
         });
     }
@@ -203,6 +210,7 @@ fn leer_partes(f: &FuenteBloque, guardado: Option<&Bloque>) -> Resultado<Bloque>
         cuasi: hojas.cuasi,
         art38,
         casos: f.casos.clone(),
+        peso_en_la_base: f.peso_en_la_base,
         torsion: Vec::new(),
         avisos: [propios, respaldos, ausentes].concat(),
         otros: Campos::new(),
@@ -303,6 +311,7 @@ pub(crate) fn nombres_cambiados(leidos: &[Bloque], guardados: &[Bloque]) -> Vec<
     let leido = |b: &Bloque| Bloque {
         avisos: Vec::new(),
         casos: Casos::default(),
+        peso_en_la_base: None,
         ..b.clone()
     };
     let cambio = |b: &&Bloque| {

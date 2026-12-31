@@ -2,6 +2,7 @@
 
 use super::super::numeros::{fijo, lista, o_falta, orden_de_nivel, FALTA};
 use super::super::Generador;
+use super::estado::{no_utilizable, COLUMNAS, NUDOS, VIGAS};
 use super::{centradas, Edificio};
 use crate::etabs::{Columnas, Mapa, Nudos, Vigas, NUDO_EXCEDE};
 
@@ -58,10 +59,15 @@ impl Generador<'_> {
         self.subseccion("Nudos viga-columna");
         self.nudos(ed);
         self.muros(ed);
+        self.errores_de_diseno(ed);
         self.mensajes_de_diseno(ed);
     }
 
     fn columnas(&mut self, ed: &Edificio) {
+        if let Some(causa) = no_utilizable(ed.e, COLUMNAS) {
+            self.sin_tabla_de_diseno(ed, "columnas", &causa);
+            return;
+        }
         let grupos = ordenados(&ed.e.col);
         let excede = |g: &Grupo<Columnas>| g.datos.relacion().is_some_and(|r| r > LIMITE);
         let sombreadas: Vec<usize> = (0..grupos.len()).filter(|i| excede(&grupos[*i])).collect();
@@ -86,6 +92,10 @@ impl Generador<'_> {
             9.0,
             &sombreadas,
         );
+        let sin_relacion = grupos.iter().all(|g| g.datos.relacion().is_none());
+        if sin_relacion && self.columnas_en_modo_diseno(ed) {
+            return;
+        }
         self.nota(
             "Columnas en modo de verificación (armado definido en la sección). Relación P-M-M = demanda / capacidad; \
              debe ser ≤ 1.00.",
@@ -114,6 +124,10 @@ impl Generador<'_> {
     }
 
     fn vigas(&mut self, ed: &Edificio) {
+        if let Some(causa) = no_utilizable(ed.e, VIGAS) {
+            self.sin_tabla_de_diseno(ed, "vigas", &causa);
+            return;
+        }
         let grupos = ordenados(&ed.e.beam);
         let filas: Vec<Vec<String>> = grupos.iter().map(|g| fila_de_vigas(ed, g)).collect();
         let columnas = centradas([
@@ -145,6 +159,10 @@ impl Generador<'_> {
         niveles.sort_by_key(|(nivel, _)| orden_de_nivel(nivel));
         if niveles.is_empty() {
             self.parrafo_de("Los datos del modelo no traen verificación de nudos.", 10.0);
+            return;
+        }
+        if let Some(causa) = no_utilizable(ed.e, NUDOS) {
+            self.sin_tabla_de_diseno(ed, "nudos", &causa);
             return;
         }
         let sombreadas: Vec<usize> = (0..niveles.len())

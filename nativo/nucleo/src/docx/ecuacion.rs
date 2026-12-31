@@ -5,6 +5,7 @@
 //! Una orden desconocida o una llave sin cerrar es un error que dice dónde está.
 
 mod lexico;
+mod llano;
 mod omml;
 #[cfg(test)]
 mod pruebas;
@@ -63,6 +64,11 @@ impl Ecuacion {
     /// El texto del que salió.
     pub fn fuente(&self) -> &str {
         &self.fuente
+    }
+
+    /// La fórmula en una línea de texto, para un título, un índice o un mensaje.
+    pub fn llano(&self) -> String {
+        llano::llano(&self.nodos)
     }
 
     /// Esta fórmula seguida de «= valor unidad»: de «V = 0.15 × 62,379» y «9,315 kN» sale

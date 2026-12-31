@@ -43,6 +43,10 @@ SOLO_RUST = [
      r"Total: suma con signo|No se suma la |Total carga |.*no tienen papel asignado|.*reacción nula en la base|"
      r".*es de tipo «.*no se toma como|El libro de ETABS no trae el tipo de|No comprobado en este documento|"
      r"Cortante en la base del nivel y deriva máxima"),
+    ("estado del diseño y contraste del sismo estático con el espectral: el Python no los mira",
+     r".*terminan con error de diseño|.*no es utilizable y no se imprime|No se imprime la tabla de|"
+     r".*están en modo «Design»|Columnas en modo de diseño|En [XY], el sismo estático da|"
+     r"En [XY], la reacción en la base del sismo estático"),
     ("P-M-M > 1: la nota del resumen promete que se detalla en las observaciones",
      r"Columnas con relación P-M-M por encima de 1\.00"),
     ("combinaciones propias: el Python dice que todas las que no son DCon son de muros",

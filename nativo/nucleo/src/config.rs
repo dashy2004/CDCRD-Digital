@@ -54,6 +54,9 @@ pub struct Memoria {
     /// Símbolos, como «S_DS», cuyo subíndice se escribe como tal en los capítulos propios.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub simbolos: Vec<String>,
+    /// No escribe «Descripción del proyecto»: la trae uno de los capítulos propios.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub omitir_descripcion: bool,
     #[serde(skip_serializing_if = "por_defecto")]
     pub indices: Indices,
     #[serde(flatten)]
@@ -221,6 +224,7 @@ impl Default for Memoria {
             formato_datos: FormatoDeDatos::default(),
             formato_numeros: FormatoDeNumeros::default(),
             simbolos: Vec::new(),
+            omitir_descripcion: false,
             indices: Indices::default(),
             otros: Otros::new(),
         }

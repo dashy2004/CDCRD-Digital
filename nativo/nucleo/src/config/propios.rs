@@ -147,6 +147,7 @@ mod pruebas {
             "formato_datos",
             "formato_numeros",
             "simbolos",
+            "omitir_descripcion",
             "indices",
         ] {
             assert!(v.get(clave).is_none(), "sobra «{clave}»");

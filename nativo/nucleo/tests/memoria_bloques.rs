@@ -181,7 +181,16 @@ fn una_columna_sin_datos_sale_con_raya_y_como_observacion() {
         "AsTop",
     );
     let g = generar(&datos_de("columna", Some(&tablas)));
-    hay(&texto(&g), &["N2|C1|2|—|—|—|—|", "N2|V3070|1|—|6.00|9.00|"]);
+    let t = texto(&g);
+    // Sin relación ni acero en ninguna, la tabla de columnas no dice nada: no se imprime.
+    hay(
+        &t,
+        &[
+            "ninguno de sus 2 elementos trae un resultado",
+            "N2|V3070|1|—|6.00|9.00|",
+        ],
+    );
+    assert!(!t.contains("N2|C1|2|"), "{t}");
     let todas = g.observaciones.join("\n");
     hay(
         &todas,
@@ -192,6 +201,19 @@ fn una_columna_sin_datos_sale_con_raya_y_como_observacion() {
         ],
     );
     assert!(!todas.contains("ETABS no da el acero"), "{todas}"); // una vez basta
+}
+
+#[test]
+fn si_solo_falta_la_relacion_la_tabla_de_columnas_se_imprime_con_raya() {
+    let mut tablas = modelo();
+    vaciar(
+        &mut tablas,
+        "Concrete Column Design Summary - ACI 318-19",
+        "PMMRatio",
+    );
+    let t = texto(&generar(&datos_de("relacion", Some(&tablas))));
+    hay(&t, &["N2|C1|2|—|"]);
+    assert!(!t.contains("No se imprime la tabla de columnas"), "{t}");
 }
 
 #[test]

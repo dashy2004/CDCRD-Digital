@@ -35,13 +35,16 @@ Plantilla completa, con datos inventados: [`ejemplos/capitulos/`](../ejemplos/ca
 | `formato_datos` | Cómo vienen los números en **todos** los CSV. Un archivo puede declarar el suyo con `{"ruta", "decimal", "miles"}`. |
 | `formato_numeros` | Cómo se escriben los números en el documento. Por defecto `1,234.5`, como el resto de la memoria. `miles` admite `","`, `"."`, `" "` y `""`. |
 | `simbolos` | Símbolos cuyo subíndice sale como tal en el texto corriente (apartado 4). |
+| `omitir_descripcion` | `true` no escribe el capítulo «Descripción del proyecto» del programa, porque lo trae un capítulo propio. Solo vale con capítulos propios. |
 | `indices` | Añade tras el contenido un índice de figuras, uno de tablas o los dos. |
 
 Las rutas son relativas a `memoria.json`, o al `.cdcrd` si el proyecto se guardó desde la
 ventana. Las figuras se buscan primero junto al archivo del capítulo y luego ahí mismo.
 
-Los textos de `memoria.json` (portada, control, proyecto…) también admiten marcas `{{…}}` cuando
-hay `datos_capitulos`.
+Los textos de `memoria.json` que se imprimen (portada, control, proyecto, materiales, normas,
+observaciones…) pasan por el mismo lector cuando la memoria tiene capítulos propios o datos:
+admiten `{{…}}`, `[[citas]]` y `$…$`. Salen como texto corrido, sin negritas ni subíndices. Las
+rutas de archivos no se tocan.
 
 ## 2. El archivo de un capítulo
 
@@ -57,7 +60,12 @@ hay `datos_capitulos`.
 
 - `titulo`: obligatorio.
 - `numero`: opcional. Sin él, el capítulo toma el número siguiente al anterior. Con él, debe ser
-  mayor que el del capítulo anterior; si no, la memoria no se genera y lo dice.
+  mayor que el del capítulo anterior; si no, la memoria no se genera y el error dice qué
+  capítulo ocupa ya ese número. El 1 es de «Descripción del proyecto», salvo con
+  `"omitir_descripcion": true`.
+- Si el programa no escribe ningún capítulo entre los propios (sin cargas, losas, edificios,
+  fundaciones ni verificaciones), `lugar` no separa nada: los capítulos van por su `numero`, y
+  el que no lo tiene sigue al que tenía delante.
 - `lugar`: dónde va entre los capítulos que escribe el programa. Por defecto,
   `despues_de_edificio`.
 
@@ -94,15 +102,24 @@ Uno por objeto. Un texto suelto en la lista vale como párrafo.
 - `ecuacion`: con `"numero": true` lleva su número a la derecha, `(3.1)`. Con `clave` se numera
   siempre.
 - `figura`: `ruta` y `titulo` son obligatorios. `ancho_cm`, por defecto 14 y como máximo 17.2.
-  `fuente` sale bajo el rótulo. Si la imagen falta o no es PNG ni JPEG, queda un espacio
-  reservado y una observación; no detiene la memoria.
+  `fuente` sale bajo el rótulo y es texto como cualquier otro: puede citar otra figura o llevar
+  un dato. Si la imagen falta o no es PNG ni JPEG, queda un espacio reservado y una
+  observación; no detiene la memoria.
 - En `figura`, `tabla` y `ejemplo` la `clave` va dentro del objeto o a su lado.
 - Una clave desconocida en cualquier objeto es un error: suele ser una errata.
 
 ## 4. Texto
 
-Vale en párrafos, listas, notas, avisos, pasos, nombres de datos y de comprobaciones, notas de
-tabla, **encabezados y celdas escritas de las tablas**.
+Todo texto que se ve pasa por el mismo lector: párrafos, listas, notas, avisos, títulos de
+capítulo, de sección, de figura, de tabla y de ejemplo, la fuente de una figura, la cláusula,
+los datos y los pasos de un ejemplo, los nombres de las comprobaciones, las notas, los
+encabezados y las celdas escritas de las tablas. Donde solo cabe texto corrido (títulos de
+capítulo y de sección, entradas de los índices) los datos y las citas salen completos, una
+fórmula sale en una línea y la negrita, la cursiva y los subíndices se pierden.
+
+Como comprobación final, si en el documento queda un `{{` o un `[[` sin interpretar, la memoria
+no se genera y el error dice en qué capítulo y en qué párrafo está. Pasa, por ejemplo, cuando
+un dato trae esas marcas dentro de su texto.
 
 | Se escribe | Sale |
 |---|---|
@@ -214,10 +231,14 @@ Sacada de un archivo, una fila por elemento:
   nombre de la fila: su clave o su posición.
 - `decimales`: por columna; `null` deja el número como viene. En una tabla escrita, una celda
   con una sola marca toma los decimales de su columna si no trae los suyos.
-- Un dato que falta en una fila es un error, salvo que la columna diga qué poner con `vacio`. Un
-  texto en una columna con decimales también lo es.
-- `comprobacion`: el programa escribe CUMPLE o NO CUMPLE en cada fila al comparar dos campos.
-  Las filas que no cumplen se resaltan y se cuentan en las observaciones.
+- En una columna con decimales, un dato `null`, vacío o que sea una raya («—») sale «—». Otro
+  texto ahí es un error.
+- En una columna sin decimales, un dato vacío es un error, salvo que la columna diga qué poner
+  con `vacio`. Un campo que la fila no tiene es siempre un error: suele ser una errata.
+- `comprobacion`: el programa escribe CUMPLE o NO CUMPLE en cada fila. `valor` y `limite` son
+  cada uno un campo de la fila o un número fijo (`"limite": 1.4`). Si a una fila le falta uno
+  de los dos datos, sale «sin comprobar», nunca CUMPLE. Las filas que no cumplen y las que
+  quedan sin comprobar se resaltan y se cuentan en las observaciones.
 - `resaltar`: una regla o una lista. `columna` es el título, el campo o el número **contado
   desde 0**. Condiciones: `mayor_que`, `mayor_o_igual`, `menor_que`, `menor_o_igual`, `igual_a`.
 - `anchos`: relativos; la tabla ocupa siempre el ancho útil. `alineacion`: `l`, `c` o `r`. Por
@@ -352,9 +373,13 @@ precisiones:
 | Resultado de un paso | No decía dónde iba. | Al final del último renglón, tras «=». |
 | Capítulo | `titulo`, `lugar`, `estado`, `contenido`. | Además `numero`, y dos lugares más: `despues_de_proyecto` y `al_final`. |
 | Números entre comillas | No se decía. | Valen en `valor`, `limite` y `calculado` de un capítulo (`"0.90"`). En los archivos de datos, no. |
+| Dato vacío en una tabla | Detenía la emisión. | En una columna con decimales sale «—»; en una comprobación, la fila queda «sin comprobar». |
+| Orden de los capítulos | Por `lugar`. | Sin capítulos del programa entre ellos, por `numero`. |
 
 Añadido sin cambiar nada de lo anterior: `$…$` en el texto, `simbolos`, `formato_numeros`,
 `formato_datos`, `indices`, columnas con `comprobacion`, `vacio`, `letra`, marcas en
-`memoria.json`, `tipo_entrega` con `academica` y `portada.titulo_corto`.
+`memoria.json`, `tipo_entrega` con `academica`, `portada.titulo_corto`, `omitir_descripcion`,
+números fijos en la `comprobacion` de una columna y la comprobación final de marcas sin
+interpretar.
 
 No hubo que cambiar ningún nombre del borrador.

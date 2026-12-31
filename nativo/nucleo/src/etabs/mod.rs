@@ -32,8 +32,8 @@ use std::path::Path;
 use crate::{hojas, ErrorNucleo, Resultado};
 use campos::{BASE, CORTANTES, DERIVAS, MODAL, PISOS, PROGRAMA, PROYECTO};
 pub use contrato::{
-    Columnas, Combinacion, DisenoMuros, Etabs, Mapa, Modo, Muros, MurosDisenados, Nudos, Patron,
-    Pila, Reaccion, SeccionArea, SeccionPortico, SismoEstatico, Vigas,
+    Columnas, Combinacion, DisenoMuros, EstadoDiseno, Etabs, Mapa, Modo, Muros, MurosDisenados,
+    Nudos, Patron, Pila, Reaccion, SeccionArea, SeccionPortico, SismoEstatico, Vigas,
 };
 pub(crate) use diseno::EXCEDE as NUDO_EXCEDE;
 pub use tablas::Tablas;

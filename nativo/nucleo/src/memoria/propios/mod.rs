@@ -7,38 +7,90 @@ mod texto;
 use std::path::PathBuf;
 
 use super::Generador;
+use crate::capitulos::citas::identidad;
 use crate::capitulos::{Bloque, Capitulo, Clase, Figura, Lugar};
 use crate::docx::{estilo, Alineacion, Borde, Ecuacion, Parrafo, Trazo};
 use crate::imagenes::Imagen;
 use crate::{ErrorNucleo, Resultado};
-use texto::{con_tramos, identidad, Letra};
+use texto::{con_tramos, Letra};
 
 /// Alto máximo de una figura: más alta no deja sitio a su rótulo en la misma página.
 const ALTO_DE_FIGURA_CM: f64 = 17.0;
 const ALTO_SIN_FIGURA_CM: f64 = 7.0;
+/// Lo que separa, al ordenar, a un capítulo sin número del que va delante de él.
+const TRAS_EL_ANTERIOR: f64 = 1e-3;
+const LUGARES: [Lugar; 4] = [
+    Lugar::DespuesDeProyecto,
+    Lugar::AntesDeEdificio,
+    Lugar::DespuesDeEdificio,
+    Lugar::AlFinal,
+];
 
 impl<'a> Generador<'a> {
     /// Escribe los capítulos propios de ese lugar tras el capítulo `ultimo`, y devuelve el
-    /// número del último capítulo que queda escrito. Un capítulo puede pedir su número si es
-    /// mayor que el del anterior.
+    /// número del último capítulo que queda escrito.
     pub(super) fn capitulos_propios(&mut self, ultimo: u32, lugar: Lugar) -> Resultado<u32> {
         let propios = self.propios;
+        let de_ese_lugar = propios.capitulos.iter().filter(|c| c.lugar == lugar);
+        self.escribir_propios(ultimo, de_ese_lugar.collect())
+    }
+
+    /// Escribe todos los capítulos propios seguidos. Vale cuando el programa no escribe ningún
+    /// capítulo entre ellos: entonces `lugar` no separa nada y manda el número que pida cada
+    /// uno. El que no pide número sigue al que tenía delante.
+    pub(super) fn capitulos_propios_por_numero(&mut self, ultimo: u32) -> Resultado<u32> {
+        let propios = self.propios;
+        let mut ordenados: Vec<(f64, &'a Capitulo)> = Vec::new();
+        let mut lugar_en_el_orden = f64::from(ultimo);
+        for lugar in LUGARES {
+            for capitulo in propios.capitulos.iter().filter(|c| c.lugar == lugar) {
+                lugar_en_el_orden = match capitulo.numero {
+                    Some(n) => f64::from(n),
+                    None => lugar_en_el_orden + TRAS_EL_ANTERIOR,
+                };
+                ordenados.push((lugar_en_el_orden, capitulo));
+            }
+        }
+        // Estable: dos capítulos con el mismo número siguen en el orden en que se declararon.
+        ordenados.sort_by(|a, b| a.0.total_cmp(&b.0));
+        self.escribir_propios(ultimo, ordenados.into_iter().map(|o| o.1).collect())
+    }
+
+    /// Escribe esos capítulos en ese orden. Un capítulo puede pedir su número si es mayor que
+    /// el del anterior; si no, el error dice qué capítulo ocupa ya ese número.
+    fn escribir_propios(&mut self, ultimo: u32, capitulos: Vec<&'a Capitulo>) -> Resultado<u32> {
         let mut n = ultimo;
-        for capitulo in propios.capitulos.iter().filter(|c| c.lugar == lugar) {
+        for capitulo in capitulos {
             n = match capitulo.numero {
                 None => n + 1,
                 Some(pedido) if pedido > n => pedido,
-                Some(pedido) => {
-                    return Err(ErrorNucleo::Entrada(format!(
-                        "el capítulo «{}» pide el número {pedido}, pero el capítulo anterior ya es el {n}; \
-                         quite «numero» de {} o dele uno mayor",
-                        capitulo.titulo, capitulo.archivo
-                    )))
-                }
+                Some(pedido) => return Err(self.numero_ocupado(capitulo, pedido)),
             };
             self.capitulo_propio(n, capitulo);
         }
         Ok(n)
+    }
+
+    /// El error de un capítulo que pide un número que ya no está libre.
+    fn numero_ocupado(&self, capitulo: &Capitulo, pedido: u32) -> ErrorNucleo {
+        let mismo = pedido.to_string();
+        let ocupante = self.abiertos.iter().find(|(numero, _)| *numero == mismo);
+        let motivo = match (ocupante, self.abiertos.last()) {
+            (Some((_, titulo)), _) => format!("que ya es el de «{titulo}»"),
+            (None, Some((_, titulo))) => {
+                format!("y ya se escribió «{titulo}»: los capítulos van en orden")
+            }
+            (None, None) => "que no está libre".to_owned(),
+        };
+        let salida = if pedido == 1 && !self.cfg.omitir_descripcion {
+            "; si este capítulo describe el proyecto, ponga \"omitir_descripcion\": true en memoria.json"
+        } else {
+            "; quite su «numero» o dele uno que esté libre"
+        };
+        ErrorNucleo::Entrada(format!(
+            "el capítulo «{}» ({}) pide el número {pedido}, {motivo}{salida}",
+            capitulo.titulo, capitulo.archivo
+        ))
     }
 
     /// Filas de la tabla de trazabilidad: cada capítulo propio y cada archivo de datos.
@@ -56,7 +108,8 @@ impl<'a> Generador<'a> {
     }
 
     fn capitulo_propio(&mut self, n: u32, c: &'a Capitulo) {
-        self.abrir_capitulo(&n.to_string(), &format!("{n}  {}", c.titulo));
+        let titulo = self.corrido(&c.titulo_escrito);
+        self.abrir_capitulo(&n.to_string(), &format!("{n}  {titulo}"));
         self.secciones = 0;
         self.ecuaciones = 0;
         self.ejemplos = 0;
@@ -78,9 +131,13 @@ impl<'a> Generador<'a> {
             Bloque::Seccion(titulo) => {
                 self.secciones += 1;
                 let numero = format!("{}.{}", self.capitulo, self.secciones);
-                self.seccion(&numero, titulo);
+                let titulo = self.corrido(titulo);
+                self.seccion(&numero, &titulo);
             }
-            Bloque::Subseccion(titulo) => self.subseccion(titulo),
+            Bloque::Subseccion(titulo) => {
+                let titulo = self.corrido(titulo);
+                self.subseccion(&titulo);
+            }
             Bloque::Parrafo(tramos) => {
                 let p = Parrafo::nuevo()
                     .alinear(Alineacion::Justificado)
@@ -175,19 +232,21 @@ impl<'a> Generador<'a> {
             Some(i) => self.imagen_centrada(i, f.ancho_cm, ALTO_DE_FIGURA_CM, &f.titulo),
             None => self.espacio_reservado(&f.titulo, ALTO_SIN_FIGURA_CM),
         }
-        let con_fuente = !f.fuente.trim().is_empty();
-        self.rotulo_de_figura(&f.titulo, if con_fuente { 1.0 } else { 10.0 });
+        let con_fuente = !f.fuente.is_empty();
+        let despues = if con_fuente { 1.0 } else { 10.0 };
+        self.rotulo_propio(Clase::Figura, &f.titulo_escrito, despues);
         let numero = format!("{}.{}", self.capitulo, self.figuras);
         self.numerar(f.clave.as_deref(), Clase::Figura, &numero);
         if con_fuente {
-            let texto = format!("Fuente: {}", f.fuente.trim());
-            let t = Trazo::nuevo(&texto, estilo::INTERFAZ, 8.0, estilo::GRIS).cursiva();
+            // La fuente es texto como cualquier otro: puede citar otra figura o llevar un dato.
+            let t = Trazo::nuevo("Fuente: ", estilo::INTERFAZ, 8.0, estilo::GRIS).cursiva();
             let p = Parrafo::nuevo()
                 .alinear(Alineacion::Centro)
                 .espaciar(0.0, 10.0)
                 .interlineado(1.0)
                 .trazo(t);
-            self.doc.parrafo(&p);
+            self.doc
+                .parrafo(&con_tramos(p, &f.fuente, Letra::NOTA, self.propios));
         }
     }
 

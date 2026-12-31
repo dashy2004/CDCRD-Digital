@@ -102,15 +102,24 @@ fn un_capitulo_puede_pedir_su_numero_si_no_choca() {
         ["1  Descripción del proyecto", "3  Cap 3", "8  Cap 8"]
     );
     assert!(texto(&g).contains("#(8.1)"));
-    let e = p
+    // Sin capítulos del programa entre ellos, manda el número y no el orden en que se declaran.
+    let al_reves = p
         .generar(
             json!({"capitulos": [capitulo(8), capitulo(3)]}),
+            &Datos::default(),
+        )
+        .unwrap();
+    assert_eq!(capitulos(&al_reves), capitulos(&g));
+    // Un número repetido dice qué capítulo lo ocupa.
+    let e = p
+        .generar(
+            json!({"capitulos": [capitulo(3), capitulo(3)]}),
             &Datos::default(),
         )
         .unwrap_err()
         .to_string();
     assert!(
-        e.contains("«Cap 3» pide el número 3, pero el capítulo anterior ya es el 8"),
+        e.contains("«Cap 3» (3.json) pide el número 3, que ya es el de «3  Cap 3»"),
         "{e}"
     );
 }

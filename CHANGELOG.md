@@ -25,7 +25,9 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
   declarados en `fuentes.json`, o de un `data.json` del motor en Python. Las hojas de cálculo son
   opcionales, y cada edificio puede declarar cómo se llaman sus casos de carga, con su factor de
   escala, el viento y la torsión accidental. Se comprueba el tipo de cada caso, las cargas de
-  gravedad se suman por papel y lo que queda sin papel o sin comprobar se avisa. Un número que falta
+  gravedad se suman por papel y lo que queda sin papel o sin comprobar se avisa. Una tabla de
+  diseño toda en error o sin revisar no se imprime, y el sismo estático se contrasta con el
+  espectral escalado. Un número que falta
   en el libro es un error o sale como «—», nunca como 0, y se avisa si la exportación quedó a
   medias. Por ahora, desde la consola.
 - Capítulos propios en la memoria: texto, ecuaciones nativas de Word escritas en un subconjunto de
@@ -34,6 +36,12 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
   errores de contenido se dicen todos juntos. Entrega académica con portada de asignatura, sin
   firmas ni hoja de control. Contrato en `nativo/docs/capitulos-propios.md` y plantilla en
   `nativo/ejemplos/capitulos/`.
+- En los capítulos propios, todo texto visible pasa por el mismo lector (títulos, rótulos, fuente
+  de las figuras, textos de `memoria.json`), y la memoria no se emite si queda un `{{…}}` o un
+  `[[…]]` sin interpretar. Una columna de números escribe «—» donde no hay dato, y la fila de una
+  comprobación a la que le falta un dato sale «sin comprobar». `omitir_descripcion` deja que la
+  descripción del proyecto sea un capítulo propio, y sin capítulos del programa entre medias el
+  orden lo da el `numero` de cada capítulo.
 - El libro de cargas de Excel entra en la memoria con su capítulo y se cruza con cada listado:
   luces, espesores y cargas que no cuadran quedan en las observaciones.
 - `cdcrd comparar`: qué objetos faltan, son nuevos o cambian entre dos versiones de un DXF, con

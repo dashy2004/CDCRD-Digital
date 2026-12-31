@@ -18,12 +18,19 @@ pub(super) enum Origen {
     Campo(String),
     /// El nombre de la fila: su clave o su posición.
     Nombre,
-    /// CUMPLE o NO CUMPLE, de comparar dos campos.
+    /// CUMPLE o NO CUMPLE, de comparar dos términos.
     Veredicto {
-        valor: String,
+        valor: Termino,
         operador: Operador,
-        limite: String,
+        limite: Termino,
     },
+}
+
+/// Un lado de una comprobación: un campo de la fila o un número igual para todas.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum Termino {
+    Campo(String),
+    Fijo(f64),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -173,7 +180,11 @@ impl Lector<'_> {
                     &["valor", "operador", "limite"],
                     "la comprobación de la columna",
                 );
-                let campo = |clave: &str| k.get(clave).and_then(Value::as_str).map(str::to_owned);
+                let campo = |clave: &str| match k.get(clave) {
+                    Some(Value::String(s)) => Some(Termino::Campo(s.clone())),
+                    Some(Value::Number(n)) => n.as_f64().map(Termino::Fijo),
+                    _ => None,
+                };
                 let operador = k
                     .get("operador")
                     .and_then(Value::as_str)
@@ -182,8 +193,8 @@ impl Lector<'_> {
                     (campo("valor"), operador, campo("limite"))
                 else {
                     self.error(format!(
-                        "la comprobación de una columna lleva «valor» y «limite», que son campos de la fila, y \
-                         un «operador» de entre {}",
+                        "la comprobación de una columna lleva «valor» y «limite», cada uno un campo de la fila \
+                         o un número fijo, y un «operador» de entre {}",
                         Operador::ADMITIDOS
                     ));
                     return None;

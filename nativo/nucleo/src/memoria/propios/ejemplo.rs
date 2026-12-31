@@ -47,8 +47,9 @@ impl Generador<'_> {
     /// Franja con el número, el título y la cláusula que se aplica.
     fn cabecera_de_ejemplo(&mut self, numero: &str, e: &Ejemplo) {
         let rotulo = format!("Ejemplo {numero}. ");
-        let clausula = format!("   {}", e.clausula.trim());
-        let mut p = Parrafo::nuevo()
+        let de_titulo = Letra::nueva(estilo::INTERFAZ, 10.0, estilo::ACENTO);
+        let de_clausula = Letra::nueva(estilo::INTERFAZ, 8.0, estilo::GRIS);
+        let p = Parrafo::nuevo()
             .alinear(Alineacion::Izquierda)
             .con_siguiente(true)
             .trazo(Trazo::nuevo(
@@ -56,15 +57,11 @@ impl Generador<'_> {
                 estilo::INTERFAZ_FUERTE,
                 10.0,
                 estilo::ACENTO,
-            ))
-            .trazo(Trazo::nuevo(
-                &e.titulo,
-                estilo::INTERFAZ,
-                10.0,
-                estilo::ACENTO,
             ));
-        if !e.clausula.trim().is_empty() {
-            p = p.trazo(Trazo::nuevo(&clausula, estilo::INTERFAZ, 8.0, estilo::GRIS));
+        let mut p = con_tramos(p, &e.titulo_escrito, de_titulo, self.propios);
+        if !e.clausula.is_empty() {
+            p = p.trazo(Trazo::nuevo("   ", estilo::INTERFAZ, 8.0, estilo::GRIS));
+            p = con_tramos(p, &e.clausula, de_clausula, self.propios);
         }
         let fila = Fila::nueva(vec![Celda::nueva(p, ANCHO_CM)]).fondo(estilo::FONDO_ENCABEZADO);
         self.doc.tabla(&Tabla::nueva(vec![fila]).margenes(60, 80));
@@ -84,18 +81,15 @@ impl Generador<'_> {
                 let p = Parrafo::nuevo().alinear(alineacion).con_siguiente(true);
                 Celda::nueva(con_tramos(p, tramos, DE_CELDA, propios), ancho).bordes(raya())
             };
+            let vacio: &[Tramo] = &[];
             let (nombre, valor, unidad) = match d {
-                Some(d) => (
-                    d.nombre.clone(),
-                    vec![Tramo::texto(d.valor.as_str())],
-                    vec![Tramo::texto(d.unidad.as_str())],
-                ),
-                None => (Vec::new(), Vec::new(), Vec::new()),
+                Some(d) => (d.nombre.as_slice(), d.valor.as_slice(), d.unidad.as_slice()),
+                None => (vacio, vacio, vacio),
             };
             vec![
-                texto(Alineacion::Izquierda, &nombre, ANCHOS_DE_DATO[0]),
-                texto(Alineacion::Derecha, &valor, ANCHOS_DE_DATO[1]),
-                texto(Alineacion::Izquierda, &unidad, ANCHOS_DE_DATO[2]),
+                texto(Alineacion::Izquierda, nombre, ANCHOS_DE_DATO[0]),
+                texto(Alineacion::Derecha, valor, ANCHOS_DE_DATO[1]),
+                texto(Alineacion::Izquierda, unidad, ANCHOS_DE_DATO[2]),
             ]
         };
         let filas: Vec<Fila> = izquierda

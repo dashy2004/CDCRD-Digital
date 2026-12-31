@@ -54,6 +54,8 @@ En `fuentes.json`, cada edificio es un elemento de `bloques`:
   opcionales: sin ellos, el capítulo no abre esas secciones ni las nombra. Si el libro declarado no
   trae una de las hojas, se avisa.
 - `casos`, opcional: cómo llama el modelo a sus casos (vea abajo).
+- `peso_en_la_base`, opcional: toneladas del peso sísmico que caen en el nivel de la base. Explica
+  que el sismo estático dé menos que el espectral escalado; sin él, la diferencia se avisa.
 - `bloques_json`: bloques ya leídos, con el formato de `data.json`.
 - Las rutas son relativas al manifiesto. No puede haber dos bloques con el mismo nombre.
 

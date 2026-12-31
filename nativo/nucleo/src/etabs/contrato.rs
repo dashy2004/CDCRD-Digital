@@ -3,7 +3,8 @@
 //!
 //! Las claves `sin_valor` y `sin_av` son de aquí: el Python da un cero donde ETABS no
 //! da nada, y con ellas la memoria puede decir que falta. Se omiten cuando no falta nada. También
-//! `casos_modales`, para no mezclar los modos de dos casos.
+//! `casos_modales`, para no mezclar los modos de dos casos, y `estado_diseno`, para no imprimir
+//! una tabla de diseño que no dice nada.
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -65,6 +66,10 @@ pub struct Etabs {
     pub n_col: usize,
     pub n_beam: usize,
     pub n_joint: usize,
+    /// Lo que ETABS dice del diseño de las columnas («col»), las vigas («viga») y los nudos
+    /// («nudo»). Solo los que tienen algo que decir.
+    #[serde(skip_serializing_if = "Mapa::is_empty")]
+    pub estado_diseno: Mapa<EstadoDiseno>,
     /// `None` si el modelo no tiene pilas.
     pub muros: Option<Muros>,
 }
@@ -182,6 +187,33 @@ impl From<FilaModal> for Modo {
 impl From<Modo> for FilaModal {
     fn from(m: Modo) -> Self {
         (m.modo, m.periodo, m.ux, m.uy, m.uz, m.suma_ux, m.suma_uy, m.suma_uz, m.rx, m.ry, m.rz)
+    }
+}
+
+/// Cuántos elementos de una tabla de diseño no dan un resultado que se pueda usar.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EstadoDiseno {
+    /// Elementos de la tabla.
+    pub n: usize,
+    /// Con error de diseño, según su `Status`.
+    pub con_error: usize,
+    /// Que ETABS no revisó, según su `Status`.
+    pub sin_revisar: usize,
+    /// Sin ninguno de los datos que la memoria muestra.
+    pub sin_dato: usize,
+    /// Columnas en modo «Design»: ETABS calcula su acero y no da la relación P-M-M.
+    pub en_modo_diseno: usize,
+}
+
+impl EstadoDiseno {
+    fn dice_algo(&self) -> bool {
+        self.con_error + self.sin_revisar + self.sin_dato + self.en_modo_diseno > 0
+    }
+
+    /// `None` si todos los elementos traen su resultado sin error.
+    pub(super) fn si_dice_algo(self) -> Option<Self> {
+        self.dice_algo().then_some(self)
     }
 }
 

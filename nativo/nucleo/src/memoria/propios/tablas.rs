@@ -41,6 +41,16 @@ impl<'a> Generador<'a> {
                 t.filas.len()
             ));
         }
+        if t.sin_comprobar > 0 {
+            self.observaciones.push(format!(
+                "Capítulo «{}», Tabla {numero} «{}»: {} de sus {} filas quedan sin comprobar porque les \
+                 falta un dato.",
+                c.titulo,
+                t.titulo,
+                t.sin_comprobar,
+                t.filas.len()
+            ));
+        }
     }
 
     /// El anexo de figuras, si lo hay, es el A; entonces este es el B.
@@ -75,7 +85,7 @@ impl<'a> Generador<'a> {
     /// Rótulo, encabezado que se repite en cada página, filas y nota.
     fn escribir_tabla(&mut self, t: &Tabla) {
         let propios = self.propios;
-        self.rotulo_tabla(&t.titulo);
+        self.rotulo_propio(Clase::Tabla, &t.titulo_escrito, 0.0);
         let factor = ANCHO_CM / t.columnas.iter().map(|c| c.ancho).sum::<f64>();
         let de_titulo = Letra::nueva(estilo::INTERFAZ_FUERTE, t.letra, estilo::ACENTO);
         let de_celda = Letra::nueva(estilo::INTERFAZ, t.letra, estilo::TINTA);

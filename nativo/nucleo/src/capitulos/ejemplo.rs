@@ -3,10 +3,11 @@
 
 use serde_json::Value;
 
-use super::bloques::{clave_de, sobran, texto, texto_obligado, Objeto};
+use super::bloques::{clave_de, con_formato, sobran, texto, titulo_obligado, Objeto};
+use super::citas::llano;
 use super::comprobar::Operador;
 use super::lector::{Lector, Numero};
-use super::{Clase, Comprobacion, Cotejo, Dato, Ejemplo, Paso};
+use super::{Clase, Comprobacion, Cotejo, Dato, Ejemplo, Paso, Tramo};
 use crate::docx::Ecuacion;
 
 /// Tolerancia del cotejo si no se da otra: el 1 %.
@@ -46,7 +47,7 @@ impl Lector<'_> {
             "comparar_con",
         ];
         sobran(self, o, &admitidas, "el ejemplo");
-        let titulo = texto_obligado(self, o, "titulo", "el ejemplo");
+        let (titulo, titulo_escrito) = titulo_obligado(self, o, "titulo", "el ejemplo");
         self.sin_veredicto(&titulo);
         let datos = self.lista_de(o, "datos", Self::dato);
         let pasos = self.lista_de(o, "pasos", Self::paso);
@@ -72,7 +73,8 @@ impl Lector<'_> {
         };
         Some(Ejemplo {
             titulo,
-            clausula: texto(self, o, "clausula").unwrap_or_default(),
+            titulo_escrito,
+            clausula: con_formato(self, o, "clausula"),
             clave: clave_de(self, o, Clase::Ejemplo),
             datos,
             pasos,
@@ -122,14 +124,14 @@ impl Lector<'_> {
             return None;
         };
         let escrito = |l: &mut Self, i: usize| match a.get(i) {
-            None | Some(Value::Null) => String::new(),
-            Some(Value::String(s)) => l.sustituir(s),
-            Some(Value::Number(x)) => l.formato.tal_cual(&x.to_string()),
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::String(s)) => l.tramos(s),
+            Some(Value::Number(x)) => vec![Tramo::texto(l.formato.tal_cual(&x.to_string()))],
             Some(otro) => {
                 l.error(format!(
                     "dato {n}: se esperaba un texto o un número y llegó {otro}"
                 ));
-                String::new()
+                Vec::new()
             }
         };
         let nombre = match &a[0] {
@@ -145,7 +147,7 @@ impl Lector<'_> {
             }
         };
         let valor = escrito(self, 1);
-        if valor.trim().is_empty() {
+        if llano(&valor).trim().is_empty() {
             self.error(format!("dato {n}: falta el valor"));
         }
         Some(Dato {

@@ -5,11 +5,13 @@ mod elementos;
 mod grafico;
 mod paquete;
 mod partes;
+mod remisiones;
 
 pub use ecuacion::{Ecuacion, ErrorDeEcuacion};
 pub use elementos::{Alineacion, Borde, Celda, Fila, Parrafo, Tabla, Trazo, Vertical};
 pub use grafico::Grafico;
-pub use paquete::{remision, Documento, Pagina};
+pub use paquete::{Documento, Pagina};
+pub use remisiones::{remision, tiene_sobrantes};
 
 /// Colores y fuentes de la memoria.
 pub mod estilo {

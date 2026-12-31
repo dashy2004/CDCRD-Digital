@@ -1,19 +1,33 @@
 //! Tablas de los capítulos: escritas fila por fila o sacadas de un archivo de datos.
 
 mod columnas;
+mod de_datos;
 #[cfg(test)]
 mod pruebas;
+#[cfg(test)]
+mod pruebas_huecos;
 mod resaltado;
 
 use serde_json::Value;
 
-use super::bloques::{clave_de, sobran, texto_obligado, Objeto};
-use super::comprobar::veredicto;
+use super::bloques::{clave_de, sobran, titulo_obligado, Objeto};
 use super::lector::{partir, Lector, Parte};
 use super::valor::Valor;
 use super::{Clase, ColumnaDeTabla, FilaDeTabla, Lado, Tabla, Tramo};
 use super::{FILAS_POR_PAGINA, PAGINAS_EN_EL_CAPITULO};
-use columnas::{Columna, Origen};
+use columnas::Columna;
+
+/// Lo que se escribe donde una columna de números no tiene dato.
+const RAYA: &str = "—";
+
+/// Un dato que dice «no hay»: vacío, o una raya puesta en su lugar.
+fn sin_dato(valor: &Valor) -> bool {
+    match valor {
+        Valor::Vacio => true,
+        Valor::Texto(t) => matches!(t.trim(), "—" | "–" | "-"),
+        _ => false,
+    }
+}
 
 const LETRA: f64 = 8.5;
 const LETRA_MINIMA: f64 = 6.0;
@@ -62,12 +76,14 @@ pub(super) struct Fila {
     pub celdas: Vec<Celda>,
     pub resaltada: bool,
     pub no_cumple: bool,
+    /// Una comprobación de la fila no tuvo con qué comparar.
+    pub sin_comprobar: bool,
 }
 
 impl Lector<'_> {
     pub fn tabla(&mut self, o: &Objeto) -> Option<Tabla> {
         sobran(self, o, &ADMITIDAS, "la tabla");
-        let titulo = texto_obligado(self, o, "titulo", "la tabla");
+        let (titulo, titulo_escrito) = titulo_obligado(self, o, "titulo", "la tabla");
         let clave = clave_de(self, o, Clase::Tabla);
         let nota = match o.get("nota") {
             None | Some(Value::Null) => Vec::new(),
@@ -114,10 +130,12 @@ impl Lector<'_> {
         });
         Some(Tabla {
             titulo,
+            titulo_escrito,
             clave,
             columnas: columnas.collect(),
             en_anexo: en_anexo.unwrap_or(filas.len() > largo),
             no_cumplen: filas.iter().filter(|f| f.no_cumple).count(),
+            sin_comprobar: filas.iter().filter(|f| f.sin_comprobar).count(),
             filas: filas
                 .into_iter()
                 .map(|f| FilaDeTabla {
@@ -194,6 +212,7 @@ impl Lector<'_> {
                 celdas,
                 resaltada: false,
                 no_cumple: false,
+                sin_comprobar: false,
             });
         }
         Some((columnas, filas))
@@ -222,6 +241,8 @@ impl Lector<'_> {
                     vacia: true,
                 },
             },
+            // En una columna de números, una celda sin valor es una raya.
+            Value::Null if columna.decimales.is_some() => self.celda_de_texto(RAYA, true),
             Value::Null => {
                 self.error(format!(
                     "{lugar}: la celda está vacía; escriba lo que debe salir, por ejemplo \"—\""
@@ -237,84 +258,6 @@ impl Lector<'_> {
         }
     }
 
-    /// Tabla cuyas filas salen de un archivo de datos, una por elemento.
-    fn tabla_de_datos(&mut self, o: &Objeto, datos: &Value) -> Option<(Vec<Columna>, Vec<Fila>)> {
-        if o.contains_key("filas") {
-            self.error("«filas» sobra en una tabla con «datos»: sus filas salen del archivo");
-        }
-        let Some(ruta) = datos.as_str() else {
-            self.error(format!(
-                "«datos» es el nombre de una fuente de datos_capitulos y llegó {datos}"
-            ));
-            return None;
-        };
-        let (origen, _) = self.valor(ruta)?;
-        let Some(elementos) = origen.filas() else {
-            self.error(format!(
-                "«{ruta}» no es una tabla: hace falta una lista de filas o un grupo con un grupo por fila"
-            ));
-            return None;
-        };
-        let mut columnas = self.columnas(o, elementos.first().map(|e| e.1))?;
-        self.ajustar_columnas(o, &mut columnas);
-        let mut filas = Vec::with_capacity(elementos.len());
-        for (nombre, elemento) in &elementos {
-            filas.push(self.fila_de_datos(nombre, elemento, &columnas));
-        }
-        Some((columnas, filas))
-    }
-
-    fn fila_de_datos(&mut self, nombre: &str, elemento: &Valor, columnas: &[Columna]) -> Fila {
-        // En los mensajes, la posición o la clave y, si ayuda, la primera columna.
-        let rotulo = match primera_columna(elemento) {
-            Some(Valor::Texto(t) | Valor::Numero(_, t)) if t != nombre => {
-                format!("{nombre} («{t}»)")
-            }
-            _ => nombre.to_owned(),
-        };
-        let mut fila = Fila {
-            nombre: rotulo.clone(),
-            celdas: Vec::with_capacity(columnas.len()),
-            resaltada: false,
-            no_cumple: false,
-        };
-        let campo = |campo: &str| {
-            let tramos: Vec<&str> = campo.split('.').collect();
-            elemento.buscar(&tramos).ok()
-        };
-        for c in columnas {
-            let lugar = format!("fila {rotulo}, columna «{}»", c.nombre);
-            let vacio = c.vacio.as_deref();
-            let celda = match &c.origen {
-                Origen::Escrita => Celda::hueco(),
-                Origen::Nombre => self.celda_de_texto(nombre, false),
-                Origen::Campo(nombre) => {
-                    self.celda_de_dato(campo(nombre), c.decimales, vacio, &lugar)
-                }
-                Origen::Veredicto {
-                    valor,
-                    operador,
-                    limite,
-                } => {
-                    // Los decimales solo obligan a que los dos campos sean números.
-                    let v = self.celda_de_dato(campo(valor), Some(0), vacio, &lugar);
-                    let l = self.celda_de_dato(campo(limite), Some(0), vacio, &lugar);
-                    match (v.numero, l.numero) {
-                        (Some(v), Some(l)) => {
-                            let cumple = operador.cumple(v, l);
-                            fila.no_cumple |= !cumple;
-                            fila.resaltada |= !cumple;
-                            self.celda_de_texto(veredicto(cumple), false)
-                        }
-                        _ => self.celda_de_texto(vacio.unwrap_or(""), true),
-                    }
-                }
-            };
-            fila.celdas.push(celda);
-        }
-        fila
-    }
-
     fn celda_de_texto(&self, texto: &str, vacia: bool) -> Celda {
         Celda {
             tramos: self.texto_llano(texto),
@@ -324,8 +267,10 @@ impl Lector<'_> {
         }
     }
 
-    /// La celda de un dato. Lo ausente solo se admite si la columna dice qué escribir en su
-    /// lugar; un texto donde se pidieron decimales es un error.
+    /// La celda de un dato. En una columna con decimales, un dato vacío o una raya salen como
+    /// una raya. En las demás, lo ausente solo se admite si la columna dice qué escribir en su
+    /// lugar. Un texto donde se pidieron decimales es un error, y también un campo que la fila
+    /// no tiene.
     fn celda_de_dato(
         &mut self,
         valor: Option<&Valor>,
@@ -335,6 +280,9 @@ impl Lector<'_> {
     ) -> Celda {
         match (valor, vacio) {
             (None | Some(Valor::Vacio), Some(texto)) => self.celda_de_texto(texto, true),
+            (Some(valor), _) if decimales.is_some() && sin_dato(valor) => {
+                self.celda_de_texto(RAYA, true)
+            }
             (None | Some(Valor::Vacio), None) => {
                 self.error(format!(
                     "{lugar}: falta el dato; si es correcto que falte, dé a la columna «vacio», por ejemplo \"—\""
@@ -355,12 +303,5 @@ impl Lector<'_> {
                 }
             },
         }
-    }
-}
-
-fn primera_columna(fila: &Valor) -> Option<&Valor> {
-    match fila {
-        Valor::Grupo(g) => g.values().next(),
-        _ => None,
     }
 }

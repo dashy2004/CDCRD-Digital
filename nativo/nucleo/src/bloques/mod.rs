@@ -52,6 +52,10 @@ pub struct Bloque {
         skip_serializing_if = "Casos::es_vacio"
     )]
     pub casos: Casos,
+    /// Parte del peso sísmico (ton) que cae en el nivel de la base y no da fuerza de piso. La
+    /// declara la persona: explica que el sismo estático dé menos que el espectral escalado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peso_en_la_base: Option<f64>,
     /// Filas de la hoja de torsión en vigas, que solo traen los datos hechos a mano.
     #[serde(default, deserialize_with = "o_vacio")]
     pub torsion: Vec<Campos>,
@@ -112,6 +116,11 @@ pub fn comprobar(bloques: &[Bloque]) -> Resultado<()> {
         if b.etabs == Etabs::default() {
             return falla(format!(
                 "«{nombre}» no trae los datos de su modelo de ETABS (clave «etabs»)"
+            ));
+        }
+        if b.peso_en_la_base.is_some_and(|p| !p.is_finite() || p < 0.0) {
+            return falla(format!(
+                "«{nombre}» declara un «peso_en_la_base» que no es un número de toneladas mayor o igual que cero"
             ));
         }
         if !UNIDADES.contains(&b.etabs.unidad_long.as_str()) {

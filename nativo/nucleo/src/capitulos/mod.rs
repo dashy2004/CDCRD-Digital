@@ -5,6 +5,7 @@
 //! contenido se reúne en un solo error, para corregirlo de una vez.
 
 mod bloques;
+pub(crate) mod citas;
 mod comprobar;
 mod csv;
 mod ejemplo;
@@ -50,15 +51,18 @@ pub struct Propios {
 }
 
 impl Propios {
-    /// La clave y la clase de lo que cita `[[cita]]`, escrita sola o con su prefijo.
-    pub(crate) fn destino(&self, cita: &str) -> Option<(&str, Clase)> {
-        lector::destino(&self.claves, cita).ok()
+    /// Las claves que se pueden citar, cada una con su clase.
+    pub(crate) fn claves(&self) -> &[(Clase, String)] {
+        &self.claves
     }
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Capitulo {
+    /// El título sin formato, para los mensajes.
     pub titulo: String,
+    /// El título como se escribe: puede llevar datos y citas.
+    pub titulo_escrito: Vec<Tramo>,
     /// Número que pide el capítulo; sin él, el que sigue al anterior.
     pub numero: Option<u32>,
     pub lugar: Lugar,
@@ -85,8 +89,8 @@ pub enum Lugar {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Bloque {
-    Seccion(String),
-    Subseccion(String),
+    Seccion(Vec<Tramo>),
+    Subseccion(Vec<Tramo>),
     Parrafo(Vec<Tramo>),
     Lista(Vec<Vec<Tramo>>),
     Nota(Vec<Tramo>),
@@ -131,9 +135,11 @@ impl Tramo {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Figura {
     pub ruta: String,
+    /// El título sin formato: texto alternativo de la imagen y nombre en los mensajes.
     pub titulo: String,
+    pub titulo_escrito: Vec<Tramo>,
     pub ancho_cm: f64,
-    pub fuente: String,
+    pub fuente: Vec<Tramo>,
     pub clave: Option<String>,
 }
 
@@ -160,7 +166,9 @@ pub struct FilaDeTabla {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tabla {
+    /// El título sin formato, para los mensajes.
     pub titulo: String,
+    pub titulo_escrito: Vec<Tramo>,
     pub clave: Option<String>,
     pub columnas: Vec<ColumnaDeTabla>,
     pub filas: Vec<FilaDeTabla>,
@@ -170,14 +178,16 @@ pub struct Tabla {
     pub letra: f64,
     /// Filas en que una columna de comprobación dio NO CUMPLE.
     pub no_cumplen: usize,
+    /// Filas que una columna de comprobación no pudo comprobar por faltarle un dato.
+    pub sin_comprobar: usize,
 }
 
 /// Un dato de un ejemplo: nombre, valor y unidad.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Dato {
     pub nombre: Vec<Tramo>,
-    pub valor: String,
-    pub unidad: String,
+    pub valor: Vec<Tramo>,
+    pub unidad: Vec<Tramo>,
 }
 
 /// Un paso: su explicación y sus renglones de fórmula. El resultado va al final del último.
@@ -212,8 +222,10 @@ pub struct Cotejo {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Ejemplo {
+    /// El título sin formato, para los mensajes.
     pub titulo: String,
-    pub clausula: String,
+    pub titulo_escrito: Vec<Tramo>,
+    pub clausula: Vec<Tramo>,
     pub clave: Option<String>,
     pub datos: Vec<Dato>,
     pub pasos: Vec<Paso>,
@@ -272,7 +284,13 @@ pub fn leer(cfg: &Memoria, carpetas: &[PathBuf]) -> Resultado<Propios> {
     let fuentes = Fuentes::leer(cfg, carpetas, &mut errores);
     let simbolos = simbolos::declarados(&cfg.simbolos, &mut errores);
     let mut lector = Lector::nuevo(&fuentes, formato, simbolos);
-    let memoria = lector.memoria(cfg);
+    if cfg.omitir_descripcion && cfg.capitulos.is_empty() {
+        errores.push(
+            "memoria.json: «omitir_descripcion» solo vale con capítulos propios: sin ellos nadie \
+             describiría el proyecto"
+                .to_owned(),
+        );
+    }
     let mut capitulos = Vec::new();
     for nombre in &cfg.capitulos {
         let Some(ruta) = hallar(nombre, carpetas) else {
@@ -290,6 +308,8 @@ pub fn leer(cfg: &Memoria, carpetas: &[PathBuf]) -> Resultado<Propios> {
             Err(e) => lector.errores.push(e.to_string()),
         }
     }
+    // Después de los capítulos: sus textos pueden citar lo que estos declaran.
+    let memoria = lector.memoria(cfg);
     lector.comprobar_citas();
     errores.append(&mut lector.errores);
     if errores.is_empty() {

@@ -2,6 +2,7 @@
 
 use super::super::numeros::{o_falta, FALTA};
 use super::super::{o_guion, Generador};
+use super::estado::{no_utilizable, NUDOS};
 use super::{centradas, deriva, en_la_base, niveles_con_masa, peso_sismico, programa};
 use crate::bloques::{modos_de, Bloque, Papel, Papeles};
 use crate::etabs::Etabs;
@@ -36,7 +37,8 @@ impl Resumen {
                 deriva(e, papeles, y, "Y", None),
             ],
             relacion: e.col.values().filter_map(|c| c.relacion()).reduce(f64::max),
-            nudos: (!e.joint.is_empty()).then_some(nudos),
+            // Una tabla de nudos que ETABS no revisó no dice que no haya ninguno por encima.
+            nudos: (!e.joint.is_empty() && no_utilizable(e, NUDOS).is_none()).then_some(nudos),
         }
     }
 

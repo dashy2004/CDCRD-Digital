@@ -19,6 +19,7 @@ impl Generador<'_> {
         self.capitulo = capitulo.to_owned();
         self.tablas = 0;
         self.figuras = 0;
+        self.abiertos.push((capitulo.to_owned(), titulo.to_owned()));
         self.doc.titulo(1, titulo);
     }
 
@@ -110,7 +111,13 @@ impl Generador<'_> {
     }
 
     /// Si `memoria.json` pidió el índice de esa lista, anota en él el rótulo.
-    fn en_su_lista(&mut self, p: Parrafo, lista: char, numero: &str, texto: &str) -> Parrafo {
+    pub(super) fn en_su_lista(
+        &mut self,
+        p: Parrafo,
+        lista: char,
+        numero: &str,
+        texto: &str,
+    ) -> Parrafo {
         let indices = self.cfg.indices;
         let pedida = match lista {
             LISTA_DE_FIGURAS => indices.figuras,
