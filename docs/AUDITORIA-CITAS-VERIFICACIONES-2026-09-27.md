@@ -29,7 +29,7 @@ se consideran confirmadas por la transcripción.
 |---|---|---|
 | Resultante dentro de B/6 para evitar levantamiento | `T04.md:1470-1480`, en especial `:1478-1479` | Confirmado para la dirección B; la aplicación análoga en L es interpretación geométrica, no texto literal de esa cláusula. |
 | Presión admisible como capacidad del chequeo gravitatorio | `T04.md:1470-1477` y `:1760-1768` | El texto exige el menor valor entre capacidad portante con FS y presión compatible con asentamientos; 4.4.5.6 presenta capacidad portante/FS. La fórmula implementada de presión máxima biaxial no aparece en esas líneas. **[D]** Confirmar fuente del modelo de distribución y del control geotécnico del `sigma_adm` de entrada. |
-| Elevar `sigma_adm` sísmico con relación 3.0/2.5 | `T04.md:1354-1359`, `:1470-1477` | Factores 3.0 y 2.5 confirmados, pero 4.3.2.7 los limita a falla **por corte** y 2.5 incluye sismo **o viento**, el más desfavorable. No autoriza multiplicar automáticamente una presión gobernada por asentamiento. **[D]** Hasta decidir, si no se declara `sigma_adm_control="corte"`, este chequeo devuelve `INCOMPLETO`. |
+| Elevar `sigma_adm` sísmico con relación 3.0/2.5 | `T04.md:1354-1359`, `:1470-1477` | Factores 3.0 y 2.5 confirmados, pero 4.3.2.7 los limita a falla **por corte** y 2.5 incluye sismo **o viento**, el más desfavorable. No autoriza multiplicar automáticamente una presión gobernada por asentamiento. **[D]** Hasta decidir, si no se declara `sigma_adm_control="corte"`, este chequeo devuelve `INCOMPLETO` en vez de `CUMPLE`; un `NO CUMPLE` se mantiene. |
 | 4.4.5.6 como cita del chequeo de presión superficial | `T04.md:1760-1768` | Cita pertinente al cálculo de presión admisible por capacidad, pero no al cálculo directo de la presión de contacto máxima de la herramienta. El efecto de carga excéntrica sobre dimensiones efectivas está en 4.4.5.7 (`:1772-1783`) y no está cubierto aquí. **[D]** Revisar alcance antes de usar como verificación geotécnica completa. |
 
 ## Citas externas de ACI y SOP
@@ -43,6 +43,31 @@ necesarias para auditar valores y alcance. **No se certifican esas citas** con
 esta capa humana. **[D]** Emil debe aportar la edición aplicable o confirmar
 una fuente autorizada antes de considerar auditados los coeficientes y
 expresiones ACI.
+
+**Actualización del 2026-12-26.** El Título 5 del Volumen I sí trae las expresiones de cortante, y se
+cotejaron con la imagen del PDF:
+
+- Una dirección: Tabla 25 (p. 353), 5.6.9.15.2 (p. 352) y 5.14.8 (p. 450). La herramienta usaba
+  `0.17 raiz(f'c)`, la fila para miembros **con** estribos mínimos. Corregido a la fila (c).
+- Dos direcciones: Tabla 27 (p. 359). La fila (c) dice `0.83 (2 + alfa_s d/b0)`. ACI 318-19 usa 0.083,
+  y con 0.83 esa fila nunca gobernaría: parece una errata del Código. La herramienta mantiene 0.083,
+  que da el valor menor. **[D]** Consultar al MIVHED.
+
+**Actualización del 2026-12-30.** Cotejado con un ejemplar de ACI 318R-19 y con los Títulos 4 y 5 del
+Volumen I:
+
+| Cita | Resultado |
+|---|---|
+| ACI Tabla 22.5.5.1; 13.2.6.2 | Confirmadas. Sin estribos rige la fila (c) y λs se puede omitir en cimientos aislados. |
+| ACI 22.6.4.1, 22.6.5.2 y 22.6.5.3 | Confirmadas: perímetro a d/2, resistencia y αs. Equivalen a CDCRD T5 5.6.10.12 y 5.6.10.15. |
+| CDCRD T5 5.6.10.8; ACI 22.6.2.1 | El d del punzonamiento es el promedio de las dos direcciones. Corregido. |
+| CDCRD T5 5.6.9.12 (p. 351) y 5.6.10.10 (p. 358) | Tope de √f'c, 8.3 MPa. Ya se aplica también al punzonamiento. |
+| ACI 19.2.4.2 | Corregida: λ = 1.0 de peso normal es 19.2.4.3. |
+| ACI 7.6.1.1 | Corregida: para dos direcciones, As,mín está en ACI 8.6.1.1 y CDCRD T5 5.8.15.1 (p. 384), con el mismo 0.0018 Ag. |
+| CDCRD T4 4.4.5.9; ACI 8.4.4.2 | Confirmadas y **no implementadas**: con momentos últimos, la resistencia que cumpliría queda `INCOMPLETO`; en borde y esquina, el punzonamiento y el sentido que choca con el borde. |
+| ACI Tabla 21.2.1 | Confirmada: φ de cortante 0.75. El 0.90 de flexión vale solo si controla la tracción, y la herramienta no lo comprueba. |
+| ACI 22.2 | No cotejada. |
+| ACI 25.4.3 | **[D]** Trata de ganchos en tracción; el desarrollo de un arranque en compresión está en 25.4.9. |
 
 El chequeo `~25 db` del SOP 3.4 no equivale a verificar `ldh` de ACI 25.4.3.
 La herramienta ahora reporta `INCOMPLETO` para ese renglón, con demanda y

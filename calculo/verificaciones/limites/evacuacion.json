@@ -1,0 +1,483 @@
+{
+ "volumen": 5,
+ "titulos": [
+  5
+ ],
+ "pdf": {
+  "archivo": "MIVHED-Diseno-Arquitectonico-en-Edificaciones-Vol-V.pdf",
+  "sha256": "dad970348969dea7fb13d67770672c73d3b163d29bcb9f604a749b7b6f94faf9"
+ },
+ "pagina_impresa": "pagina_pdf - 176",
+ "cotejo": "Valores leídos en la imagen de la página del PDF oficial el 2026-12-26. 'corpus' dice cómo está ese dato en datos/: 'coincide' (el texto lo trae igual), 'cortado' (la cláusula se interrumpe antes del valor) o 'ausente' (tabla publicada como imagen o perdida). En todas las cláusulas usadas, flags.vision_ok es false.",
+ "limites": {
+  "factor_ocupantes": {
+   "valor": {
+    "educativo_aula": {
+     "nombre": "Aulas",
+     "m2_por_persona": 1.9,
+     "area": "neta"
+    },
+    "educativo_taller": {
+     "nombre": "Talleres, laboratorios y salas vocacionales",
+     "m2_por_persona": 4.6,
+     "area": "neta"
+    },
+    "guarderia": {
+     "nombre": "Guarderías",
+     "m2_por_persona": 3.3,
+     "area": "neta"
+    },
+    "habitacional": {
+     "nombre": "Grupo H (Habitacional)",
+     "m2_por_persona": 18.6,
+     "area": "bruta"
+    },
+    "industrial": {
+     "nombre": "Grupo I (Industrial), general y riesgo alto",
+     "m2_por_persona": 9.3,
+     "area": "bruta"
+    },
+    "venta_planta_baja": {
+     "nombre": "Área de venta ubicada en planta baja",
+     "m2_por_persona": 2.8,
+     "area": "bruta"
+    },
+    "venta_varias_plantas_bajas": {
+     "nombre": "Área de venta en dos o más plantas bajas",
+     "m2_por_persona": 3.7,
+     "area": "bruta"
+    },
+    "venta_bajo_planta_baja": {
+     "nombre": "Área de venta en un piso inferior a la planta baja",
+     "m2_por_persona": 2.8,
+     "area": "bruta"
+    },
+    "venta_sobre_planta_baja": {
+     "nombre": "Área de venta con acceso ubicado encima de la planta baja",
+     "m2_por_persona": 5.6,
+     "area": "bruta"
+    },
+    "mercantil_almacen": {
+     "nombre": "Áreas exclusivas para almacén, recepción y embarque, cerrado al público (Grupo M)",
+     "m2_por_persona": 27.9,
+     "area": "bruta"
+    },
+    "oficina": {
+     "nombre": "Grupo O (Oficinas)",
+     "m2_por_persona": 9.3,
+     "area": "bruta"
+    },
+    "penitenciaria": {
+     "nombre": "Grupo P (Penitenciarías y Correccionales)",
+     "m2_por_persona": 11.1,
+     "area": "bruta"
+    },
+    "reunion_concentrada": {
+     "nombre": "Reunión, uso concentrado, sin asientos fijos",
+     "m2_por_persona": 0.65,
+     "area": "bruta"
+    },
+    "reunion_menos_concentrada": {
+     "nombre": "Reunión, menor uso concentrado, sin asientos fijos",
+     "m2_por_persona": 1.4,
+     "area": "bruta"
+    },
+    "cocina": {
+     "nombre": "Cocinas",
+     "m2_por_persona": 9.3,
+     "area": "bruta"
+    },
+    "biblioteca_estanterias": {
+     "nombre": "Bibliotecas, áreas de estanterías",
+     "m2_por_persona": 9.3,
+     "area": "bruta"
+    },
+    "biblioteca_lectura": {
+     "nombre": "Bibliotecas, áreas de lectura",
+     "m2_por_persona": 4.6,
+     "area": "bruta"
+    },
+    "piscina_cubierta": {
+     "nombre": "Cubiertas de piscinas",
+     "m2_por_persona": 2.8,
+     "area": "bruta"
+    },
+    "piscina_agua": {
+     "nombre": "Piscinas (superficie de agua)",
+     "m2_por_persona": 4.6,
+     "area": "bruta"
+    },
+    "ejercicios_con_equipos": {
+     "nombre": "Salas de ejercicios con equipos y pistas de patinaje",
+     "m2_por_persona": 4.6,
+     "area": "bruta"
+    },
+    "ejercicios_sin_equipos": {
+     "nombre": "Salas de ejercicios sin equipos",
+     "m2_por_persona": 1.4,
+     "area": "bruta"
+    },
+    "escenario": {
+     "nombre": "Escenarios",
+     "m2_por_persona": 1.4,
+     "area": "bruta"
+    },
+    "pasarela": {
+     "nombre": "Pasarelas, galerías y andamios para iluminación y acceso",
+     "m2_por_persona": 9.3,
+     "area": "bruta"
+    },
+    "casino": {
+     "nombre": "Casinos y áreas de juego similares",
+     "m2_por_persona": 1.0,
+     "area": "bruta"
+    },
+    "salud_tratamiento": {
+     "nombre": "Departamentos de tratamiento de pacientes internos y servicios externos",
+     "m2_por_persona": 22.3,
+     "area": "bruta"
+    },
+    "salud_dormitorio": {
+     "nombre": "Dormitorios (Grupo S)",
+     "m2_por_persona": 11.1,
+     "area": "bruta"
+    }
+   },
+   "clausula": "5.4.2.1.1",
+   "pagina_pdf": [
+    240,
+    241
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "Aulas 1.9 netos",
+    "salas vocacionales 4.6 netos",
+    "Guarderías 3.3 netos",
+    "Grupo H (Habitacional) 18.6",
+    "(general y riesgo alto) 9.3",
+    "planta baja1,2 2.8",
+    "dos o más plantas bajas 3.7",
+    "inferior a la planta baja2 2.8",
+    "encima de la planta baja. 5.6",
+    "cerrado al público 27.9",
+    "Grupo O (Oficinas) 9.3",
+    "Correccionales) 11.1",
+    "Uso concentrado, sin asientos fijos 0.65",
+    "Menor uso concentrado, sin asientos fijos 1.4",
+    "Cocinas 9.3",
+    "áreas de estanterías 9.3",
+    "áreas de lectura 4.6",
+    "Cubiertas de piscinas 2.8",
+    "(Superficie de agua) 4.6",
+    "Pistas de Patinaje 4.6",
+    "ejercicios sin equipos 1.4",
+    "Escenarios 1.4",
+    "iluminación y acceso 9.3",
+    "juego similares 1",
+    "externos 22.3",
+    "Dormitorios 11.1"
+   ],
+   "tabla": "Tabla 1",
+   "unidad": "m²/persona"
+  },
+  "usos_sin_factor": {
+   "valor": {
+    "almacen": "Grupo A (Almacén), excepto almacenes del Grupo M",
+    "industrial_especial": "Industrial para propósitos especiales"
+   },
+   "clausula": "5.4.2.1.1",
+   "pagina_pdf": [
+    240
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "(excepto almacenes del grupo M) N/A",
+    "Industrial para propósitos especiales N/A"
+   ],
+   "tabla": "Tabla 1"
+  },
+  "grada_m_por_persona": {
+   "valor": 0.45,
+   "clausula": "5.4.2.1.1",
+   "pagina_pdf": [
+    240
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "1 persona cada 0.45 m."
+   ],
+   "tabla": "Tabla 1",
+   "unidad": "m/persona"
+  },
+  "factor_capacidad": {
+   "valor": {
+    "general": {
+     "escalera": 0.76,
+     "otros": 0.5
+    },
+    "salud_sin_rociadores": {
+     "escalera": 1.5,
+     "otros": 1.3
+    },
+    "asilos": {
+     "escalera": 1.0,
+     "otros": 0.5
+    },
+    "alto_riesgo": {
+     "escalera": 1.8,
+     "otros": 1.0
+    }
+   },
+   "clausula": "5.4.2.1.2",
+   "pagina_pdf": [
+    242
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "especificados en esta tabla 0.76 0.5",
+    "rociadores automáticos 1.5 1.3",
+    "Asilos y centros de acogida 1.0 0.5",
+    "Edificios de alto riesgo 1.8 1.0"
+   ],
+   "tabla": "Tabla 2",
+   "unidad": "cm/persona"
+  },
+  "ancho_minimo": {
+   "valor": {
+    "puerta": 0.9,
+    "escalera_mas_de_50": 1.1,
+    "escalera_hasta_50": 1.0
+   },
+   "clausula": "5.4.2.1.2",
+   "pagina_pdf": [
+    242
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "(Véase fig. 2) 0.90",
+    "mayor de 50 personas 1.10",
+    "menor de 50 personas 1.00"
+   ],
+   "tabla": "Tabla 3",
+   "unidad": "m"
+  },
+  "ancho_minimo_rampa": {
+   "valor": 1.1,
+   "clausula": "5.4.3.3.2",
+   "pagina_pdf": [
+    253
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "El ancho mínimo de la rampa será de 1.10 metros"
+   ],
+   "unidad": "m"
+  },
+  "numero_salidas": {
+   "valor": {
+    "minimo": 2,
+    "mas_de_500": 3,
+    "mas_de_1000": 4,
+    "unica_hasta": 10
+   },
+   "clausula": "5.3.1.2",
+   "pagina_pdf": [
+    208,
+    209
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "al menos dos (2) salidas independientes",
+    "superior a las 500 personas, pero inferior a 1,000",
+    "superior a las 1,000 personas, el número mínimo de salidas será de cuatro (4)",
+    "menor o igual a 10 personas"
+   ]
+  },
+  "recorrido": {
+   "A": {
+    "valor": [
+     {
+      "riesgo": [
+       "bajo"
+      ],
+      "sin_limite": true
+     },
+     {
+      "riesgo": [
+       "ordinario"
+      ],
+      "max": 60
+     },
+     {
+      "riesgo": [
+       "alto"
+      ],
+      "max": 25
+     }
+    ],
+    "clausula": "5.3.2.1.1",
+    "pagina_pdf": [
+     211
+    ],
+    "corpus": "cortado",
+    "unidad": "m"
+   },
+   "E": {
+    "valor": [
+     {
+      "max": 50
+     }
+    ],
+    "clausula": "5.3.3.1.2",
+    "pagina_pdf": [
+     213
+    ],
+    "corpus": "cortado",
+    "unidad": "m"
+   },
+   "G": {
+    "valor": [
+     {
+      "riesgo": [
+       "ordinario"
+      ],
+      "max": 50,
+      "max_rociadores": 65
+     }
+    ],
+    "clausula": "5.3.4.4.2",
+    "pagina_pdf": [
+     216
+    ],
+    "corpus": "cortado",
+    "unidad": "m"
+   },
+   "H": {
+    "valor": [
+     {
+      "uso": "pensiones_asilos",
+      "max": 30
+     },
+     {
+      "uso": "hoteles",
+      "max": 30,
+      "max_rociadores": 60,
+      "habitacion": 25,
+      "habitacion_rociadores": 40
+     },
+     {
+      "uso": "apartamentos",
+      "max": 30
+     }
+    ],
+    "clausula": "5.3.5.1.2",
+    "pagina_pdf": [
+     218
+    ],
+    "corpus": "cortado",
+    "unidad": "m"
+   },
+   "I": {
+    "valor": [
+     {
+      "riesgo": [
+       "ordinario"
+      ],
+      "max": 60,
+      "max_rociadores": 75
+     },
+     {
+      "riesgo": [
+       "alto"
+      ],
+      "max": 60
+     }
+    ],
+    "clausula": "5.3.6.1.2",
+    "pagina_pdf": [
+     224
+    ],
+    "corpus": "cortado",
+    "unidad": "m"
+   },
+   "M": {
+    "valor": [
+     {
+      "riesgo": [
+       "ordinario"
+      ],
+      "max": 50,
+      "max_rociadores": 80
+     },
+     {
+      "riesgo": [
+       "alto"
+      ],
+      "max": 28
+     }
+    ],
+    "clausula": "5.3.7.1.2",
+    "pagina_pdf": [
+     227
+    ],
+    "corpus": "cortado",
+    "unidad": "m"
+   },
+   "O": {
+    "valor": [
+     {
+      "max": 60,
+      "max_rociadores": 90
+     }
+    ],
+    "clausula": "5.3.8.1.2",
+    "pagina_pdf": [
+     229
+    ],
+    "corpus": "cortado",
+    "unidad": "m"
+   },
+   "P": {
+    "valor": [
+     {
+      "max": 65
+     }
+    ],
+    "clausula": "5.3.9.1.2",
+    "pagina_pdf": [
+     231
+    ],
+    "corpus": "cortado",
+    "unidad": "m"
+   },
+   "R": {
+    "valor": [
+     {
+      "max": 65,
+      "max_rociadores": 80
+     }
+    ],
+    "clausula": "5.3.10.1.2",
+    "pagina_pdf": [
+     233
+    ],
+    "corpus": "cortado",
+    "unidad": "m"
+   },
+   "S": {
+    "valor": [
+     {
+      "max": 60,
+      "max_rociadores": 75
+     }
+    ],
+    "clausula": "5.3.11.1.2",
+    "pagina_pdf": [
+     236
+    ],
+    "corpus": "cortado",
+    "unidad": "m"
+   }
+  }
+ }
+}

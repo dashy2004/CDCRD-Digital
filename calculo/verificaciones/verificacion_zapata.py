@@ -28,6 +28,28 @@ Entrada (JSON):
                 "sismo_aplica": null,
                 "Pu": 1081.9, "Mux": 4.1, "Muy": 14.0}
 }
+
+La direccion X es la de B, cx y My; la direccion Y, la de L, cy y Mx. Las cargas
+se dan en el centro de la zapata.
+
+zapata.capa_inferior: "X" o "Y", la direccion de las barras que van debajo. Cada
+direccion usa el peralte de su capa y el punzonamiento, el promedio.
+
+columna.posicion: "interior", "borde" o "esquina". En borde y esquina se supone la
+cara de la columna al ras del borde de la zapata. "borde" exige ademas
+columna.borde_perpendicular_a: "X" o "Y", la direccion que choca con el borde.
+
+Un numero fuera de RANGOS se rechaza: casi siempre viene en otra unidad.
+
+Limites: la carga ultima se reparte uniforme (Pu/A).
+  - Con momentos, un chequeo de resistencia que cumpliria queda INCOMPLETO; uno
+    que no cumple se mantiene.
+  - En borde o esquina, el punzonamiento que cumpliria queda INCOMPLETO y el
+    sentido que choca con el borde no se calcula. El otro sentido si: el total en
+    todo el ancho no cambia con esa excentricidad.
+  - En borde o esquina hay que declarar el momento de servicio en el centro de la
+    zapata, aunque sea cero por una viga de amarre. Sin el, la excentricidad y la
+    presion que cumplirian quedan INCOMPLETO.
 """
 
 import json
@@ -38,8 +60,19 @@ from pathlib import Path
 
 PHI_CORTE = 0.75      # ACI 318-19 Tabla 21.2.1
 PHI_FLEXION = 0.90    # ACI 318-19 Tabla 21.2.1
-LAMBDA = 1.0          # hormigon de peso normal, ACI 318-19 19.2.4.2
-ALFA_S = {"interior": 40, "borde": 30, "esquina": 20}   # ACI 318-19 Tabla 22.6.5.3
+RAIZ_FC_MAX = 8.3     # MPa, tope de raiz(f'c) en cortante: CDCRD T5 5.6.9.12, p. 351, y 5.6.10.10, p. 358
+LAMBDA = 1.0          # hormigon de peso normal, ACI 318-19 19.2.4.3
+ALFA_S = {"interior": 40, "borde": 30, "esquina": 20}   # ACI 318-19 22.6.5.3
+# Limites de cordura en kN, m y MPa, no de norma: detectan mm, kg/cm2 o kg/m3, pero no cargas en toneladas.
+RANGOS = {"B": (0.1, 100.0), "L": (0.1, 100.0), "h": (0.05, 10.0), "recubrimiento": (0.0, 0.5),
+          "db": (0.005, 0.06), "db_columna": (0.005, 0.06), "cx": (0.05, 10.0), "cy": (0.05, 10.0),
+          "fc": (10.0, 100.0), "fy": (200.0, 1000.0), "gamma_hormigon": (10.0, 40.0),
+          "sigma_adm": (10.0, 20000.0)}
+RANGO_CARGA = (-1e7, 1e7)     # cargas en kN, momentos en kN m y acero en mm2
+MOTIVO_EXCENTRICA = ("Columna en borde o esquina: el volado y la presion no son los de una columna "
+                     "centrada, que es lo unico que este modelo calcula.")
+MOTIVO_TRANSFERENCIA = ("Columna en borde o esquina: falta el momento transferido por excentricidad "
+                        "del cortante (ACI 318-19 8.4.4.2).")
 RUTA_FS = Path(__file__).resolve().parents[2] / "datos" / "machine" / "seguridad_cimentaciones.json"
 
 
@@ -77,40 +110,263 @@ def _chk(nombre, demanda, capacidad, unidad, clausula, mayor_es_peor=True):
     }
 
 
-def verificar(e):
-    fs_estatico, fs_sismo, fuente_fs = _factores_seguridad()
-    z, col, mat, suelo, car = e["zapata"], e["columna"], e["materiales"], e["suelo"], e["cargas"]
-    B, L, h = float(z["B"]), float(z["L"]), float(z["h"])
-    rec = float(z.get("recubrimiento", 0.075))
-    db = float(z.get("db", 0.016))
-    cx, cy = float(col["cx"]), float(col["cy"])
-    pos = col.get("posicion", "interior")
-    fc, fy = float(mat["fc"]), float(mat["fy"])
-    gc = float(mat.get("gamma_hormigon", 23.536))
-    sadm = float(suelo["sigma_adm"])
+def _acero(eje, z, qu, voladizo, ancho, d, h, fy):
+    """Acero a flexion en la cara de la columna: calculado, minimo, requerido y provisto (mm2)."""
+    Mu = qu * ancho * voladizo * voladizo / 2.0
+    As = Mu * 1e6 / (PHI_FLEXION * fy * 0.95 * d * 1000.0)     # brazo jd~0.95d
+    As_min = 0.0018 * ancho * 1000.0 * h * 1000.0
+    return {"eje": eje, "voladizo": voladizo, "ancho": ancho, "Mu": Mu, "As": As, "As_min": As_min,
+            "As_req": max(As, As_min), "As_provisto": z.get("As_provisto_" + eje + "_mm2")}
 
-    d = h - rec - db / 2.0
+
+def _cortante_una_direccion(a, qu, d, raiz):
+    """phi Vc sin refuerzo de cortante. El factor de tamano se ignora en cimientos (T5 5.14.8, p. 450)."""
+    nombre = "Cortante en una direccion " + a["eje"]
+    clausula = "CDCRD T5 5.6.9.15, Tabla 25 (c), p. 352-353; 5.14.8, p. 450 / phi ACI 318-19 21.2.1"
+    xv = a["voladizo"] - d
+    if xv <= 0:
+        return _incompleto(nombre, None, None, "kN", clausula, "La seccion critica, a d de la cara de "
+                           "la columna, cae fuera de la zapata; este modelo no puede verificarla.")
+    declarado = a["As_provisto"] is not None
+    area = a["As_provisto"] if declarado else a["As_req"]
+    rho = area / (a["ancho"] * d * 1e6)
+    vc = min(0.66 * rho ** (1.0 / 3.0), 0.42) * LAMBDA * raiz     # MPa
+    ch = _chk(nombre, qu * a["ancho"] * xv, PHI_CORTE * vc * a["ancho"] * d * 1000.0, "kN", clausula)
+    ch["cuantia"] = round(rho, 6)
+    if not declarado:
+        ch["supuesto_acero"] = "Sin As_provisto_%s_mm2: se usa el acero requerido por flexion." % a["eje"]
+    return ch
+
+
+class EntradaInvalida(ValueError):
+    """Dato ausente, no numerico o fuera del rango que el modelo puede calcular."""
+
+
+def _numero(seccion, clave, omision=None, signo="positivo"):
+    """Numero finito de la entrada. `signo`: positivo, no_negativo o libre."""
+    valor = seccion.get(clave, omision)
+    if valor is None:
+        raise EntradaInvalida("falta " + clave)
+    try:
+        numero = math.nan if isinstance(valor, bool) else float(valor)
+    except (TypeError, ValueError, OverflowError):
+        numero = math.nan
+    if not math.isfinite(numero):
+        raise EntradaInvalida(clave + " no es un numero finito")
+    if signo == "positivo" and numero <= 0:
+        raise EntradaInvalida(clave + " debe ser mayor que cero")
+    if signo == "no_negativo" and numero < 0:
+        raise EntradaInvalida(clave + " no puede ser negativo")
+    menor, mayor = RANGOS.get(clave, RANGO_CARGA)
+    if not menor <= numero <= mayor:
+        raise EntradaInvalida("%s = %g esta fuera de %g a %g: revise las unidades (kN, m, MPa)"
+                              % (clave, numero, menor, mayor))
+    return numero
+
+
+def _momento(cargas, clave):
+    """Momento con su signo; ausente o nulo cuenta como cero."""
+    return 0.0 if cargas.get(clave) is None else _numero(cargas, clave, signo="libre")
+
+
+def _leer(e):
+    """Valida la entrada y devuelve los datos que comparten los chequeos."""
+    if not isinstance(e, dict):
+        raise EntradaInvalida("la entrada debe ser un objeto JSON")
+    for clave in ("zapata", "columna", "materiales", "suelo", "cargas"):
+        if not isinstance(e.get(clave), dict):
+            raise EntradaInvalida("falta " + clave + " o no es un objeto JSON")
+    z, col, mat, car = e["zapata"], e["columna"], e["materiales"], e["cargas"]
+    v = {clave: _numero(z, clave) for clave in ("B", "L", "h")}
+    v.update({clave: _numero(col, clave) for clave in ("cx", "cy")})
+    v.update({clave: _numero(mat, clave) for clave in ("fc", "fy")})
+    v["gc"] = _numero(mat, "gamma_hormigon", 23.536)
+    v["db_columna"] = _numero(mat, "db_columna", 0.01905)
+    v["sadm"] = _numero(e["suelo"], "sigma_adm")
+    v["P_serv"], v["Pu"] = _numero(car, "P_serv"), _numero(car, "Pu")
+    if car.get("P_serv_sismo") is not None:
+        v["P_serv_sismo"] = _numero(car, "P_serv_sismo", signo="libre")   # puede ser traccion
+    for clave in ("Mx_serv", "My_serv", "Mx_serv_sismo", "My_serv_sismo", "Mux", "Muy"):
+        v[clave] = _momento(car, clave)
+    for eje in ("X", "Y"):
+        clave = "As_provisto_" + eje + "_mm2"
+        v[clave] = None if z.get(clave) is None else _numero(z, clave, signo="no_negativo")
+    db = _numero(z, "db", 0.016)
+    abajo = v["h"] - _numero(z, "recubrimiento", 0.075, "no_negativo") - db / 2.0
+    arriba = abajo - db
+    if arriba <= 0:
+        raise EntradaInvalida("el peralte efectivo de la capa de arriba, h - recubrimiento - 1.5 db, "
+                              "no es positivo")
+    v["capa"] = z.get("capa_inferior")
+    if v["capa"] not in (None, "X", "Y"):
+        raise EntradaInvalida("capa_inferior debe ser \"X\" o \"Y\"")
+    # Sin declarar la capa, las dos direcciones usan el peralte menor.
+    v["d_X"], v["d_Y"] = (abajo if v["capa"] == eje else arriba for eje in ("X", "Y"))
+    # Punzonamiento: promedio de las dos direcciones, CDCRD T5 5.6.10.8 y ACI 318-19 22.6.2.1.
+    v["d"] = (abajo + arriba) / 2.0
+    v["raiz"] = min(math.sqrt(v["fc"]), RAIZ_FC_MAX)
+    if v["cx"] > v["B"] or v["cy"] > v["L"]:
+        raise EntradaInvalida("la columna (cx, cy) es mayor que la zapata (B, L)")
+    v["posicion"] = col.get("posicion", "interior")
+    v["borde"] = col.get("borde_perpendicular_a")
+    if v["borde"] not in (None, "X", "Y"):
+        raise EntradaInvalida("borde_perpendicular_a debe ser \"X\" o \"Y\"")
+    return v
+
+
+def _ubicacion(v):
+    """Direcciones en las que la columna choca con un borde, y motivo si no se saben."""
+    if not isinstance(v["posicion"], str) or v["posicion"] not in ALFA_S:
+        return ("X", "Y"), "columna.posicion debe ser interior, borde o esquina."
+    if v["posicion"] == "borde" and v["borde"] is None:
+        return ("X", "Y"), "Declare columna.borde_perpendicular_a: \"X\" o \"Y\"."
+    return {"interior": (), "borde": (v["borde"],), "esquina": ("X", "Y")}[v["posicion"]], None
+
+
+def _motivo_momentos(v):
+    """Por que la presion ultima uniforme no basta; None si no hay momentos."""
+    if v["Mux"] or v["Muy"]:
+        return ("Mux o Muy no son cero y este modelo reparte Pu uniforme: faltan la presion "
+                "trapezoidal (CDCRD T4 4.4.5.9) y el momento transferido (ACI 318-19 8.4.4.2).")
+    for ultimo, servicio in (("Mux", "Mx_serv"), ("Muy", "My_serv"),
+                             ("Mux", "Mx_serv_sismo"), ("Muy", "My_serv_sismo")):
+        if v[servicio]:
+            return "Hay " + servicio + " y " + ultimo + " es cero o no se declaro."
+    return None
+
+
+def _motivo_centro(v, ejes, cargas, sufijo=""):
+    """Por que la carga de servicio no puede tomarse como centrada en `ejes`; None si puede."""
+    bordes, sin_ubicar = _ubicacion(v)
+    if sin_ubicar:
+        return sin_ubicar
+    for eje, clave in (("X", "My_serv" + sufijo), ("Y", "Mx_serv" + sufijo)):
+        if eje in ejes and eje in bordes and cargas.get(clave) is None:
+            return ("La columna no esta centrada en " + eje + ": declare " + clave + " en el centro "
+                    "de la zapata, o cero si una viga de amarre lo resiste.")
+    return None
+
+
+def _sin_conformidad(ch, motivo):
+    """Un CUMPLE obtenido con un modelo favorable pasa a INCOMPLETO; lo demas no cambia."""
+    if motivo and ch["estado"] == "CUMPLE":
+        return {**ch, "estado": "INCOMPLETO", "motivo": motivo}
+    return ch
+
+
+def _punzonamiento(v, bordes, motivo):
+    """Seccion a d/2 de la columna: ACI 318-19 22.6.4.1, 22.6.5.2 y 22.6.5.3.
+
+    Hacia un borde el perimetro no pasa de el: el lado mide c + d/2 en vez de
+    c + d, y falta el lado paralelo al borde. El factor de tamano se omite en
+    cimientos aislados: CDCRD T5 5.14.8 y ACI 318-19 13.2.6.2.
+    """
+    nombre, clausula = "Punzonamiento", "CDCRD T5 5.6.10.15, Tabla 27, p. 359; ACI 318-19 22.6.5.2 / phi 21.2.1"
+    if motivo:
+        return _incompleto(nombre, None, None, "kN", clausula, motivo)
+    d = v["d"]
+    bx = v["cx"] + (d / 2.0 if "X" in bordes else d)
+    by = v["cy"] + (d / 2.0 if "Y" in bordes else d)
+    if bx >= v["B"] or by >= v["L"]:
+        return _incompleto(nombre, None, None, "kN", clausula,
+                           "El perimetro critico, a d/2 de la columna, no cabe en la zapata.")
+    b0 = (1.0 if "Y" in bordes else 2.0) * bx + (1.0 if "X" in bordes else 2.0) * by
+    Vu = v["Pu"] - v["Pu"] / (v["B"] * v["L"]) * bx * by
+    raiz = v["raiz"]
+    beta = max(v["cx"], v["cy"]) / min(v["cx"], v["cy"])
+    a_s = ALFA_S[v["posicion"]]
+    vc_a = 0.33 * LAMBDA * raiz
+    vc_b = 0.17 * (1.0 + 2.0 / beta) * LAMBDA * raiz
+    # La Tabla 27 (c) del CDCRD imprime 0.83; ACI 318-19 da 0.083, el menor. Posible errata.
+    vc_c = 0.083 * (2.0 + a_s * d / b0) * LAMBDA * raiz
+    vc = min(vc_a, vc_b, vc_c)
+    phiVc = PHI_CORTE * vc * (b0 * 1000.0) * (d * 1000.0) / 1000.0
+    ch = _chk(nombre, Vu, phiVc, "kN", clausula)
+    ch["detalle"] = {"b0_m": round(b0, 3), "beta": round(beta, 2), "alfa_s": a_s,
+                     "vc_MPa": round(vc, 3),
+                     "vc_expresiones_MPa": [round(vc_a, 3), round(vc_b, 3), round(vc_c, 3)]}
+    return _sin_conformidad(ch, MOTIVO_TRANSFERENCIA if bordes else None)
+
+
+def _flexion(a, ancho):
+    """As requerido contra provisto en la cara de la columna."""
+    nombre = "Flexion direccion " + a["eje"] + " (As requerido vs provisto)"
+    clausula = "ACI 318-19 22.2 / As_min CDCRD T5 5.8.15.1, p. 384; ACI 318-19 8.6.1.1"
+    if a["As_provisto"] is None:
+        ch = _incompleto(nombre, round(a["As_req"], 1), None, "mm2", clausula,
+                         "No se declaro As_provisto_" + a["eje"] + "_mm2; no se puede verificar flexion.")
+    else:
+        ch = _chk(nombre, a["As_req"], a["As_provisto"], "mm2", clausula)
+    ch["Mu_kNm"] = round(a["Mu"], 1)
+    ch["As_calculado_mm2"] = round(a["As"], 0)
+    ch["As_minimo_mm2"] = round(a["As_min"], 0)
+    ch["As_requerido_mm2"] = round(a["As_req"], 0)
+    ch["gobierna"] = "As_min" if a["As_min"] >= a["As"] else "flexion"
+    ch["opciones_armado"] = _armados(a["As_req"], ancho)
+    return ch
+
+
+def _resistencia(v):
+    """Cortante, punzonamiento y flexion con la carga ultima neta.
+
+    Sin peso propio: lo resiste el suelo directamente.
+    """
+    bordes, sin_ubicar = _ubicacion(v)
+    qu = v["Pu"] / (v["B"] * v["L"])
+    cortes, flexiones = [], []
+    for eje, lado, c, ancho in (("X", v["B"], v["cx"], v["L"]), ("Y", v["L"], v["cy"], v["B"])):
+        motivo = sin_ubicar or (MOTIVO_EXCENTRICA if eje in bordes else None)
+        if motivo:
+            cortes.append(_incompleto("Cortante en una direccion " + eje, None, None, "kN",
+                                      "CDCRD T5 5.6.9.15; 5.14.10.2", motivo))
+            flexiones.append(_incompleto("Flexion direccion " + eje + " (As requerido vs provisto)",
+                                         None, None, "mm2", "CDCRD T5 5.14.10.1", motivo))
+            continue
+        d = v["d_" + eje]
+        a = _acero(eje, v, qu, (lado - c) / 2.0, ancho, d, v["h"], v["fy"])
+        cortes.append(_cortante_una_direccion(a, qu, d, v["raiz"]))
+        flexiones.append(_flexion(a, ancho))
+    momentos = _motivo_momentos(v)
+    return [_sin_conformidad(ch, momentos)
+            for ch in cortes + [_punzonamiento(v, bordes, sin_ubicar)] + flexiones]
+
+
+def _entrada_invalida(e, motivo):
+    ident = e.get("id", "zapata") if isinstance(e, dict) else "zapata"
+    return {"id": ident,
+            "chequeos": [_incompleto("Entrada", None, None, "", "CDCRD T4 4.4.1.5; ACI 318-19",
+                                     "Entrada malformada: " + motivo)],
+            "avisos": [], "fuente_fs": str(RUTA_FS),
+            "resumen": {"estado": "INCOMPLETO", "cumple_todo": False, "ratio_maximo": None}}
+
+
+def verificar(e):
+    try:
+        v = _leer(e)
+    except EntradaInvalida as exc:
+        return _entrada_invalida(e, str(exc))
+    fs_estatico, fs_sismo, fuente_fs = _factores_seguridad()
+    suelo, car = e["suelo"], e["cargas"]
+    B, L, h, sadm = v["B"], v["L"], v["h"], v["sadm"]
     A = B * L
     Sx = L * B * B / 6.0      # flexion alrededor de Y (momento My) -> modulo con B
     Sy = B * L * L / 6.0
-    W = A * h * gc            # peso propio de la zapata
-    raiz = math.sqrt(fc)
+    W = A * h * v["gc"]       # peso propio de la zapata
 
     r = {"id": e.get("id", "zapata"),
-         "geometria": {"B": B, "L": L, "h": h, "d": round(d, 4), "A": round(A, 3),
+         "geometria": {"B": B, "L": L, "h": h, "d": round(v["d"], 4), "d_X": round(v["d_X"], 4),
+                       "d_Y": round(v["d_Y"], 4), "A": round(A, 3),
                        "peso_propio_kN": round(W, 1)},
          "chequeos": [], "avisos": [], "fuente_fs": fuente_fs}
 
     # --- 1. Excentricidad dentro del nucleo central: CDCRD 4.4.1.5 (c)
-    P = float(car["P_serv"]) + W
-    Mx = float(car.get("Mx_serv", 0.0) or 0.0)
-    My = float(car.get("My_serv", 0.0) or 0.0)
-    ex = My / P if P else 0.0
-    ey = Mx / P if P else 0.0
-    r["chequeos"].append(_chk("Excentricidad ex (nucleo central)", abs(ex), B / 6.0, "m",
-                              "CDCRD T4 4.4.1.5 (c)"))
-    r["chequeos"].append(_chk("Excentricidad ey (nucleo central)", abs(ey), L / 6.0, "m",
-                              "CDCRD T4 4.4.1.5 (c)"))
+    P = v["P_serv"] + W
+    Mx, My = v["Mx_serv"], v["My_serv"]
+    ex, ey = My / P, Mx / P
+    for eje, excentricidad, lado in (("X", ex, B), ("Y", ey, L)):
+        ch = _chk("Excentricidad e" + eje.lower() + " (nucleo central)", abs(excentricidad), lado / 6.0,
+                  "m", "CDCRD T4 4.4.1.5 (c)")
+        r["chequeos"].append(_sin_conformidad(ch, _motivo_centro(v, eje, car)))
 
     # --- 2. Presion de contacto en servicio: CDCRD 4.4.1.5 / 4.4.5.6
     s_med = P / A
@@ -120,88 +376,50 @@ def verificar(e):
                     "unidad": "kN/m2"}
     if s_min < 0:
         r["avisos"].append("Presion minima negativa: hay levantamiento, redistribuir (CDCRD 4.4.1.5 c).")
-    r["chequeos"].append(_chk("Presion de contacto, servicio gravitatorio", s_max, sadm, "kN/m2",
-                              "CDCRD T4 4.4.1.5"))
+    ch = _chk("Presion de contacto, servicio gravitatorio", s_max, sadm, "kN/m2", "CDCRD T4 4.4.1.5")
+    r["chequeos"].append(_sin_conformidad(ch, _motivo_centro(v, "XY", car)))
 
     # --- 2b. Presion con sismo: admisible elevada por la relacion de FS (CDCRD 4.3.2.7)
-    if car.get("P_serv_sismo") is not None:
-        Ps = float(car["P_serv_sismo"]) + W
-        Mxs = float(car.get("Mx_serv_sismo", 0.0) or 0.0)
-        Mys = float(car.get("My_serv_sismo", 0.0) or 0.0)
+    if "P_serv_sismo" in v and v["P_serv_sismo"] + W <= 0:
+        r["chequeos"].append(_incompleto("Presion de contacto, servicio con sismo", None, None, "kN/m2",
+            "CDCRD T4 4.3.2.7; 4.4.1.5", "La traccion sismica supera el peso propio de la zapata: hay "
+            "levantamiento y este modelo no cuenta otro peso que lo resista."))
+    elif "P_serv_sismo" in v:
+        Ps = v["P_serv_sismo"] + W
+        Mxs, Mys = v["Mx_serv_sismo"], v["My_serv_sismo"]
         s_max_s = Ps / A + abs(Mys) / Sx + abs(Mxs) / Sy
         sadm_s = sadm * (fs_estatico / fs_sismo)
         ch_s = _chk("Presion de contacto, servicio con sismo", s_max_s, sadm_s,
                     "kN/m2", "CDCRD T4 4.3.2.7; 4.4.1.5")
         ch_s["fs_estatico"] = fs_estatico
         ch_s["fs_sismo_o_viento"] = fs_sismo
-        if suelo.get("sigma_adm_control") != "corte":
+        # Lo que falla con la admisible elevada falla tambien sin elevarla: ese NO CUMPLE se mantiene.
+        if suelo.get("sigma_adm_control") != "corte" and ch_s["estado"] == "CUMPLE":
             ch_s["estado"] = "INCOMPLETO"
             ch_s["motivo"] = ("No se ha confirmado que sigma_adm este controlado por falla por corte; "
                               "4.4.1.5 tambien exige revisar asentamientos. Interpretacion pendiente de Emil.")
-        r["chequeos"].append(ch_s)
+        r["chequeos"].append(_sin_conformidad(ch_s, _motivo_centro(v, "XY", car, "_sismo")))
     elif car.get("sismo_aplica") is False:
         r["avisos"].append("Sismo declarado no aplicable por el usuario; documentar fundamento de proyecto.")
     else:
         r["chequeos"].append(_incompleto("Presion de contacto, servicio con sismo", None, None,
             "kN/m2", "CDCRD T4 4.3.2.7; 4.4.1.5", "No se declararon cargas de servicio con sismo ni sismo_aplica=false."))
 
-    # --- carga factorizada, presion neta (sin peso propio: lo resiste el suelo directamente)
-    Pu = float(car["Pu"])
-    qu = Pu / A
-
-    # --- 3. Cortante en una direccion: ACI 318-19 22.5.5.1
-    xv = (B - cx) / 2.0 - d
-    if xv > 0:
-        Vu1 = qu * L * xv
-        phiVc1 = PHI_CORTE * 0.17 * LAMBDA * raiz * (L * 1000.0) * (d * 1000.0) / 1000.0
-        r["chequeos"].append(_chk("Cortante en una direccion", Vu1, phiVc1, "kN",
-                                  "ACI 318-19 22.5.5.1 / phi 21.2.1"))
-    else:
-        r["avisos"].append("La seccion critica de cortante en una direccion cae dentro de la columna.")
-        r["chequeos"].append(_incompleto("Cortante en una direccion", None, None, "kN",
-            "ACI 318-19 22.5.5.1", "La seccion critica calculada cae dentro de la columna; este modelo no puede verificarla."))
-
-    # --- 4. Punzonamiento (dos direcciones): ACI 318-19 22.6.5.2
-    b0 = 2.0 * (cx + d) + 2.0 * (cy + d)
-    Vu2 = Pu - qu * (cx + d) * (cy + d)
-    beta = max(cx, cy) / min(cx, cy)
-    a_s = ALFA_S.get(pos, 40)
-    vc_a = 0.33 * LAMBDA * raiz
-    vc_b = 0.17 * (1.0 + 2.0 / beta) * LAMBDA * raiz
-    vc_c = 0.083 * (2.0 + a_s * d / b0) * LAMBDA * raiz
-    vc = min(vc_a, vc_b, vc_c)
-    phiVc2 = PHI_CORTE * vc * (b0 * 1000.0) * (d * 1000.0) / 1000.0
-    ch = _chk("Punzonamiento", Vu2, phiVc2, "kN", "ACI 318-19 22.6.5.2 Tabla / phi 21.2.1")
-    ch["detalle"] = {"b0_m": round(b0, 3), "beta": round(beta, 2), "alfa_s": a_s,
-                     "vc_MPa": round(vc, 3),
-                     "vc_expresiones_MPa": [round(vc_a, 3), round(vc_b, 3), round(vc_c, 3)]}
-    r["chequeos"].append(ch)
-
-    # --- 5. Flexion en la cara de la columna: ACI 318-19 22.2 + As_min 7.6.1.1
-    for eje, bl, ancho in (("X", (B - cx) / 2.0, L), ("Y", (L - cy) / 2.0, B)):
-        Mu = qu * ancho * bl * bl / 2.0
-        As = Mu * 1e6 / (PHI_FLEXION * fy * 0.95 * d * 1000.0)     # mm2, brazo jd~0.95d
-        As_min = 0.0018 * ancho * 1000.0 * h * 1000.0
-        As_req = max(As, As_min)
-        As_provisto = z.get("As_provisto_" + eje + "_mm2")
-        if As_provisto is None:
-            ch = _incompleto("Flexion direccion " + eje + " (As requerido vs provisto)",
-                            round(As_req, 1), None, "mm2", "ACI 318-19 22.2 / As_min 7.6.1.1",
-                            "No se declaro As_provisto_" + eje + "_mm2; no se puede verificar flexion.")
-        else:
-            ch = _chk("Flexion direccion " + eje + " (As requerido vs provisto)",
-                      As_req, float(As_provisto), "mm2", "ACI 318-19 22.2 / As_min 7.6.1.1")
-        ch["Mu_kNm"] = round(Mu, 1)
-        ch["As_calculado_mm2"] = round(As, 0)
-        ch["As_minimo_mm2"] = round(As_min, 0)
-        ch["As_requerido_mm2"] = round(As_req, 0)
-        ch["gobierna"] = "As_min" if As_min >= As else "flexion"
-        ch["opciones_armado"] = _armados(As_req, ancho)
-        r["chequeos"].append(ch)
+    bordes, sin_ubicar = _ubicacion(v)
+    for eje, lado, c, momento in (("X", B, v["cx"], "My_serv"), ("Y", L, v["cy"], "Mx_serv")):
+        if eje in bordes and not sin_ubicar:
+            r["avisos"].append("La columna esta a %.2f m en %s del centro de la zapata: confirme que %s "
+                               "incluye esa excentricidad." % ((lado - c) / 2.0, eje, momento))
+    if v["capa"] is None:
+        r["avisos"].append("No se declaro zapata.capa_inferior: cortante y flexion usan en las dos "
+                           "direcciones el peralte de la capa de arriba, el menor.")
+    if v["Mux"] or v["Muy"]:
+        r["avisos"].append("Mux y Muy no se usan: cortante, punzonamiento y flexion se revisan solo con Pu centrada.")
+    # --- 3 a 5. Resistencia con la carga ultima
+    r["chequeos"] += _resistencia(v)
 
     # --- 6. Espesor minimo por longitud de desarrollo del arranque (regla SOP: 25 db)
-    dbc = float(mat.get("db_columna", 0.01905))
-    h_min = 25.0 * dbc
+    h_min = 25.0 * v["db_columna"]
     r["chequeos"].append(_incompleto("Espesor por longitud de desarrollo del arranque",
         round(h_min, 6), round(h, 6), "m", "SOP firma 3.4; ACI 318-19 25.4.3",
         "25 db es una regla preliminar del SOP; falta verificar ldh y detalles reales segun ACI."))
@@ -237,7 +455,7 @@ def _test():
          "cargas": {"P_serv": 600.0, "Mx_serv": 0.0, "My_serv": 0.0, "Pu": 800.0}}
     r = verificar(e)
     d = r["geometria"]["d"]
-    assert abs(d - 0.317) < 1e-3, d
+    assert abs(d - 0.309) < 1e-3, d     # promedio de las dos capas
     b0 = 4 * (0.40 + d)
     ch = [c for c in r["chequeos"] if c["chequeo"] == "Punzonamiento"][0]
     assert abs(ch["detalle"]["b0_m"] - b0) < 1e-3
@@ -255,12 +473,13 @@ def _test():
     ex = next(c for c in rx["chequeos"] if c["chequeo"].startswith("Excentricidad ex"))
     assert ex["estado"] == "NO CUMPLE" and ex["ratio"] > 1.0, ex
 
-    # ACI 318-19 Tabla 22.6.5.3: alfa_s es 40 interior y 20 esquina.
+    # ACI 318-19 22.6.5.3: alfa_s es 40 interior y 20 esquina.
     e_es = deepcopy(e)
     e_es["columna"]["posicion"] = "esquina"
     esquina = next(c for c in verificar(e_es)["chequeos"] if c["chequeo"] == "Punzonamiento")
     assert ch["detalle"]["alfa_s"] == 40 and esquina["detalle"]["alfa_s"] == 20
-    assert esquina["detalle"]["vc_expresiones_MPa"][2] < ch["detalle"]["vc_expresiones_MPa"][2]
+    # Con dos lados en vez de cuatro la capacidad en kN baja (ACI 318-19 22.6.4.1).
+    assert esquina["capacidad"] < ch["capacidad"]
 
     # T4 4.3.2.7: sin sismo declarado no se da conformidad por omision.
     assert r["resumen"]["estado"] != "CUMPLE"
@@ -279,16 +498,20 @@ def main(argv):
     if not argv:
         print(__doc__)
         return 1
-    with open(argv[0], "r") as fh:
-        data = json.load(fh)
+    try:
+        with open(argv[0], encoding="utf-8-sig") as fh:
+            data = json.load(fh)
+    except UnicodeDecodeError:
+        print("El archivo no esta en UTF-8: guardelo con esa codificacion.")
+        return 1
     casos = data if isinstance(data, list) else [data]
     res = [verificar(c) for c in casos]
     salida = None
     if "-o" in argv:
         salida = argv[argv.index("-o") + 1]
-    txt = json.dumps(res if len(res) > 1 else res[0], indent=1, ensure_ascii=False)
+    txt = json.dumps(res[0] if len(res) == 1 else res, indent=1, ensure_ascii=False)
     if salida:
-        with open(salida, "w") as fh:
+        with open(salida, "w", encoding="utf-8") as fh:
             fh.write(txt)
         print("escrito " + salida)
     else:

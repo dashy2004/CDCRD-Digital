@@ -1,0 +1,11 @@
+{
+  "id": "EJEMPLO",
+  "cds": "D",
+  "orden_pisos": "superior_a_inferior",
+  "pisos": [
+    {"piso": "N3", "rigidez_x_kn_m": 100000, "rigidez_y_kn_m": 100000, "resistencia_x_kn": 1000, "resistencia_y_kn": 1000, "dimension_sistema_x_m": 10, "dimension_sistema_y_m": 10, "desfase_en_plano": false},
+    {"piso": "N2", "rigidez_x_kn_m": 90000, "rigidez_y_kn_m": 100000, "resistencia_x_kn": 1000, "resistencia_y_kn": 1000, "dimension_sistema_x_m": 10, "dimension_sistema_y_m": 10, "desfase_en_plano": false}
+  ],
+  "conexiones_diafragma_25pct_verificadas": null,
+  "colectores_25pct_verificados": null
+}

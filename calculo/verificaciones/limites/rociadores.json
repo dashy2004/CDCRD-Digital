@@ -1,0 +1,191 @@
+{
+ "volumen": 5,
+ "titulos": [
+  5
+ ],
+ "pdf": {
+  "archivo": "MIVHED-Diseno-Arquitectonico-en-Edificaciones-Vol-V.pdf",
+  "sha256": "dad970348969dea7fb13d67770672c73d3b163d29bcb9f604a749b7b6f94faf9"
+ },
+ "pagina_impresa": "pagina_pdf - 176",
+ "cotejo": "Valores leídos en la imagen de la página del PDF oficial el 2026-12-26. 'corpus' dice cómo está ese dato en datos/: 'coincide' (el texto lo trae igual), 'cortado' (la cláusula se interrumpe antes del valor) o 'ausente' (tabla publicada como imagen o perdida). En todas las cláusulas usadas, flags.vision_ok es false.",
+ "limites": {
+  "cobertura": {
+   "valor": {
+    "STD": {
+     "techo": {
+      "bajo": 20.9,
+      "ordinario": 12.1,
+      "alto": 8.4
+     },
+     "pared": {
+      "bajo": 18.2,
+      "ordinario": 9.3
+     }
+    },
+    "EC": {
+     "techo": {
+      "bajo": 37.2,
+      "ordinario": 37.2
+     }
+    },
+    "QREC": {
+     "techo": {
+      "bajo": 37.2,
+      "ordinario": 37.2
+     }
+    }
+   },
+   "clausula": "5.6.7.1.2",
+   "pagina_pdf": [
+    279,
+    280
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "20.9 m2 (225 pies2) para uso en riesgo ligero, 12.1 m 2 (30 pies2) para riesgo ordinario, y 8.4 m 2 (90 pies2) en riesgo alto",
+    "18.2 m2 (196 pies2) para riesgo ligero, y 9.3 m2 [100 pies2] para riesgo ordinario",
+    "una cobertura máxima por rociador de 37.2 m 2 (400 pies2)",
+    "una cobertura máxima por rociador de 37.2 m2 (400 pies2)"
+   ],
+   "unidad": "m²/rociador",
+   "errata": "El Código imprime «12.1 m2 (30 pies2)»; 12.1 m² son 130 pies². Se usa el valor en m²."
+  },
+  "tipos": {
+   "valor": {
+    "bajo": {
+     "H": [
+      "STD",
+      "EC",
+      "RESIDENCIAL"
+     ],
+     "otros": [
+      "STD",
+      "EC"
+     ]
+    },
+    "ordinario": {
+     "A": [
+      "CMSA",
+      "STD",
+      "QR"
+     ],
+     "otros": [
+      "EC",
+      "QR",
+      "QREC"
+     ]
+    },
+    "alto": {
+     "I": [
+      "CMSA"
+     ],
+     "A": [
+      "CMSA",
+      "ESFR"
+     ]
+    }
+   },
+   "clausula": "5.6.7.1.2",
+   "pagina_pdf": [
+    280,
+    281
+   ],
+   "corpus": "ausente",
+   "evidencia": [
+    "Alta Estiba"
+   ],
+   "tabla": "Tabla 8"
+  },
+  "convencional_en_todo_riesgo": {
+   "valor": true,
+   "clausula": "5.6.7.2.3",
+   "pagina_pdf": [
+    281
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "del tipo montante y pendiente convencionales se podrán usar en todas las clasificaciones"
+   ]
+  },
+  "pared_solo_riesgo_bajo": {
+   "valor": true,
+   "clausula": "5.6.7.2.4",
+   "pagina_pdf": [
+    281
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "instalar únicamente en ocupaciones de riesgo ligero con cielo raso liso y plano"
+   ]
+  },
+  "detector_flujo_desde": {
+   "valor": 20,
+   "clausula": "5.6.7.3.4",
+   "pagina_pdf": [
+    283
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "que posean más de 20 rociadores"
+   ],
+   "unidad": "rociadores"
+  },
+  "repuestos": {
+   "valor": {
+    "menos_de_300": 6,
+    "menos_de_1000": 12,
+    "mas_de_1000": 24
+   },
+   "clausula": "5.6.7.6.1",
+   "pagina_pdf": [
+    284
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "menos de 300 rociadores, no menos de 6",
+    "más de 300 y menos de 1,000 rociadores, no menos de 12",
+    "más de 1,000 rociadores, no menos de 24"
+   ],
+   "unidad": "rociadores"
+  },
+  "pulsador_altura": {
+   "valor": {
+    "min": 1.5,
+    "max": 2.0
+   },
+   "clausula": "5.5.1.1.2",
+   "pagina_pdf": [
+    259
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "una altura no menor de 1.50 m. ni mayor de 2.00 m."
+   ],
+   "unidad": "m"
+  },
+  "pulsador_recorrido": {
+   "valor": 60,
+   "clausula": "5.5.1.1.2",
+   "pagina_pdf": [
+    259
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "en el mismo piso, sea mayor de 60 metros"
+   ],
+   "unidad": "m"
+  },
+  "pulsador_por_salida": {
+   "valor": true,
+   "clausula": "5.5.1.1.2",
+   "pagina_pdf": [
+    259
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "cerca de cada salida requerida"
+   ]
+  }
+ }
+}

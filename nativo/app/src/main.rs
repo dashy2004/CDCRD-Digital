@@ -1,0 +1,280 @@
+//! Consola de CDCRD-Digital: lee losas, verifica contra el CDCRD y genera la memoria.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use cdcrd_nucleo::config::Memoria;
+use cdcrd_nucleo::datos::{armar, guardar_json, leer_json, niveles_cambiados, Datos};
+use cdcrd_nucleo::memoria::Entrada;
+use cdcrd_nucleo::proyecto::{Contenido, EXTENSION};
+use cdcrd_nucleo::verificaciones::Verificacion;
+use cdcrd_nucleo::{memoria, verificaciones, ErrorNucleo, Resultado};
+
+const AYUDA: &str = "\
+cdcrd — cálculo y memoria de CDCRD-Digital, sin internet y sin IA
+
+  cdcrd datos <fuentes.json> <data.json>
+      Lee los listados de losas declarados en el manifiesto.
+  cdcrd memoria <fuentes.json | data.json> <memoria.docx> [--memoria <memoria.json>] [--imagenes <carpeta>]
+      Genera el Word. Si memoria.json no existe, lo crea para que se edite.
+  cdcrd memoria <proyecto.cdcrd> <memoria.docx> [--imagenes <carpeta>]
+      Genera el Word de un proyecto guardado desde la ventana, con sus verificaciones.
+  cdcrd verificar <verificación> <entrada.json> [-o <salida.json>]
+      Comprueba contra el CDCRD. Termina con 0 si CUMPLE o no aplica, y con 1 en los demás casos.
+  cdcrd verificaciones
+      Lista las verificaciones disponibles.
+  cdcrd --version
+";
+
+/// Uso incorrecto o archivo ilegible; se distingue de una verificación que no cumple.
+const CODIGO_DE_ERROR: u8 = 2;
+
+fn main() -> ExitCode {
+    let argumentos: Vec<String> = std::env::args().skip(1).collect();
+    match ejecutar(&argumentos) {
+        Ok(codigo) => codigo,
+        Err(e) => {
+            eprintln!("Error: {e}");
+            ExitCode::from(CODIGO_DE_ERROR)
+        }
+    }
+}
+
+fn ejecutar(argumentos: &[String]) -> Resultado<ExitCode> {
+    let a: Vec<&str> = argumentos.iter().map(String::as_str).collect();
+    match a.as_slice() {
+        ["datos", fuentes, salida] => leer_datos(Path::new(fuentes), Path::new(salida)),
+        ["memoria", entrada, salida, opciones @ ..] => generar_memoria(
+            Path::new(entrada),
+            Path::new(salida),
+            &Opciones::leer(opciones)?,
+        ),
+        ["verificar", nombre, entrada] => verificar(nombre, Path::new(entrada), None),
+        ["verificar", nombre, entrada, "-o", salida] => {
+            verificar(nombre, Path::new(entrada), Some(Path::new(salida)))
+        }
+        ["verificaciones"] => {
+            for nombre in verificaciones::NOMBRES {
+                println!(
+                    "{nombre:<28} {}",
+                    verificaciones::titulo(nombre).unwrap_or_default()
+                );
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        ["--version"] => {
+            println!("cdcrd {}", env!("CARGO_PKG_VERSION"));
+            Ok(ExitCode::SUCCESS)
+        }
+        [] | ["--help" | "-h" | "ayuda"] => {
+            print!("{AYUDA}");
+            Ok(ExitCode::SUCCESS)
+        }
+        _ => Err(ErrorNucleo::Entrada(format!(
+            "orden no reconocida\n\n{AYUDA}"
+        ))),
+    }
+}
+
+#[derive(Default)]
+struct Opciones {
+    memoria: Option<PathBuf>,
+    imagenes: Option<PathBuf>,
+}
+
+impl Opciones {
+    fn leer(argumentos: &[&str]) -> Resultado<Self> {
+        let mut o = Self::default();
+        for par in argumentos.chunks(2) {
+            match par {
+                ["--memoria", v] => o.memoria = Some(v.into()),
+                ["--imagenes", v] => o.imagenes = Some(v.into()),
+                _ => {
+                    return Err(ErrorNucleo::Entrada(format!(
+                        "opción no reconocida: {}",
+                        par.join(" ")
+                    )))
+                }
+            }
+        }
+        Ok(o)
+    }
+}
+
+/// Evita que un argumento mal puesto escriba encima de un archivo de entrada.
+fn comprobar_salida(salida: &Path, extension: &str, entrada: &Path) -> Resultado<()> {
+    if !salida
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(extension))
+    {
+        return Err(ErrorNucleo::Entrada(format!(
+            "la salida {} debe terminar en .{extension}",
+            salida.display()
+        )));
+    }
+    match (salida.canonicalize(), entrada.canonicalize()) {
+        (Ok(s), Ok(e)) if s == e => Err(ErrorNucleo::Entrada(format!(
+            "la salida y la entrada son el mismo archivo: {}",
+            salida.display()
+        ))),
+        _ => Ok(()),
+    }
+}
+
+fn leer_datos(fuentes: &Path, salida: &Path) -> Resultado<ExitCode> {
+    comprobar_salida(salida, "json", fuentes)?;
+    let datos = armar(fuentes)?;
+    guardar_json(salida, &datos)?;
+    println!(
+        "Niveles leídos: {}. Datos en {}",
+        datos.niveles.len(),
+        salida.display()
+    );
+    mostrar("Avisos", &datos.avisos);
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Admite el manifiesto de fuentes o unos datos ya leídos.
+fn datos_de(entrada: &Path) -> Resultado<Datos> {
+    let v = leer_json(entrada)?;
+    let ya_leidos = v["niveles"]
+        .as_array()
+        .is_some_and(|n| n.iter().any(|x| x.get("mom").is_some()));
+    if ya_leidos {
+        serde_json::from_value(v).map_err(|e| ErrorNucleo::formato(entrada, e))
+    } else {
+        armar(entrada)
+    }
+}
+
+fn generar_memoria(entrada: &Path, salida: &Path, o: &Opciones) -> Resultado<ExitCode> {
+    comprobar_salida(salida, "docx", entrada)?;
+    if entrada
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION))
+    {
+        return generar_del_proyecto(entrada, salida, o);
+    }
+    let datos = datos_de(entrada)?;
+    let editable = o
+        .memoria
+        .clone()
+        .unwrap_or_else(|| salida.with_file_name("memoria.json"));
+    let cfg = if editable.exists() {
+        Memoria::leer(&editable)?
+    } else {
+        let nueva = Memoria::default();
+        guardar_json(&editable, &nueva)?;
+        println!(
+            "Se creó {}; edítelo y repita para completar el documento.",
+            editable.display()
+        );
+        nueva
+    };
+    let junto = editable.parent().map(Path::to_path_buf);
+    let carpetas: Vec<PathBuf> = o.imagenes.clone().into_iter().chain(junto).collect();
+    escribir_memoria(
+        Entrada {
+            cfg: &cfg,
+            datos: &datos,
+            verificaciones: &[],
+            carpetas_imagenes: &carpetas,
+        },
+        salida,
+    )
+}
+
+fn generar_del_proyecto(ruta: &Path, salida: &Path, o: &Opciones) -> Resultado<ExitCode> {
+    if o.memoria.is_some() {
+        return Err(ErrorNucleo::Entrada(
+            "el proyecto ya trae los textos de la memoria; quite --memoria".into(),
+        ));
+    }
+    let p = Contenido::abrir(ruta)?;
+    let datos = p.datos()?.unwrap_or_default();
+    let cambiados = niveles_cambiados(&datos.niveles, &p.lecturas);
+    mostrar(
+        "Listados distintos a los guardados en el proyecto",
+        &cambiados,
+    );
+    let junto = ruta.parent().map(Path::to_path_buf);
+    let carpetas: Vec<PathBuf> = o.imagenes.clone().into_iter().chain(junto).collect();
+    escribir_memoria(
+        Entrada {
+            cfg: &p.memoria,
+            datos: &datos,
+            verificaciones: &p.verificaciones,
+            carpetas_imagenes: &carpetas,
+        },
+        salida,
+    )
+}
+
+fn escribir_memoria(entrada: Entrada, salida: &Path) -> Resultado<ExitCode> {
+    let g = memoria::generar_archivo(entrada, salida)?;
+    println!("Memoria en {}", salida.display());
+    mostrar("Observaciones", &g.observaciones);
+    Ok(ExitCode::SUCCESS)
+}
+
+fn verificar(nombre: &str, entrada: &Path, salida: Option<&Path>) -> Resultado<ExitCode> {
+    if !verificaciones::NOMBRES.contains(&nombre) {
+        return Err(ErrorNucleo::Entrada(format!(
+            "no existe la verificación «{nombre}»; las hay: {}",
+            verificaciones::NOMBRES.join(", ")
+        )));
+    }
+    // Como en la ventana: lo que no se entiende deja el resultado INCOMPLETO.
+    let r = Verificacion {
+        tipo: nombre.to_owned(),
+        nombre: String::new(),
+        en_memoria: false,
+        entrada: leer_json(entrada)?,
+    }
+    .resultado()?;
+    match salida {
+        Some(ruta) => {
+            comprobar_salida(ruta, "json", entrada)?;
+            guardar_json(ruta, &r)?;
+            println!("Resultado en {}", ruta.display());
+        }
+        None => println!("{r:#}"),
+    }
+    // También cumple «CUMPLE CON REQUISITOS ADICIONALES»; los requisitos van en el resultado.
+    let cumple =
+        verificaciones::veredicto(&r).is_some_and(|v| v.starts_with("CUMPLE") || v == "NO APLICA");
+    Ok(ExitCode::from(u8::from(!cumple)))
+}
+
+fn mostrar(titulo: &str, textos: &[String]) {
+    if textos.is_empty() {
+        return;
+    }
+    println!("{titulo}: {}", textos.len());
+    for t in textos {
+        println!("  - {t}");
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn la_salida_no_puede_pisar_la_entrada() {
+        let este = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        assert!(comprobar_salida(&este, "docx", Path::new("fuentes.json")).is_err());
+        assert!(comprobar_salida(&este, "toml", &este).is_err());
+        assert!(comprobar_salida(Path::new("nueva.docx"), "docx", &este).is_ok());
+    }
+
+    #[test]
+    fn una_opcion_desconocida_no_se_ignora() {
+        assert!(Opciones::leer(&["--memoria", "m.json"])
+            .unwrap()
+            .memoria
+            .is_some());
+        assert!(Opciones::leer(&["--memoria"]).is_err());
+        assert!(Opciones::leer(&["--otra", "x"]).is_err());
+    }
+}

@@ -9,6 +9,53 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
 
 ## Sin publicar
 
+### Aplicación nativa
+
+- `nativo/`: aplicación de escritorio en Rust, con ventana y consola, que trabaja sin internet,
+  sin Python y sin asistente de IA. Lee los listados de losas, corre seis verificaciones contra
+  el CDCRD y escribe la memoria de cálculo en Word. Los límites normativos salen de
+  `datos/machine/`. Aún no lleva a la memoria las cargas de Excel ni los resultados de ETABS y SAFE.
+- Lectores de las hojas de cargas, espesores, espectro, cuasi permanente y Art. 38 en `.xlsx`,
+  `.xlsm` y `.xls`, sin Excel instalado. Están en el núcleo, todavía sin conectar a la ventana.
+- Un proyecto se guarda en un solo archivo `.cdcrd`, con sus losas, verificaciones y textos. Las
+  verificaciones se llenan en formularios o se pegan de Excel, y entran como capítulo en la memoria.
+- Instalador para Windows (`nativo/instalador/`): por usuario, sin administrador, asocia `.cdcrd`
+  y al desinstalar no toca proyectos ni documentos. Sin firmar.
+
+### Verificaciones de edificio
+
+- Cuatro verificaciones nuevas en `calculo/verificaciones`, con entrada en JSON o CSV y salida en
+  JSON o texto; cada límite cita su cláusula y la página del PDF oficial:
+  - `verificacion_evacuacion.py`: ocupantes, número y capacidad de salidas, anchos y recorridos
+    (Volumen V, Título 5).
+  - `verificacion_rociadores.py`: área que carga cada rociador, tipo según el riesgo, repuestos,
+    detector de flujo y pulsadores (Volumen V, Título 5).
+  - `verificacion_pluvial.py`: bajantes, colectores y canaletas de techo, método racional, tubos y
+    volumen de retención (Volumen II, Títulos 3 y 7).
+  - `verificacion_residuales.py`: caudal de punta por unidades de aparato, colector, cárcamo con
+    bombeo y pozos filtrantes (Volumen II, Títulos 4, 6 y 7).
+- `cdcrd_verificar` (MCP `cdcrd-local`) y `cdcrd verificar` admiten `evacuacion`, `rociadores`,
+  `pluvial` y `residuales`.
+- La integración continua corre las pruebas de `calculo/verificaciones`.
+
+### Corregido
+
+- `verificacion_zapata.py` daba cerca del doble de la resistencia a cortante en una dirección que
+  admite el Código en una zapata sin estribos y con cuantía cercana a la mínima. Ahora usa la
+  Tabla 25 (c) del Volumen I, Título 5 (5.6.9.15, p. 352-353 del PDF), que depende del acero, y
+  revisa las dos direcciones; antes solo una. **Conviene repetir las zapatas revisadas con la
+  versión 0.2.0 o anterior.** El chequeo pasa a llamarse «Cortante en una direccion X» e «Y».
+- `verificacion_zapata.py` ya no da CUMPLE cuando el modelo no alcanza; responde INCOMPLETO y dice
+  por qué. **Conviene repetir también estas zapatas:**
+  - Columna de borde o esquina: el perímetro de punzonamiento usa tres o dos lados, no cuatro. Las de
+    borde piden `columna.borde_perpendicular_a`, y las dos, el momento de servicio en el centro.
+  - Posición de columna desconocida: antes se tomaba como interior.
+  - Momentos últimos distintos de cero: antes se ignoraban sin avisar.
+  - Signos o magnitudes imposibles, o datos en otras unidades (mm, kg/cm²). Las cargas en toneladas no se detectan.
+- El peralte de cada dirección es el de su capa de acero y el del punzonamiento, el promedio. Con
+  `zapata.capa_inferior` se declara cuál va debajo; sin ella se usa el menor en las dos.
+  Las zapatas que cumplían por muy poco pueden dejar de cumplir.
+
 ## [0.2.0] - 2026-12-24
 
 ### Portada y créditos

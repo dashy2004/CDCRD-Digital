@@ -1,0 +1,8 @@
+{
+  "id": "EJEMPLO",
+  "modos": [
+    {"modo": 1, "sum_ux": 0.70, "sum_uy": 0.30},
+    {"modo": 2, "sum_ux": 0.90, "sum_uy": 0.75},
+    {"modo": 3, "sum_ux": 0.93, "sum_uy": 0.90}
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "id": "EJEMPLO SINTETICO - nave con patio y estanque; lluvias supuestas",
+  "lluvia_techo": {"intensidad_mm_h": 100},
+  "bajantes": [{"nombre": "B1", "diametro_mm": 101.6, "area_techo_m2": 350, "area_muro_m2": 60, "descarga_gpm": 4}],
+  "colectores": [{"nombre": "C1", "diametro_mm": 152.4, "pendiente_pct": 1, "area_techo_m2": 389}],
+  "canaletas": [{"nombre": "K1", "diametro_mm": 203.2, "pendiente_pct": 1, "area_techo_m2": 240}],
+  "cuencas": [{"nombre": "Patio", "intensidad_mm_h": 90}],
+  "superficies": [
+    {"cuenca": "Patio", "nombre": "Asfalto", "tipo": "asfalto", "area_m2": 6000},
+    {"cuenca": "Patio", "nombre": "Verde", "tipo": "firme_menos_2", "area_m2": 4000}
+  ],
+  "tramos": [{"nombre": "T1", "diametro_mm": 450, "pendiente_pct": 1, "n": 0.013, "cuencas": ["Patio"]}],
+  "retencion": {
+    "cuenca": "Patio", "tc_min": 30, "caudal_salida_l_s": 40, "volumen_disponible_m3": 420,
+    "idf": [
+      {"duracion_min": 30, "intensidad_mm_h": 120}, {"duracion_min": 60, "intensidad_mm_h": 80},
+      {"duracion_min": 120, "intensidad_mm_h": 50}, {"duracion_min": 240, "intensidad_mm_h": 26}
+    ]
+  }
+}
