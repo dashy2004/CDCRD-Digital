@@ -53,6 +53,22 @@ cotejaron con la imagen del PDF:
   y con 0.83 esa fila nunca gobernaría: parece una errata del Código. La herramienta mantiene 0.083,
   que da el valor menor. **[D]** Consultar al MIVHED.
 
+**Actualización del 2026-12-30.** Cotejado con un ejemplar de ACI 318R-19 y con los Títulos 4 y 5 del
+Volumen I:
+
+| Cita | Resultado |
+|---|---|
+| ACI Tabla 22.5.5.1; 13.2.6.2 | Confirmadas. Sin estribos rige la fila (c) y λs se puede omitir en cimientos aislados. |
+| ACI 22.6.4.1, 22.6.5.2 y 22.6.5.3 | Confirmadas: perímetro a d/2, resistencia y αs. Equivalen a CDCRD T5 5.6.10.12 y 5.6.10.15. |
+| CDCRD T5 5.6.10.8; ACI 22.6.2.1 | El d del punzonamiento es el promedio de las dos direcciones. Corregido. |
+| CDCRD T5 5.6.9.12 (p. 351) y 5.6.10.10 (p. 358) | Tope de √f'c, 8.3 MPa. Ya se aplica también al punzonamiento. |
+| ACI 19.2.4.2 | Corregida: λ = 1.0 de peso normal es 19.2.4.3. |
+| ACI 7.6.1.1 | Corregida: para dos direcciones, As,mín está en ACI 8.6.1.1 y CDCRD T5 5.8.15.1 (p. 384), con el mismo 0.0018 Ag. |
+| CDCRD T4 4.4.5.9; ACI 8.4.4.2 | Confirmadas y **no implementadas**: con momentos últimos, la resistencia que cumpliría queda `INCOMPLETO`; en borde y esquina, el punzonamiento y el sentido que choca con el borde. |
+| ACI Tabla 21.2.1 | Confirmada: φ de cortante 0.75. El 0.90 de flexión vale solo si controla la tracción, y la herramienta no lo comprueba. |
+| ACI 22.2 | No cotejada. |
+| ACI 25.4.3 | **[D]** Trata de ganchos en tracción; el desarrollo de un arranque en compresión está en 25.4.9. |
+
 El chequeo `~25 db` del SOP 3.4 no equivale a verificar `ldh` de ACI 25.4.3.
 La herramienta ahora reporta `INCOMPLETO` para ese renglón, con demanda y
 espesor disponible, hasta que se compruebe el desarrollo real.
