@@ -40,6 +40,9 @@ jobs:
         env:
           PYTHONPATH: puentes/terreno
       - run: python -m unittest discover -s tools/tests -v
+      - name: Normative calculation self-tests
+        run: python calculo/verificaciones/correr_pruebas.py
+      - run: python -m unittest discover -s calculo/verificaciones/tests -v
       - name: Capability catalog and offline diagnostics
         run: python -m unittest discover -s mcp/local/tests -p test_ecosystem.py -v
         env:

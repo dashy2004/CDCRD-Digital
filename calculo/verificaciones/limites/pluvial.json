@@ -1,0 +1,628 @@
+{
+ "volumen": 2,
+ "titulos": [
+  3,
+  7
+ ],
+ "pdf": {
+  "archivo": "MIVHED-Instalaciones-Hidrosanitarias-en-Edificaciones-Vol-II.pdf",
+  "sha256": "c26801bb5dd5dfe3ca2f2d64b10854a4d7e255b966c0ecb103bbf9f031fb6c7d"
+ },
+ "pagina_impresa": "pagina_pdf - 1",
+ "cotejo": "Valores leídos en la imagen de la página del PDF oficial el 2026-12-26. 'corpus' dice cómo está ese dato en datos/: 'coincide' (el texto lo trae igual), 'cortado' (la cláusula se interrumpe antes del valor) o 'ausente' (tabla publicada como imagen o perdida). En todas las cláusulas usadas, flags.vision_ok es false.",
+ "limites": {
+  "intensidad_base": {
+   "valor": 100,
+   "clausula": "3.3.2",
+   "pagina_pdf": [
+    83
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "El valor base de precipitación estimada a considerar para el diseño será de 100 mm/h"
+   ],
+   "unidad": "mm/h"
+  },
+  "bajantes": {
+   "valor": {
+    "intensidades": [
+     25,
+     50,
+     75,
+     100,
+     125,
+     150
+    ],
+    "filas": {
+     "76.2": [
+      818,
+      409,
+      272,
+      204,
+      164,
+      137
+     ],
+     "101.6": [
+      1709,
+      855,
+      569,
+      427,
+      342,
+      285
+     ],
+     "152.4": [
+      5017,
+      2508,
+      1672,
+      1254,
+      1003,
+      836
+     ],
+     "203.2": [
+      10776,
+      5388,
+      3592,
+      2694,
+      2155,
+      1794
+     ]
+    }
+   },
+   "clausula": "3.3.2",
+   "pagina_pdf": [
+    82
+   ],
+   "corpus": "ausente",
+   "evidencia": [
+    "5,017",
+    "5017"
+   ],
+   "tabla": "Tabla 16",
+   "unidad": "m² de techo"
+  },
+  "colectores": {
+   "valor": {
+    "intensidades": [
+     25,
+     50,
+     75,
+     100,
+     125,
+     150
+    ],
+    "pendientes": {
+     "1": {
+      "76.2": [
+       305,
+       153,
+       102,
+       76,
+       61,
+       51
+      ],
+      "101.6": [
+       699,
+       349,
+       233,
+       167,
+       140,
+       116
+      ],
+      "152.4": [
+       1988,
+       994,
+       663,
+       497,
+       398,
+       331
+      ],
+      "203.2": [
+       4273,
+       2137,
+       1424,
+       1068,
+       855,
+       706
+      ],
+      "254.0": [
+       7692,
+       3846,
+       2564,
+       1923,
+       1540,
+       1282
+      ],
+      "304.8": [
+       12374,
+       6187,
+       4125,
+       3094,
+       2476,
+       2062
+      ],
+      "381.0": [
+       20252,
+       10126,
+       6763,
+       5528,
+       4422,
+       3683
+      ]
+     },
+     "2": {
+      "76.2": [
+       431,
+       216,
+       144,
+       108,
+       86,
+       72
+      ],
+      "101.6": [
+       985,
+       492,
+       328,
+       246,
+       197,
+       164
+      ],
+      "127.0": [
+       1754,
+       877,
+       585,
+       438,
+       351,
+       292
+      ],
+      "152.0": [
+       2806,
+       1403,
+       935,
+       701,
+       561,
+       468
+      ],
+      "203.0": [
+       6057,
+       3029,
+       2019,
+       1514,
+       1211,
+       1009
+      ],
+      "254.0": [
+       10851,
+       5425,
+       3618,
+       2713,
+       2169,
+       1807
+      ],
+      "304.8": [
+       17465,
+       8733,
+       5816,
+       4366,
+       3493,
+       2912
+      ],
+      "381.0": [
+       31214,
+       15607,
+       10405,
+       7804,
+       6248,
+       5202
+      ]
+     },
+     "4": {
+      "76.2": [
+       611,
+       305,
+       213,
+       153,
+       122,
+       102
+      ],
+      "101.6": [
+       1397,
+       699,
+       465,
+       349,
+       280,
+       232
+      ],
+      "127.0": [
+       2482,
+       1241,
+       827,
+       621,
+       494,
+       413
+      ],
+      "152.0": [
+       3976,
+       1988,
+       1273,
+       994,
+       797,
+       663
+      ],
+      "203.0": [
+       8547,
+       4273,
+       2847,
+       2137,
+       1709,
+       1423
+      ],
+      "254.0": [
+       15942,
+       7971,
+       5128,
+       3846,
+       3080,
+       2564
+      ],
+      "304.8": [
+       24749,
+       12374,
+       8250,
+       6187,
+       4942,
+       4125
+      ],
+      "381.0": [
+       44220,
+       22110,
+       14753,
+       11064,
+       8853,
+       7362
+      ]
+     }
+    }
+   },
+   "clausula": "3.3.2",
+   "pagina_pdf": [
+    82
+   ],
+   "corpus": "ausente",
+   "evidencia": [
+    "20,252",
+    "20252"
+   ],
+   "tabla": "Tabla 17",
+   "unidad": "m² de techo"
+  },
+  "canaletas": {
+   "valor": {
+    "intensidades": [
+     25,
+     50,
+     75,
+     100,
+     125,
+     150
+    ],
+    "pendientes": {
+     "0.5": {
+      "76.2": [
+       63,
+       32,
+       21,
+       16,
+       13,
+       10
+      ],
+      "101.6": [
+       134,
+       67,
+       45,
+       33,
+       27,
+       22
+      ],
+      "152.4": [
+       357,
+       178,
+       119,
+       89,
+       71,
+       59
+      ],
+      "203.2": [
+       739,
+       370,
+       247,
+       185,
+       148,
+       123
+      ],
+      "254.0": [
+       1338,
+       669,
+       446,
+       334,
+       268,
+       223
+      ]
+     },
+     "1": {
+      "76.2": [
+       89,
+       45,
+       30,
+       22,
+       18,
+       15
+      ],
+      "101.6": [
+       190,
+       95,
+       63,
+       47,
+       38,
+       32
+      ],
+      "152.4": [
+       505,
+       253,
+       169,
+       126,
+       101,
+       84
+      ],
+      "203.2": [
+       1040,
+       520,
+       347,
+       261,
+       208,
+       174
+      ],
+      "254.0": [
+       1895,
+       948,
+       632,
+       474,
+       379,
+       316
+      ]
+     },
+     "2": {
+      "76.2": [
+       126,
+       63,
+       42,
+       32,
+       25,
+       21
+      ],
+      "101.6": [
+       268,
+       134,
+       89,
+       67,
+       54,
+       45
+      ],
+      "152.4": [
+       713,
+       357,
+       238,
+       178,
+       143,
+       119
+      ],
+      "203.2": [
+       1479,
+       739,
+       493,
+       370,
+       295,
+       247
+      ],
+      "254.0": [
+       2676,
+       1338,
+       892,
+       669,
+       536,
+       446
+      ]
+     },
+     "4": {
+      "76.2": [
+       178,
+       89,
+       60,
+       45,
+       36,
+       30
+      ],
+      "101.6": [
+       379,
+       190,
+       126,
+       95,
+       76,
+       63
+      ],
+      "152.4": [
+       1029,
+       515,
+       343,
+       257,
+       206,
+       172
+      ],
+      "203.2": [
+       2081,
+       1040,
+       693,
+       520,
+       416,
+       347
+      ],
+      "254.0": [
+       3716,
+       1858,
+       1238,
+       929,
+       743,
+       619
+      ]
+     }
+    }
+   },
+   "clausula": "3.3.4",
+   "pagina_pdf": [
+    83
+   ],
+   "corpus": "ausente",
+   "evidencia": [
+    "2676",
+    "2 676"
+   ],
+   "tabla": "Tabla 18",
+   "unidad": "m² de techo"
+  },
+  "diametro_minimo_techo": {
+   "valor": 76.2,
+   "clausula": "3.3.6",
+   "pagina_pdf": [
+    84
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "pluviales será de 76.2 mm (3 pulgadas)"
+   ],
+   "unidad": "mm"
+  },
+  "fraccion_muro": {
+   "valor": 0.5,
+   "clausula": "3.3.3",
+   "pagina_pdf": [
+    83
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "la mitad de su área deberá ser sumada al área del techo"
+   ]
+  },
+  "descarga_continua": {
+   "valor": {
+    "m2_por_gpm": 9,
+    "intensidad_mm_h": 25
+   },
+   "clausula": "3.3.5",
+   "pagina_pdf": [
+    83,
+    84
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "el equivalente a 9 m2 (96 pie2) de área de techo",
+    "una precipitación de 25 mm (1”) en una hora"
+   ]
+  },
+  "racional_area_maxima_km2": {
+   "valor": 10,
+   "clausula": "7.5.3",
+   "pagina_pdf": [
+    157
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "para analizar áreas menores de 10 km2"
+   ],
+   "unidad": "km²"
+  },
+  "racional_divisor": {
+   "valor": 3600,
+   "clausula": "7.5.4",
+   "pagina_pdf": [
+    157
+   ],
+   "corpus": "ausente",
+   "evidencia": [
+    "3600"
+   ],
+   "formula": "Q = C·I·A / 3600 (L/s, mm/h, m²)"
+  },
+  "coeficientes": {
+   "valor": {
+    "asfalto": [
+     0.7,
+     0.95
+    ],
+    "hormigon": [
+     0.75,
+     0.95
+    ],
+    "metal": [
+     0.9,
+     0.95
+    ],
+    "arenoso_menos_2": [
+     0.05,
+     0.1
+    ],
+    "arenoso_2_a_7": [
+     0.1,
+     0.15
+    ],
+    "arenoso_mas_7": [
+     0.15,
+     0.2
+    ],
+    "firme_menos_2": [
+     0.13,
+     0.17
+    ],
+    "firme_2_a_7": [
+     0.18,
+     0.22
+    ],
+    "firme_mas_7": [
+     0.25,
+     0.35
+    ]
+   },
+   "clausula": "7.5.2",
+   "pagina_pdf": [
+    157
+   ],
+   "corpus": "ausente",
+   "evidencia": [
+    "0.70 a 0.95"
+   ],
+   "tabla": "Tabla 51"
+  },
+  "diametro_minimo_red": {
+   "valor": 300,
+   "clausula": "7.5.6",
+   "pagina_pdf": [
+    158
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "El diámetro mínimo de tubería en drenaje pluvial será de 300 mm"
+   ],
+   "unidad": "mm"
+  },
+  "velocidad_minima": {
+   "valor": 0.6,
+   "clausula": "7.5.7",
+   "pagina_pdf": [
+    158
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "Será 0.60 m/seg"
+   ],
+   "unidad": "m/s"
+  }
+ }
+}

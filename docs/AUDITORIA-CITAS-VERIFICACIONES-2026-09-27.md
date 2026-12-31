@@ -44,6 +44,15 @@ esta capa humana. **[D]** Emil debe aportar la edición aplicable o confirmar
 una fuente autorizada antes de considerar auditados los coeficientes y
 expresiones ACI.
 
+**Actualización del 2026-12-26.** El Título 5 del Volumen I sí trae las expresiones de cortante, y se
+cotejaron con la imagen del PDF:
+
+- Una dirección: Tabla 25 (p. 353), 5.6.9.15.2 (p. 352) y 5.14.8 (p. 450). La herramienta usaba
+  `0.17 raiz(f'c)`, la fila para miembros **con** estribos mínimos. Corregido a la fila (c).
+- Dos direcciones: Tabla 27 (p. 359). La fila (c) dice `0.83 (2 + alfa_s d/b0)`. ACI 318-19 usa 0.083,
+  y con 0.83 esa fila nunca gobernaría: parece una errata del Código. La herramienta mantiene 0.083,
+  que da el valor menor. **[D]** Consultar al MIVHED.
+
 El chequeo `~25 db` del SOP 3.4 no equivale a verificar `ldh` de ACI 25.4.3.
 La herramienta ahora reporta `INCOMPLETO` para ese renglón, con demanda y
 espesor disponible, hasta que se compruebe el desarrollo real.

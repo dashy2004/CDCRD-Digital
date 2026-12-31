@@ -1,0 +1,786 @@
+{
+ "volumen": 2,
+ "titulos": [
+  4,
+  6,
+  7
+ ],
+ "pdf": {
+  "archivo": "MIVHED-Instalaciones-Hidrosanitarias-en-Edificaciones-Vol-II.pdf",
+  "sha256": "c26801bb5dd5dfe3ca2f2d64b10854a4d7e255b966c0ecb103bbf9f031fb6c7d"
+ },
+ "pagina_impresa": "pagina_pdf - 1",
+ "cotejo": "Valores leídos en la imagen de la página del PDF oficial el 2026-12-26. 'corpus' dice cómo está ese dato en datos/: 'coincide' (el texto lo trae igual), 'cortado' (la cláusula se interrumpe antes del valor) o 'ausente' (tabla publicada como imagen o perdida). En todas las cláusulas usadas, flags.vision_ok es false.",
+ "curva_hunter": {
+  "fuente": "Curva de Hunter: tabla E103.3(3) del IPC, tal como la adopta el New York City Plumbing Code 2008, Apéndice E. No es del CDCRD: el Volumen II no da unidades de aparato para el desagüe del edificio (solo las de la trampa de grasa, 6.12.3).",
+  "cotejo": "Cotejada el 2026-12-26 a través de un resumen de la página de up.codes, no leyendo la tabla impresa.",
+  "unidad": "[unidades de aparato, gpm]",
+  "fluxometro": [
+   [
+    5,
+    15
+   ],
+   [
+    6,
+    17.4
+   ],
+   [
+    7,
+    19.8
+   ],
+   [
+    8,
+    22.2
+   ],
+   [
+    9,
+    24.6
+   ],
+   [
+    10,
+    27
+   ],
+   [
+    20,
+    35
+   ],
+   [
+    25,
+    38
+   ],
+   [
+    30,
+    42
+   ],
+   [
+    35,
+    44
+   ],
+   [
+    40,
+    46
+   ],
+   [
+    45,
+    48
+   ],
+   [
+    50,
+    50
+   ],
+   [
+    60,
+    54
+   ],
+   [
+    70,
+    58
+   ],
+   [
+    80,
+    61.2
+   ],
+   [
+    90,
+    64.3
+   ],
+   [
+    100,
+    67.5
+   ],
+   [
+    120,
+    73
+   ],
+   [
+    140,
+    77
+   ],
+   [
+    160,
+    81
+   ],
+   [
+    180,
+    85.5
+   ],
+   [
+    200,
+    90
+   ],
+   [
+    225,
+    95.5
+   ],
+   [
+    250,
+    101
+   ],
+   [
+    275,
+    104.5
+   ],
+   [
+    300,
+    108
+   ],
+   [
+    400,
+    127
+   ],
+   [
+    500,
+    143
+   ],
+   [
+    750,
+    177
+   ],
+   [
+    1000,
+    208
+   ],
+   [
+    1250,
+    239
+   ],
+   [
+    1500,
+    269
+   ],
+   [
+    1750,
+    297
+   ],
+   [
+    2000,
+    325
+   ],
+   [
+    2500,
+    380
+   ],
+   [
+    3000,
+    433
+   ],
+   [
+    4000,
+    525
+   ],
+   [
+    5000,
+    593
+   ]
+  ],
+  "tanque": [
+   [
+    1,
+    3
+   ],
+   [
+    2,
+    5
+   ],
+   [
+    3,
+    6.5
+   ],
+   [
+    4,
+    8
+   ],
+   [
+    5,
+    9.4
+   ],
+   [
+    6,
+    10.7
+   ],
+   [
+    7,
+    11.8
+   ],
+   [
+    8,
+    12.8
+   ],
+   [
+    9,
+    13.7
+   ],
+   [
+    10,
+    14.6
+   ],
+   [
+    15,
+    17.5
+   ],
+   [
+    20,
+    19.6
+   ],
+   [
+    25,
+    21.5
+   ],
+   [
+    30,
+    23.3
+   ],
+   [
+    35,
+    24.9
+   ],
+   [
+    40,
+    26.3
+   ],
+   [
+    45,
+    27.7
+   ],
+   [
+    50,
+    29.1
+   ],
+   [
+    60,
+    32
+   ],
+   [
+    70,
+    35
+   ],
+   [
+    80,
+    38
+   ],
+   [
+    90,
+    41
+   ],
+   [
+    100,
+    43.5
+   ],
+   [
+    120,
+    48
+   ],
+   [
+    140,
+    52.5
+   ],
+   [
+    160,
+    57
+   ],
+   [
+    180,
+    61
+   ],
+   [
+    200,
+    65
+   ],
+   [
+    225,
+    70
+   ],
+   [
+    250,
+    75
+   ],
+   [
+    275,
+    80
+   ],
+   [
+    300,
+    85
+   ],
+   [
+    400,
+    105
+   ],
+   [
+    500,
+    124
+   ],
+   [
+    750,
+    170
+   ],
+   [
+    1000,
+    208
+   ],
+   [
+    1250,
+    239
+   ],
+   [
+    1500,
+    269
+   ],
+   [
+    1750,
+    297
+   ],
+   [
+    2000,
+    325
+   ],
+   [
+    2500,
+    380
+   ],
+   [
+    3000,
+    433
+   ],
+   [
+    4000,
+    525
+   ],
+   [
+    5000,
+    593
+   ]
+  ]
+ },
+ "limites": {
+  "diametro_colector_edificio": {
+   "valor": 101.6,
+   "clausula": "4.2.1.1",
+   "pagina_pdf": [
+    87
+   ],
+   "corpus": "ausente",
+   "evidencia": [
+    "Tubería colectora 4 101.6"
+   ],
+   "tabla": "Tabla 19",
+   "unidad": "mm"
+  },
+  "pendiente_edificio": {
+   "valor": 2,
+   "clausula": "4.2.1.1",
+   "pagina_pdf": [
+    88
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "será de un 2% o en función del diámetro, aquélla que garantice una velocidad mínima de 0.60 m/seg"
+   ],
+   "unidad": "%"
+  },
+  "velocidad_edificio": {
+   "valor": 0.6,
+   "clausula": "4.2.1.1",
+   "pagina_pdf": [
+    88
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "aquélla que garantice una velocidad mínima de 0.60 m/seg"
+   ],
+   "unidad": "m/s"
+  },
+  "distancia_cajas": {
+   "valor": 15,
+   "clausula": "4.3.1",
+   "pagina_pdf": [
+    91
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "una distancia no mayor de 15 metros"
+   ],
+   "unidad": "m"
+  },
+  "diametro_alcantarillado": {
+   "valor": 200,
+   "clausula": "7.4.4.1",
+   "pagina_pdf": [
+    152
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "El diámetro mínimo de los conductos será de 200 mm"
+   ],
+   "unidad": "mm"
+  },
+  "velocidad_alcantarillado": {
+   "valor": 0.6,
+   "clausula": "7.4.2.2",
+   "pagina_pdf": [
+    150
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "ble a tubo lleno; esto es 0.60 m/seg"
+   ],
+   "unidad": "m/s"
+  },
+  "velocidad_maxima": {
+   "valor": {
+    "hormigon_simple": 3.0,
+    "hormigon_armado": 3.5,
+    "hierro_o_acero": 6.0,
+    "pvc": 6.0
+   },
+   "clausula": "7.4.2.3",
+   "pagina_pdf": [
+    150
+   ],
+   "corpus": "ausente",
+   "evidencia": [
+    "PVC, Rib Loc"
+   ],
+   "tabla": "Tabla 47",
+   "unidad": "m/s"
+  },
+  "distancia_registros": {
+   "valor": [
+    [
+     203,
+     305,
+     100
+    ],
+    [
+     356,
+     508,
+     120
+    ],
+    [
+     610,
+     914,
+     140
+    ]
+   ],
+   "clausula": "7.4.5.6",
+   "pagina_pdf": [
+    154
+   ],
+   "corpus": "ausente",
+   "evidencia": [
+    "20.3 a 30.5"
+   ],
+   "tabla": "Tabla 49",
+   "unidad": "mm desde, mm hasta, m"
+  },
+  "detencion_maxima": {
+   "valor": 30,
+   "clausula": "7.4.6.1",
+   "pagina_pdf": [
+    154
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "deberán evitar periodos de detención mayores de 30 min"
+   ],
+   "unidad": "min"
+  },
+  "equipos_bombeo": {
+   "valor": 2,
+   "clausula": "7.4.6.4",
+   "pagina_pdf": [
+    155
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "tres equipos de servicio como mínimo; previendo que dos de ellos",
+    "dos bombas con capacidad igual o mayor que el caudal máximo"
+   ],
+   "unidad": "bombas"
+  },
+  "succion_minima": {
+   "valor": 75,
+   "clausula": "7.4.6.7",
+   "pagina_pdf": [
+    155
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "menor de 75 mm (3”)"
+   ],
+   "unidad": "mm"
+  },
+  "velocidad_impulsion": {
+   "valor": 1.5,
+   "clausula": "6.9.7",
+   "pagina_pdf": [
+    129
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "no deberá ser superior a 1.5 m/seg"
+   ],
+   "unidad": "m/s"
+  },
+  "alarma": {
+   "valor": 0.05,
+   "clausula": "6.9.11",
+   "pagina_pdf": [
+    130
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "ximadamente a 0.05 m (2”) por encima de la profundidad establecida para el encendido automático de la bomba, pero por debajo de la entrada del efluente al cárcamo"
+   ],
+   "unidad": "m"
+  },
+  "dosis_por_dia": {
+   "valor": 4,
+   "clausula": "6.9.12",
+   "pagina_pdf": [
+    130
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "La frecuencia de dosificación será de un máximo de cuatro veces al día"
+   ],
+   "unidad": "dosis/día"
+  },
+  "caudal_un_sistema": {
+   "valor": 18.925,
+   "clausula": "6.7.2",
+   "pagina_pdf": [
+    121
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "(18,925 litros o 5,000 galones) por día de efluentes. Se requerirán dos sistemas de igual tamaño"
+   ],
+   "unidad": "m³/día"
+  },
+  "fraccion_sistema_dual": {
+   "valor": 0.75,
+   "clausula": "6.7.2",
+   "pagina_pdf": [
+    121
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "mínima de por lo menos 75% del área requerida para un sistema simple equi"
+   ]
+  },
+  "aplicacion_sin_justificar": {
+   "valor": 5.678,
+   "clausula": "6.7.3",
+   "pagina_pdf": [
+    121
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "aplicación diaria de hasta 5.68 m3 (1,500 galones o 5,678 litros), a partir de este volumen deberá proveer una solución justificada técnicamente"
+   ],
+   "unidad": "m³/día"
+  },
+  "pruebas_infiltracion": {
+   "valor": 1,
+   "clausula": "6.3.2",
+   "pagina_pdf": [
+    115
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "Se realizarán por lo menos una prueba de infiltración por cada sistema de disposición individual"
+   ],
+   "unidad": "pruebas por sistema"
+  },
+  "tasa_filtrantes": {
+   "valor": 30,
+   "clausula": "6.5.4",
+   "pagina_pdf": [
+    118,
+    119
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "con tasas de infiltración más lentas que 30 minutos por 0.025 m (1”)"
+   ],
+   "unidad": "min por 2.5 cm"
+  },
+  "suelo_bajo_fondo": {
+   "valor": 3,
+   "clausula": "6.5.2",
+   "pagina_pdf": [
+    118
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "Deberá haber un mínimo de 3 m de suelo entre el fondo del sistema"
+   ],
+   "unidad": "m"
+  },
+  "diametro_filtrante": {
+   "valor": 1.5,
+   "clausula": "6.8.3",
+   "pagina_pdf": [
+    124
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "metro interno mínimo de 1.5 m (5 pies)"
+   ],
+   "unidad": "m"
+  },
+  "separacion_filtrantes": {
+   "valor": 1.5,
+   "clausula": "6.8.5",
+   "pagina_pdf": [
+    125
+   ],
+   "corpus": "coincide",
+   "evidencia": [
+    "Los filtrantes se ubicarán a por lo menos 1.5 m (5 pies) entre sí"
+   ],
+   "unidad": "m"
+  },
+  "carga": {
+   "valor": [
+    [
+     10,
+     1.2,
+     0.03
+    ],
+    [
+     30,
+     0.8,
+     0.02
+    ],
+    [
+     45,
+     0.72,
+     0.018
+    ],
+    [
+     60,
+     0.4,
+     0.01
+    ]
+   ],
+   "clausula": "6.9.3",
+   "pagina_pdf": [
+    128
+   ],
+   "corpus": "ausente",
+   "evidencia": [
+    "TASA DE CARGA galones"
+   ],
+   "tabla": "Tabla 34",
+   "unidad": "min por pulgada (menos de), gal/pie²·día, columna métrica impresa",
+   "nota": "La columna métrica impresa (0.03 a 0.01 «litros/m²·día») no equivale a la de galones (48.9 a 16.3 L/m²·día). Se usa la de galones y se avisa."
+  },
+  "area_por_unidad": {
+   "valor": [
+    [
+     10,
+     10.2
+    ],
+    [
+     30,
+     15.3
+    ],
+    [
+     45,
+     20.4
+    ],
+    [
+     60,
+     20.4
+    ]
+   ],
+   "clausula": "6.7.5",
+   "pagina_pdf": [
+    122
+   ],
+   "corpus": "ausente",
+   "evidencia": [
+    "ZANJAS DE INFILTRACIÓN (metros cuadrados por unidad)"
+   ],
+   "tabla": "Tabla 29",
+   "unidad": "min por 2.5 cm (menos de), m² por unidad",
+   "formula": "A = U x FC x AA",
+   "nota": "La Tabla 29 titula la columna «zanjas»; la Tabla 28 la titula «zanjas o pozos»."
+  },
+  "area_filtrante": {
+   "valor": {
+    "profundidades": [
+     0.9,
+     1.2,
+     1.5,
+     1.8,
+     2.1,
+     2.4
+    ],
+    "filas": {
+     "2.1": [
+      4.4,
+      8.2,
+      10.2,
+      12.3,
+      14.3,
+      16.3
+     ],
+     "2.4": [
+      7.0,
+      9.4,
+      11.7,
+      14.0,
+      16.3,
+      18.7
+     ],
+     "2.7": [
+      7.9,
+      10.5,
+      13.2,
+      15.8,
+      18.4,
+      21.0
+     ],
+     "3.0": [
+      8.7,
+      11.7,
+      14.6,
+      17.5,
+      20.4,
+      23.3
+     ],
+     "3.4": [
+      9.7,
+      12.8,
+      16.1,
+      19.3,
+      22.5,
+      25.7
+     ],
+     "4.0": [
+      11.4,
+      15.1,
+      19.0,
+      22.8,
+      26.6,
+      30.4
+     ]
+    }
+   },
+   "clausula": "6.8.5",
+   "pagina_pdf": [
+    125
+   ],
+   "corpus": "ausente",
+   "evidencia": [
+    "2.1 4.4 8.2"
+   ],
+   "tabla": "Tabla 31",
+   "unidad": "m²",
+   "nota": "El artículo remite a la «TABLA 33»; la que trae el área de los filtrantes es la 31. El diámetro de la fila es el interior más 0.30 m de pared y 0.30 m de espacio anular."
+  }
+ }
+}

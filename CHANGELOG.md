@@ -16,6 +16,30 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
   el CDCRD y escribe la memoria de cálculo en Word. Los límites normativos salen de
   `datos/machine/`. Aún no lee cargas de Excel ni resultados de ETABS y SAFE.
 
+### Verificaciones de edificio
+
+- Cuatro verificaciones nuevas en `calculo/verificaciones`, con entrada en JSON o CSV y salida en
+  JSON o texto; cada límite cita su cláusula y la página del PDF oficial:
+  - `verificacion_evacuacion.py`: ocupantes, número y capacidad de salidas, anchos y recorridos
+    (Volumen V, Título 5).
+  - `verificacion_rociadores.py`: área que carga cada rociador, tipo según el riesgo, repuestos,
+    detector de flujo y pulsadores (Volumen V, Título 5).
+  - `verificacion_pluvial.py`: bajantes, colectores y canaletas de techo, método racional, tubos y
+    volumen de retención (Volumen II, Títulos 3 y 7).
+  - `verificacion_residuales.py`: caudal de punta por unidades de aparato, colector, cárcamo con
+    bombeo y pozos filtrantes (Volumen II, Títulos 4, 6 y 7).
+- `cdcrd_verificar` (MCP `cdcrd-local`) y `cdcrd verificar` admiten `evacuacion`, `rociadores`,
+  `pluvial` y `residuales`.
+- La integración continua corre las pruebas de `calculo/verificaciones`.
+
+### Corregido
+
+- `verificacion_zapata.py` daba cerca del doble de la resistencia a cortante en una dirección que
+  admite el Código en una zapata sin estribos y con cuantía cercana a la mínima. Ahora usa la
+  Tabla 25 (c) del Volumen I, Título 5 (5.6.9.15, p. 352-353 del PDF), que depende del acero, y
+  revisa las dos direcciones; antes solo una. **Conviene repetir las zapatas revisadas con la
+  versión 0.2.0 o anterior.** El chequeo pasa a llamarse «Cortante en una direccion X» e «Y».
+
 ## [0.2.0] - 2026-12-24
 
 ### Portada y créditos

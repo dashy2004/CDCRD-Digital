@@ -1,0 +1,24 @@
+{
+  "id": "EJEMPLO SINTETICO - edificio con colector, bombeo de agua tratada y pozos; suelo supuesto como medido",
+  "curva": "fluxometro",
+  "aparatos": [
+    {"nombre": "Inodoros", "salida": "Norte", "unidades": 10, "cantidad": 10},
+    {"nombre": "Lavamanos", "salida": "Norte", "unidades": 2, "cantidad": 10},
+    {"nombre": "Urinarios", "salida": "Sur", "unidades": 5, "cantidad": 2}
+  ],
+  "tramos": [
+    {"nombre": "C1", "salidas": ["Norte"], "diametro_mm": 150, "pendiente_pct": 1, "n": 0.013, "material": "pvc", "longitud_m": 14},
+    {"nombre": "C2", "salidas": ["Norte", "Sur"], "diametro_mm": 150, "pendiente_pct": 1, "n": 0.013, "material": "pvc", "longitud_m": 12}
+  ],
+  "caudal_diario_m3": 16,
+  "bombeo": {
+    "agua": "tratada", "area_planta_m2": 4, "cota_parada_m": 10, "cota_arranque_m": 11, "cota_alarma_m": 11.05,
+    "cota_llegada_m": 11.3, "cota_descarga_m": 18, "bombas": 2, "caudal_bomba_l_s": 5, "caudal_max_entrada_l_s": 2,
+    "eficiencia": 0.5, "motor_kw": 1.5,
+    "impulsion": {"diametro_mm": 100, "longitud_m": 100, "c_hazen_williams": 150, "k_menores": 10}
+  },
+  "absorcion": {"tasa_min_por_pulgada": 5, "tasa_medida": true, "metodo": "tabla_34", "solucion_justificada": true},
+  "pozos": [
+    {"nombre": "P", "grupo": "Unico", "cantidad": 12, "diametro_interior_m": 3.4, "profundidad_util_m": 2.4, "separacion_m": 1.5, "suelo_bajo_fondo_m": 3.5}
+  ]
+}

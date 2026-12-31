@@ -17,6 +17,10 @@ CHECKS = {
     "irregularidades_verticales": "verificacion_irregularidades_verticales.py",
     "masa_modal": "verificacion_masa_modal.py",
     "zapata": "verificacion_zapata.py",
+    "evacuacion": "verificacion_evacuacion.py",
+    "rociadores": "verificacion_rociadores.py",
+    "pluvial": "verificacion_pluvial.py",
+    "residuales": "verificacion_residuales.py",
 }
 
 
@@ -92,7 +96,8 @@ def verify(check: str, source: Path, repo: Path | None = None) -> dict:
     try:
         result = json.loads(process.stdout)
     except json.JSONDecodeError as exc:
-        raise ValueError(f"El verificador no produjo JSON: {process.stderr[-1000:]}") from exc
+        detail = process.stderr[-1000:].strip()
+        raise ValueError(f"El verificador no produjo JSON: {detail}") from exc
     if process.returncode not in (0, 1) or not isinstance(result, dict):
         raise ValueError(f"Error de ejecucion del verificador ({process.returncode}).")
     return {"check": check, "execution_ok": True, "exit_code": process.returncode,

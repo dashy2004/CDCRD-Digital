@@ -1,0 +1,23 @@
+{
+  "id": "EJEMPLO SINTETICO - sala de 12 x 6 m y archivo",
+  "sistema": {"riesgo": "bajo", "grupo": "O", "repuestos": 6},
+  "recintos": [
+    {"nombre": "Sala", "tipo": "STD", "area_m2": 72, "numero_rociadores": 4},
+    {"nombre": "Archivo", "tipo": "EC", "area_m2": 60, "numero_rociadores": 2, "riesgo": "ordinario"}
+  ],
+  "vertices": [
+    {"recinto": "Sala", "x": 0, "y": 0}, {"recinto": "Sala", "x": 12, "y": 0},
+    {"recinto": "Sala", "x": 12, "y": 6}, {"recinto": "Sala", "x": 0, "y": 6}
+  ],
+  "rociadores": [
+    {"recinto": "Sala", "nombre": "C1", "x": 1.5, "y": 3}, {"recinto": "Sala", "nombre": "C2", "x": 4.5, "y": 3},
+    {"recinto": "Sala", "nombre": "C3", "x": 7.5, "y": 3}, {"recinto": "Sala", "nombre": "C4", "x": 10.5, "y": 3}
+  ],
+  "niveles": [{"nombre": "PB", "recorrido_max_a_pulsador_m": 35}],
+  "pulsadores": [
+    {"nombre": "P1", "nivel": "PB", "altura_m": 1.5}, {"nombre": "P2", "nivel": "PB", "altura_m": 1.5}
+  ],
+  "salidas": [
+    {"nivel": "PB", "nombre": "Norte", "pulsador": "P1"}, {"nivel": "PB", "nombre": "Sur", "pulsador": "P2"}
+  ]
+}
