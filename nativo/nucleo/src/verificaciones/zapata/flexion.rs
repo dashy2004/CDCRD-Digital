@@ -1,17 +1,18 @@
 //! Flexión en la cara de la columna y opciones de armado.
 
-use super::super::numeros::{a_flotante, dividir, malformada, mayor, num_redondeado, Res};
-use super::chequeos::{chk, incompleto};
-use super::{Objeto, Zapata};
+use super::super::numeros::{dividir, mayor, num_redondeado, Res};
+use super::entrada::{Eje, Zapata};
+use super::filas::{chk, incompleto};
+use super::Objeto;
 use serde_json::{json, Value};
 
 /// ACI 318-19 Tabla 21.2.1: factor de reducción para flexión.
 const PHI_FLEXION: f64 = 0.90;
 /// Brazo interno aproximado jd = 0.95 d.
 const BRAZO_SOBRE_D: f64 = 0.95;
-/// ACI 318-19 7.6.1.1: cuantía mínima de retracción y temperatura.
+/// CDCRD T5 5.8.15.1, p. 384, y ACI 318-19 8.6.1.1: cuantía mínima sobre el área total.
 const CUANTIA_MINIMA: f64 = 0.0018;
-const CLAUSULA: &str = "ACI 318-19 22.2 / As_min 7.6.1.1";
+const CLAUSULA: &str = "ACI 318-19 22.2 / As_min CDCRD T5 5.8.15.1, p. 384; ACI 318-19 8.6.1.1";
 /// Barras ofrecidas, con su área en mm2.
 const BARRAS: [(&str, f64); 3] = [
     ("#4 (1/2\")", 129.0),
@@ -20,49 +21,86 @@ const BARRAS: [(&str, f64); 3] = [
 ];
 const SEPARACIONES_M: [f64; 5] = [0.10, 0.125, 0.15, 0.20, 0.25];
 
-/// As requerido contra As provisto en una dirección. `volado` es la distancia
-/// de la cara de la columna al borde y `ancho` el lado perpendicular.
-pub(super) fn chequear(z: &Zapata, qu: f64, eje: &str, volado: f64, ancho: f64) -> Res<Objeto> {
-    let mu = qu * ancho * volado * volado / 2.0;
-    let brazo = PHI_FLEXION * z.fy * BRAZO_SOBRE_D * z.d * 1000.0;
-    let as_calculado = dividir(mu * 1e6, brazo)?;
-    let as_minimo = CUANTIA_MINIMA * ancho * 1000.0 * z.h * 1000.0;
-    let as_requerido = mayor(as_calculado, as_minimo);
-    let nombre = format!("Flexion direccion {eje} (As requerido vs provisto)");
-    let clave = format!("As_provisto_{eje}_mm2");
-    let mut fila = match z.zapata.get(&clave) {
-        None | Some(Value::Null) => incompleto(
+/// Acero a flexión en la cara de la columna, por dirección. Áreas en mm².
+pub(super) struct Acero {
+    pub eje: Eje,
+    /// Distancia de la cara de la columna al borde de la zapata.
+    pub voladizo: f64,
+    /// Lado perpendicular a `eje`.
+    pub ancho: f64,
+    pub d: f64,
+    mu: f64,
+    calculado: f64,
+    minimo: f64,
+    pub requerido: f64,
+    pub provisto: Option<f64>,
+}
+
+impl Acero {
+    pub fn calcular(z: &Zapata, eje: Eje, qu: f64) -> Res<Self> {
+        let (lado, c, ancho, d) = z.direccion(eje);
+        let voladizo = (lado - c) / 2.0;
+        let mu = qu * ancho * voladizo * voladizo / 2.0;
+        let brazo = PHI_FLEXION * z.fy * BRAZO_SOBRE_D * d * 1000.0;
+        let calculado = dividir(mu * 1e6, brazo)?;
+        let minimo = CUANTIA_MINIMA * ancho * 1000.0 * z.h * 1000.0;
+        Ok(Self {
+            eje,
+            voladizo,
+            ancho,
+            d,
+            mu,
+            calculado,
+            minimo,
+            requerido: mayor(calculado, minimo),
+            provisto: z.as_provisto(eje),
+        })
+    }
+}
+
+pub(super) fn nombre(eje: Eje) -> String {
+    format!(
+        "Flexion direccion {} (As requerido vs provisto)",
+        eje.nombre()
+    )
+}
+
+/// As requerido contra As provisto en una dirección.
+pub(super) fn chequear(a: &Acero) -> Res<Objeto> {
+    let nombre = nombre(a.eje);
+    let mut fila = match a.provisto {
+        None => incompleto(
             &nombre,
-            num_redondeado(as_requerido, 1)?,
+            num_redondeado(a.requerido, 1)?,
             Value::Null,
             "mm2",
             CLAUSULA,
-            &format!("No se declaro {clave}; no se puede verificar flexion."),
+            &format!(
+                "No se declaro As_provisto_{}_mm2; no se puede verificar flexion.",
+                a.eje.nombre()
+            ),
         ),
-        Some(provisto) => match a_flotante(provisto) {
-            Some(provisto) => chk(&nombre, as_requerido, provisto, "mm2", CLAUSULA)?,
-            None => return malformada(format!("{clave} no es un numero")),
-        },
+        Some(provisto) => chk(&nombre, a.requerido, provisto, "mm2", CLAUSULA)?,
     };
-    let gobierna = if as_minimo >= as_calculado {
+    let gobierna = if a.minimo >= a.calculado {
         "As_min"
     } else {
         "flexion"
     };
-    fila.insert("Mu_kNm".to_owned(), num_redondeado(mu, 1)?);
+    fila.insert("Mu_kNm".to_owned(), num_redondeado(a.mu, 1)?);
     fila.insert(
         "As_calculado_mm2".to_owned(),
-        num_redondeado(as_calculado, 0)?,
+        num_redondeado(a.calculado, 0)?,
     );
-    fila.insert("As_minimo_mm2".to_owned(), num_redondeado(as_minimo, 0)?);
+    fila.insert("As_minimo_mm2".to_owned(), num_redondeado(a.minimo, 0)?);
     fila.insert(
         "As_requerido_mm2".to_owned(),
-        num_redondeado(as_requerido, 0)?,
+        num_redondeado(a.requerido, 0)?,
     );
     fila.insert("gobierna".to_owned(), json!(gobierna));
     fila.insert(
         "opciones_armado".to_owned(),
-        Value::Array(armados(as_requerido, ancho)?),
+        Value::Array(armados(a.requerido, a.ancho)?),
     );
     Ok(fila)
 }

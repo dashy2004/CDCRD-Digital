@@ -10,8 +10,9 @@ el documento.
 | Parte | Entrada | Salida |
 |---|---|---|
 | Losas | Listados `.TXT` de Losas.exe o LosasPlus y su `.DL` | Tabla de resultados y puntos que no cuadran |
-| Verificaciones | JSON, con un ejemplo de cada una en `ejemplos/` | Chequeos con su cláusula y veredicto |
-| Memoria | Lo anterior y `memoria.json` | Word con portada, hoja de control, índice, capítulos y anexo |
+| Verificaciones | Formularios, tablas pegadas de Excel o JSON | Chequeos con su cláusula y veredicto |
+| Memoria | Lo anterior y los textos del documento | Word con portada, hoja de control, índice, capítulos y anexo |
+| Proyecto | Todo lo anterior | Un solo archivo `.cdcrd` |
 
 Verificaciones: derivas de piso, participación modal, escalado del cortante dinámico, zapata
 aislada, irregularidad torsional e irregularidades verticales. Los límites normativos se
@@ -26,12 +27,16 @@ incrustan al compilar desde `datos/machine/`, que sigue siendo la única fuente.
 
 ## Límites conocidos de la zapata
 
-**No use todavía el cortante en una dirección de esta verificación.** Aplica la resistencia de
-los miembros con estribos, que con poco acero da cerca del doble de la que corresponde, y solo
-revisa el sentido de B. Además:
+Lo que el modelo no alcanza queda INCOMPLETO, no CUMPLE:
 
-- Calcula el punzonamiento con los cuatro lados aunque la columna sea de borde o de esquina.
-- Reparte la carga última de manera uniforme: no usa `Mux` ni `Muy`.
+- El punzonamiento con columna de borde o de esquina, por el momento transferido.
+- Cortante, punzonamiento y flexión cuando hay momentos últimos: `Pu` se reparte uniforme.
+
+**Revise a mano estos tres puntos: la verificación puede dar CUMPLE sin mirarlos.**
+
+- Excentricidad en los dos sentidos a la vez: cada uno se revisa por separado.
+- Excentricidad con sismo: no se revisa, aunque la resultante caiga fuera de la zapata.
+- Acero mínimo junto a la columna con cortante alto (Volumen I, T5 5.8.15.2).
 
 ## Diferencias con el motor en Python
 
@@ -41,15 +46,19 @@ revisa el sentido de B. Además:
 
 ## Uso
 
-`cdcrd-ventana.exe` abre la interfaz. Suelte en ella los `.TXT`, complete los datos del
-documento y pulse «Generar memoria en Word». Junto al Word quedan `.data.json` y
-`.memoria.json`; al soltar este último vuelven los datos del documento.
+`cdcrd-ventana.exe` abre la interfaz. En «Losas y memoria» suelte los `.TXT` y complete los
+datos del documento; en «Verificaciones» agregue las que necesite. «Guardar» reúne todo en un
+`.cdcrd`, y «Generar memoria en Word» escribe el documento. El proyecto guarda la última
+lectura de cada listado: abre aunque los `.TXT` no viajen con él, y lo avisa.
+
+Un número con coma («1,8») no se acepta: el campo queda en rojo y el dato, sin declarar.
 
 `cdcrd.exe` hace lo mismo desde la consola:
 
 ```powershell
 cdcrd datos fuentes.json data.json
 cdcrd memoria fuentes.json memoria.docx --memoria memoria.json
+cdcrd memoria edificio.cdcrd memoria.docx
 cdcrd verificar zapata ejemplos/zapata.json
 cdcrd verificaciones
 ```

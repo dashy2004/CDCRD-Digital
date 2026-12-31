@@ -96,9 +96,12 @@ def zapata(rng: Random) -> dict:
     _opcional(rng, zap, "db", [0.016, 0.0127, 0.01905])
     for eje in "XY":
         _opcional(rng, zap, "As_provisto_%s_mm2" % eje, [None, 500, 2580.0, 6000.0, 12000, 0])
+    _opcional(rng, zap, "capa_inferior", ["X", "Y", "X", "Y", None, "x"], 0.7)
     columna: dict = {"cx": rng.choice([0.3, 0.4, round(rng.uniform(0.25, 0.9), 2), b]),
                      "cy": rng.choice([0.3, 0.4, round(rng.uniform(0.25, 0.9), 2)])}
-    _opcional(rng, columna, "posicion", ["interior", "borde", "esquina", "Borde", None, 3], 0.8)
+    _opcional(rng, columna, "posicion", ["interior"] * 4 + ["borde"] * 3 + ["esquina"] * 2 + ["Borde", None, 3], 0.8)
+    if columna.get("posicion") == "borde" or rng.random() < 0.1:
+        _opcional(rng, columna, "borde_perpendicular_a", ["X", "Y", "X", "Y", None, "Z"], 0.9)
     materiales: dict = {"fc": rng.choice([20.594, 21.0, 28.0, 35.0]),
                         "fy": rng.choice([411.9, 420.0])}
     _opcional(rng, materiales, "gamma_hormigon", [23.536, 24.0])
@@ -106,12 +109,17 @@ def zapata(rng: Random) -> dict:
     suelo: dict = {"sigma_adm": rng.choice([100.0, 150.0, 200, 300.0])}
     _opcional(rng, suelo, "sigma_adm_control", ["corte", "corte", "asentamiento", None])
     p = round(rng.uniform(100, 3000), 1)
-    momentos = [0.0, 0, None, "", round(rng.uniform(-300, 300), 1),
+    momentos = [0.0, 0, 0.0, 0, None, round(rng.uniform(-300, 300), 1),
                 round(rng.uniform(-3000, 3000), 1)]
     cargas: dict = {"P_serv": p, "Pu": round(p * rng.uniform(1.2, 1.6), 1)}
+    if rng.random() < 0.05:     # datos en mm, o carga nula
+        zap["h"], cargas["Pu"] = rng.choice([(450.0, p), (zap["h"], 0.0), (zap["h"], -p)])
+    if rng.random() < 0.35:
+        _opcional(rng, cargas, "Mux", momentos)
+        _opcional(rng, cargas, "Muy", momentos)
     for clave in ("Mx_serv", "My_serv", "Mx_serv_sismo", "My_serv_sismo"):
-        _opcional(rng, cargas, clave, momentos, 0.6)
-    _opcional(rng, cargas, "P_serv_sismo", [None, round(p * 1.2, 1), round(p * 0.7, 1)])
+        _opcional(rng, cargas, clave, momentos, 0.45)
+    _opcional(rng, cargas, "P_serv_sismo", [None, round(p * 1.2, 1), round(p * 0.7, 1), -round(p * 0.1, 1)])
     _opcional(rng, cargas, "sismo_aplica", [False, False, None, True], 0.4)
     entrada = {"zapata": zap, "columna": columna, "materiales": materiales, "suelo": suelo,
                "cargas": cargas}

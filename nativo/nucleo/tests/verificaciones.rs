@@ -159,7 +159,7 @@ fn zapata_calcula_geometria_presion_nucleo_y_punzonamiento() {
     let variante = |cambios: Value| correr("zapata", &con(&base, &cambios));
     let r = correr("zapata", &base);
     let d = numero(&r["geometria"]["d"]);
-    assert!((d - 0.317).abs() < 1e-3);
+    assert!((d - 0.309).abs() < 1e-3); // promedio de las dos capas
     let punzonamiento = chequeo(&r, "Punzonamiento");
     let detalle = &punzonamiento["detalle"];
     assert!((numero(&detalle["b0_m"]) - 4.0 * (0.40 + d)).abs() < 1e-3);
@@ -180,8 +180,11 @@ fn zapata_calcula_geometria_presion_nucleo_y_punzonamiento() {
     let esquina = &chequeo(&r_esquina, "Punzonamiento")["detalle"];
     assert_eq!(detalle["alfa_s"], 40);
     assert_eq!(esquina["alfa_s"], 20);
-    let vc_c = |d: &Value| numero(&d["vc_expresiones_MPa"][2]);
-    assert!(vc_c(esquina) < vc_c(detalle));
+    // Con dos lados en vez de cuatro la capacidad en kN baja (ACI 318-19 22.6.4.1).
+    assert!(
+        numero(&chequeo(&r_esquina, "Punzonamiento")["capacidad"])
+            < numero(&punzonamiento["capacidad"])
+    );
 
     // T4 4.3.2.7: sin sismo declarado no se da conformidad por omisión.
     assert_ne!(r["resumen"]["estado"], "CUMPLE");

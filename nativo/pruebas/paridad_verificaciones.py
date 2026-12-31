@@ -77,10 +77,9 @@ def _bool_estricto(valor: Any = False) -> bool:
     raise Rechazo("se esperaba true o false")
 
 
-# Las otras tres verificaciones ya rechazan booleanos y no convierten a texto.
+# Las otras cuatro verificaciones ya rechazan booleanos y no convierten a texto.
 ENDURECIMIENTOS = {
     "deriva": {"float": _float_estricto},
-    "zapata": {"float": _float_estricto},
     "irregularidad-torsional": {"float": _float_estricto, "str": _str_estricto,
                                 "bool": _bool_estricto},
 }
