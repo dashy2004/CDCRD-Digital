@@ -6,6 +6,10 @@ use crate::docx::{estilo, Alineacion, Borde, Celda, Fila, Grafico, Parrafo, Tabl
 /// Columnas de una tabla: título, ancho relativo y alineación.
 pub(super) type Columna<'a> = (&'a str, f64, Alineacion);
 
+/// Letras con que Word distingue las entradas del índice de figuras y del de tablas.
+pub(super) const LISTA_DE_FIGURAS: char = 'F';
+pub(super) const LISTA_DE_TABLAS: char = 'T';
+
 pub(super) fn espacio(puntos: f64) -> Parrafo {
     Parrafo::nuevo().alto_exacto(puntos)
 }
@@ -85,17 +89,39 @@ impl Generador<'_> {
             .interlineado(1.0)
             .con_siguiente(true);
         let numero = format!("Tabla {}.{}", self.capitulo, self.tablas);
+        let p = self.en_su_lista(p, LISTA_DE_TABLAS, &numero, texto);
         self.rotulo(p, &numero, texto);
     }
 
     pub(super) fn rotulo_figura(&mut self, texto: &str) {
+        self.rotulo_de_figura(texto, 10.0);
+    }
+
+    /// Como `rotulo_figura`, con el espacio que deja debajo, en puntos.
+    pub(super) fn rotulo_de_figura(&mut self, texto: &str, despues: f64) {
         self.figuras += 1;
         let p = Parrafo::nuevo()
             .alinear(Alineacion::Centro)
-            .espaciar(3.0, 10.0)
+            .espaciar(3.0, despues)
             .interlineado(1.0);
         let numero = format!("Figura {}.{}", self.capitulo, self.figuras);
+        let p = self.en_su_lista(p, LISTA_DE_FIGURAS, &numero, texto);
         self.rotulo(p, &numero, texto);
+    }
+
+    /// Si `memoria.json` pidió el índice de esa lista, anota en él el rótulo.
+    fn en_su_lista(&mut self, p: Parrafo, lista: char, numero: &str, texto: &str) -> Parrafo {
+        let indices = self.cfg.indices;
+        let pedida = match lista {
+            LISTA_DE_FIGURAS => indices.figuras,
+            _ => indices.tablas,
+        };
+        if !pedida {
+            return p;
+        }
+        let entrada = format!("{numero}  {texto}");
+        self.doc.anotar_rotulo(lista, &entrada);
+        p.entrada_de_lista(lista, &entrada)
     }
 
     fn rotulo(&mut self, p: Parrafo, numero: &str, texto: &str) {

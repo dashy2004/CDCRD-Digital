@@ -1,0 +1,59 @@
+{
+  "tipo_entrega": "academica",
+  "academica": {
+    "institucion": "Universidad de Ejemplo",
+    "facultad": "Escuela de Ingeniería Civil",
+    "asignatura": "Hormigón Armado II",
+    "integrantes": [
+      ["Ana Pérez Marte", "2021-0001"],
+      ["Luis Gómez Rosario", "2021-0002"]
+    ],
+    "profesor": "Ing. María Santos",
+    "pie": "Hormigón Armado II · Grupo 1",
+    "hoja_de_control": false
+  },
+  "portada": {
+    "titulo": "Edificio de ejemplo",
+    "titulo_corto": "Edificio de ejemplo",
+    "subtitulo": "Muros y vigas",
+    "documento": "MEMORIA DE CÁLCULOS ESTRUCTURALES",
+    "alcance": "Plantilla de capítulos propios: cortante de un muro y flexión de una viga",
+    "imagen": "",
+    "logo": "",
+    "lugar_fecha": "Santo Domingo, República Dominicana · 2026"
+  },
+  "control": {
+    "codigo": "",
+    "revision": "A",
+    "fecha": "",
+    "estado": "Borrador para revisión",
+    "origen": "Datos inventados",
+    "marca_de_agua": "BORRADOR"
+  },
+  "proyecto": [
+    ["Contenido", "Ejemplo inventado que sirve de plantilla"],
+    ["Unidades", "kN, m, mm y MPa"],
+    ["Muro del ejemplo", "{{m.id}}, de {{m.lw_m|2}} m de largo y {{m.h_m|2}} m de espesor"],
+    ["Viga del ejemplo", "{{v.id}}, de {{v.b_mm|0}} × {{v.h_mm|0}} mm"]
+  ],
+  "materiales": [
+    ["Hormigón", "f'c = {{m.fc_MPa|0}} MPa"],
+    ["Acero de refuerzo", "fy = {{v.fy_MPa|0}} MPa"]
+  ],
+  "normas": [
+    "Código de Construcción de la República Dominicana, Volumen I, Título 5: Hormigón armado."
+  ],
+  "capitulos": [
+    "capitulos/muros.json",
+    "capitulos/vigas.json"
+  ],
+  "datos_capitulos": {
+    "m": "datos/muro.json",
+    "mt": "datos/muros.csv",
+    "v": "datos/viga.json",
+    "vt": "datos/vigas.csv"
+  },
+  "formato_numeros": {"decimal": ".", "miles": ","},
+  "simbolos": ["V_u", "V_n", "M_u", "M_n", "A_s"],
+  "indices": {"figuras": true, "tablas": true}
+}

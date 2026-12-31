@@ -1,5 +1,6 @@
 //! Memoria de cálculo en Word a partir de los datos leídos y de lo editable.
 
+mod academica;
 mod bloque;
 mod capitulos;
 mod cargas;
@@ -7,11 +8,15 @@ mod frente;
 mod numeros;
 mod observaciones;
 mod piezas;
+mod propios;
 mod verificaciones;
 
 use std::path::{Path, PathBuf};
 
+use indexmap::IndexMap;
+
 use crate::bloques;
+use crate::capitulos::{Lugar, Propios, Tabla};
 use crate::config::Memoria;
 use crate::datos::{tiene_contenido, Datos};
 use crate::docx::{Documento, Pagina};
@@ -41,6 +46,17 @@ struct Generador<'a> {
     tablas: u32,
     figuras: u32,
     observaciones: Vec<String>,
+    /// Entrega académica: otra portada y sin firmas.
+    academica: bool,
+    /// Los capítulos propios y lo que se lleva contado en el que está abierto.
+    propios: &'a Propios,
+    secciones: u32,
+    ecuaciones: u32,
+    ejemplos: u32,
+    /// Rótulo de cada clave que se puede citar con `[[clave]]`.
+    remisiones: IndexMap<String, String>,
+    /// Tablas largas que esperan al anexo.
+    tablas_de_anexo: Vec<&'a Tabla>,
 }
 
 /// Lo que se escribe en la memoria.
@@ -50,7 +66,7 @@ pub struct Entrada<'a> {
     pub datos: &'a Datos,
     /// Solo se escriben las marcadas para la memoria.
     pub verificaciones: &'a [Verificacion],
-    /// Carpetas donde se buscan las imágenes, en orden.
+    /// Carpetas donde se buscan las imágenes y los archivos de los capítulos propios, en orden.
     pub carpetas_imagenes: &'a [PathBuf],
 }
 
@@ -63,6 +79,10 @@ pub fn generar(entrada: Entrada) -> Resultado<Generada> {
     } = entrada;
     rechazar_lo_pendiente(cfg, datos)?;
     bloques::comprobar(&datos.bloques)?;
+    let academica = cfg.es_academica()?;
+    let propios = crate::capitulos::leer(cfg, carpetas_imagenes)?;
+    // Con las marcas `{{…}}` de sus textos ya cambiadas por los datos.
+    let cfg = propios.memoria.as_ref().unwrap_or(cfg);
     let mut g = Generador {
         cfg,
         datos,
@@ -74,13 +94,22 @@ pub fn generar(entrada: Entrada) -> Resultado<Generada> {
         tablas: 0,
         figuras: 0,
         observaciones: Vec::new(),
+        academica,
+        propios: &propios,
+        secciones: 0,
+        ecuaciones: 0,
+        ejemplos: 0,
+        remisiones: IndexMap::new(),
+        tablas_de_anexo: Vec::new(),
     };
     let logo = g.imagen(&cfg.portada.logo);
     g.portada(logo.as_ref());
-    g.hoja_de_control();
+    if !academica || cfg.academica.hoja_de_control {
+        g.hoja_de_control(!academica);
+    }
     g.indice();
     g.capitulo_proyecto(1);
-    let mut ultimo = 1;
+    let mut ultimo = g.capitulos_propios(1, Lugar::DespuesDeProyecto)?;
     if g.capitulo_cargas(ultimo + 1) {
         ultimo += 1;
     }
@@ -88,21 +117,26 @@ pub fn generar(entrada: Entrada) -> Resultado<Generada> {
         ultimo += 1;
         g.capitulo_losas(ultimo);
     }
+    ultimo = g.capitulos_propios(ultimo, Lugar::AntesDeEdificio)?;
     for bloque in &datos.bloques {
         ultimo += 1;
         g.capitulo_de_bloque(ultimo, bloque)?;
     }
+    ultimo = g.capitulos_propios(ultimo, Lugar::DespuesDeEdificio)?;
     if g.capitulo_fundaciones(ultimo + 1) {
         ultimo += 1;
     }
     if g.capitulo_verificaciones(ultimo + 1, verificaciones)? {
         ultimo += 1;
     }
+    ultimo = g.capitulos_propios(ultimo, Lugar::AlFinal)?;
     let anexo = g.imagenes_del_anexo();
     let observaciones = g.capitulo_observaciones(ultimo + 1);
     g.anexo_de_figuras(anexo);
+    g.anexo_de_tablas();
+    g.resolver_remisiones()?;
     Ok(Generada {
-        docx: g.doc.empaquetar(&pagina(cfg, logo))?,
+        docx: g.doc.empaquetar(&pagina(cfg, logo, academica))?,
         observaciones,
     })
 }
@@ -131,19 +165,28 @@ fn rechazar_lo_pendiente(cfg: &Memoria, datos: &Datos) -> Resultado<()> {
     )))
 }
 
-fn pagina(cfg: &Memoria, logo: Option<Imagen>) -> Pagina {
+fn pagina(cfg: &Memoria, logo: Option<Imagen>, es_academica: bool) -> Pagina {
     let revision = match cfg.control.revision.as_str() {
         "" => String::new(),
         r => format!("   |   Rev. {r}"),
     };
-    Pagina {
-        ancho_texto_cm: ANCHO_CM,
-        encabezado_fuerte: unir(" · ", &[&cfg.portada.titulo, &cfg.portada.subtitulo]),
-        encabezado: format!("   |   Memoria de cálculos estructurales{revision}"),
-        pie: unir(
+    let pie = if es_academica {
+        academica::pie(cfg)
+    } else {
+        unir(
             " · ",
             &[&cfg.responsable.nombre, &cfg.responsable.credencial],
-        ),
+        )
+    };
+    let titulo = match cfg.portada.titulo_corto.as_str() {
+        "" => unir(" · ", &[&cfg.portada.titulo, &cfg.portada.subtitulo]),
+        corto => corto.to_owned(),
+    };
+    Pagina {
+        ancho_texto_cm: ANCHO_CM,
+        encabezado_fuerte: titulo,
+        encabezado: format!("   |   Memoria de cálculos estructurales{revision}"),
+        pie,
         logo,
         marca_de_agua: cfg.control.marca_de_agua.clone(),
     }

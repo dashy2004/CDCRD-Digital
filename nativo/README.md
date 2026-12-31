@@ -13,6 +13,7 @@ el documento.
 | Cargas | Libro de Excel (`.xlsx`, `.xlsm`, `.xls`) con la sobrecarga y las hojas «Espesor …» y «Carga …» | Capítulo de cargas y cruce de cada losa con su listado |
 | Verificaciones | Formularios, tablas pegadas de Excel o JSON | Chequeos con su cláusula y veredicto |
 | Edificios de ETABS | El Excel que exporta ETABS y el libro con las hojas de espectro, cortante basal y Art. 38 | Un capítulo por bloque: sismo, modelo, análisis y diseño |
+| Capítulos propios | Archivos JSON con texto, fórmulas, figuras, tablas y ejemplos, y sus datos en JSON o CSV | Capítulos con ecuaciones de Word, tablas completas y ejemplos paso a paso |
 | Memoria | Lo anterior y los textos del documento | Word con portada, hoja de control, índice, capítulos y anexo |
 | Proyecto | Todo lo anterior | Un solo archivo `.cdcrd` |
 
@@ -25,6 +26,7 @@ incrustan al compilar desde `datos/machine/`, que sigue siendo la única fuente.
 - Las fundaciones de SAFE. Si los datos las traen, la aplicación se detiene y lo dice; para esas
   memorias use `calculo/memoria-diseno`.
 - Cargar los edificios de ETABS desde la ventana. Hoy entran con un `fuentes.json`.
+- Escribir los capítulos propios desde la ventana. Hoy son archivos JSON.
 - El motor de elementos finitos de EstructurasRD.
 
 ### Edificios de ETABS
@@ -56,6 +58,22 @@ En `fuentes.json`, cada edificio es un elemento de `bloques`:
 La memoria busca los casos por estos nombres: Dead, Live, LiveT, Ex, Ey, Qx y QY. Si faltan los del
 sismo, avisa. La vista del modelo se pone en `memoria.json`:
 `"vistas_bloque": {"Bloque A": "vista_a.png"}`.
+
+### Capítulos propios
+
+Lo que el programa no calcula se escribe en capítulos propios: explicación, regla con su
+ecuación, ejemplo desarrollado, figura y tabla completa. Los números salen de archivos de datos,
+y CUMPLE o NO CUMPLE lo decide el programa. Si el contenido tiene errores, los dice todos juntos
+y no escribe el documento.
+
+```powershell
+cdcrd memoria ejemplos/capitulos/memoria.json memoria.docx
+```
+
+El contrato está en [docs/capitulos-propios.md](docs/capitulos-propios.md) y la plantilla, con
+datos inventados, en [ejemplos/capitulos/](ejemplos/capitulos/). Con `"tipo_entrega": "academica"`
+la portada lleva integrantes, profesor y asignatura, y no hay firmas ni hoja de control. Por
+ahora, desde la consola; un `.cdcrd` conserva los capítulos.
 
 ### Qué exportar de ETABS
 
@@ -130,6 +148,7 @@ izquierda, bajo «Libro de cargas».
 cdcrd datos fuentes.json data.json
 cdcrd memoria fuentes.json memoria.docx --memoria memoria.json
 cdcrd memoria edificio.cdcrd memoria.docx
+cdcrd memoria memoria.json memoria.docx
 cdcrd verificar zapata ejemplos/zapata.json
 cdcrd verificaciones
 cdcrd comparar antes.dxf despues.dxf -o cambios.json

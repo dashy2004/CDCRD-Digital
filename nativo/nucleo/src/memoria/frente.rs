@@ -1,6 +1,6 @@
 //! Páginas iniciales: portada, hoja de control e índice.
 
-use super::piezas::{espacio, fila_de_titulos};
+use super::piezas::{espacio, fila_de_titulos, LISTA_DE_FIGURAS, LISTA_DE_TABLAS};
 use super::{o_guion, unir, Generador, ANCHO_CM};
 use crate::config::Firma;
 use crate::docx::{estilo, Alineacion, Borde, Celda, Fila, Parrafo, Tabla, Trazo, Vertical};
@@ -69,6 +69,9 @@ impl Generador<'_> {
     }
 
     fn firmante_de_portada(&self) -> Parrafo {
+        if self.academica {
+            return self.personas_de_portada();
+        }
         let r = &self.cfg.responsable;
         let fuerte = |t, puntos| Trazo::nuevo(t, estilo::INTERFAZ_FUERTE, puntos, estilo::TINTA);
         let gris = |t| Trazo::nuevo(t, estilo::INTERFAZ, 8.5, estilo::GRIS);
@@ -136,7 +139,8 @@ impl Generador<'_> {
         self.doc.parrafo(&p);
     }
 
-    pub(super) fn hoja_de_control(&mut self) {
+    /// La entrega académica que la conserva no lleva firmas.
+    pub(super) fn hoja_de_control(&mut self, con_firmas: bool) {
         let (p, k) = (&self.cfg.portada, &self.cfg.control);
         self.titulo_suelto("Hoja de control");
         let pares = [
@@ -151,8 +155,10 @@ impl Generador<'_> {
         let pares: Vec<(&str, &str)> = pares.iter().map(|(a, b)| (*a, o_guion(b))).collect();
         self.ficha(&pares, (6.0, 11.2), 9.5);
         self.registro_de_revisiones();
-        self.doc.parrafo(&espacio(16.0));
-        self.firmas();
+        if con_firmas {
+            self.doc.parrafo(&espacio(16.0));
+            self.firmas();
+        }
         self.doc.parrafo(&Parrafo::nuevo().salto_de_pagina());
     }
 
@@ -230,6 +236,20 @@ impl Generador<'_> {
     pub(super) fn indice(&mut self) {
         self.titulo_suelto("Contenido");
         self.doc.indice();
+        let indices = self.cfg.indices;
+        let pedidas = [
+            (indices.figuras, LISTA_DE_FIGURAS, "Índice de figuras"),
+            (indices.tablas, LISTA_DE_TABLAS, "Índice de tablas"),
+        ];
+        for (_, lista, titulo) in pedidas.into_iter().filter(|p| p.0) {
+            let t = Trazo::nuevo(titulo, estilo::INTERFAZ_FUERTE, 13.0, estilo::ACENTO);
+            let p = Parrafo::nuevo()
+                .espaciar(18.0, 8.0)
+                .interlineado(1.15)
+                .con_siguiente(true)
+                .trazo(t);
+            self.doc.lista_de_rotulos(lista, &p);
+        }
     }
 }
 

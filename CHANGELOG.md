@@ -24,6 +24,12 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
   cortante basal, modelo, análisis y diseño. Sale del Excel de ETABS y de las hojas de cálculo
   declarados en `fuentes.json`, o de un `data.json` del motor en Python. Lo que falta se dice en el
   capítulo y en las observaciones. Por ahora, desde la consola.
+- Capítulos propios en la memoria: texto, ecuaciones nativas de Word escritas en un subconjunto de
+  LaTeX, figuras, tablas completas con anexo automático y ejemplos desarrollados, con los números
+  tomados de archivos JSON o CSV. El veredicto de cada comprobación lo da el programa, y los
+  errores de contenido se dicen todos juntos. Entrega académica con portada de asignatura, sin
+  firmas ni hoja de control. Contrato en `nativo/docs/capitulos-propios.md` y plantilla en
+  `nativo/ejemplos/capitulos/`.
 - El libro de cargas de Excel entra en la memoria con su capítulo y se cruza con cada listado:
   luces, espesores y cargas que no cuadran quedan en las observaciones.
 - `cdcrd comparar`: qué objetos faltan, son nuevos o cambian entre dos versiones de un DXF, con
