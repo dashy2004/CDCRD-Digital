@@ -234,7 +234,16 @@ fn con_exponentes(s: &str) -> String {
 
 /// Palabras de los motores que llevan tilde o eñe. No incluye las que cambian de sentido con
 /// ella («esta», «calculo», «aplico»).
-const PALABRAS: [(&str, &str); 51] = [
+const PALABRAS: [(&str, &str); 60] = [
+    ("critico", "crítico"),
+    ("declaro", "declaró"),
+    ("llego", "llegó"),
+    ("perimetro", "perímetro"),
+    ("renglon", "renglón"),
+    ("sismica", "sísmica"),
+    ("traccion", "tracción"),
+    ("ultimo", "último"),
+    ("unico", "único"),
     ("amplificacion", "amplificación"),
     ("analisis", "análisis"),
     ("categoria", "categoría"),
@@ -306,6 +315,10 @@ pub fn con_tildes(texto: &str) -> String {
     salida
         .replace("no esta definida", "no está definida")
         .replace("esta presente", "está presente")
+        .replace("esta fuera", "está fuera")
+        .replace("columna esta a", "columna está a")
+        .replace("no esta centrada", "no está centrada")
+        .replace("este controlado", "esté controlado")
         .replace("pendiente de Emil", "pendiente del ingeniero responsable")
 }
 
@@ -340,6 +353,10 @@ mod pruebas {
             "Presión de contacto en dirección X; SECCIÓN crítica (As_min)"
         );
         assert_eq!(con_tildes("esta zapata"), "esta zapata");
+        assert_eq!(
+            con_tildes("No se declaro si la columna esta a 1 m"),
+            "No se declaró si la columna está a 1 m"
+        );
         assert_eq!(con_tildes(""), "");
     }
 

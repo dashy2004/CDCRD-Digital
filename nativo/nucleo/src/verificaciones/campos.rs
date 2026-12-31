@@ -338,7 +338,10 @@ const IRREGULARIDADES_VERTICALES: &[Bloque] = &[
             numero("dimension_sistema_x_m", "Dimensión X", "m"),
             numero("dimension_sistema_y_m", "Dimensión Y", "m"),
             si_no("desfase_en_plano", "Desfase en el plano"),
-            si_no("elemento_discontinuo_columna", "Discontinuo: columna"),
+            si_no(
+                "elemento_discontinuo_columna",
+                "El desfase es de una columna",
+            ),
             si_no(
                 "soporte_y_conexiones_omega0_verificados",
                 "Soporte verificado con Ω0",
