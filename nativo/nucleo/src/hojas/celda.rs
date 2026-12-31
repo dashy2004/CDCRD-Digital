@@ -11,6 +11,8 @@ pub type Hoja = Vec<Vec<Celda>>;
 pub enum Celda {
     #[default]
     Vacia,
+    /// Un error de fórmula (`#N/A`, `#DIV/0!`…): no tiene valor, pero la celda no está en blanco.
+    Error,
     Entero(i64),
     Real(f64),
     Texto(String),
@@ -52,10 +54,10 @@ impl Celda {
         }
     }
 
-    /// Sin valor o con solo espacios.
+    /// Sin valor o con solo espacios. Un error de fórmula tampoco tiene valor.
     pub(super) fn vacia(&self) -> bool {
         match self {
-            Self::Vacia => true,
+            Self::Vacia | Self::Error => true,
             Self::Texto(s) => recortar(s).is_empty(),
             _ => false,
         }
@@ -64,7 +66,7 @@ impl Celda {
     /// Lo que daría `str(valor)` en Python.
     pub(super) fn como_texto(&self) -> String {
         match self {
-            Self::Vacia => "None".into(),
+            Self::Vacia | Self::Error => "None".into(),
             Self::Entero(i) => i.to_string(),
             Self::Real(x) => real_como_texto(*x),
             Self::Texto(s) => s.clone(),
@@ -77,7 +79,7 @@ impl Celda {
     /// El valor tal como va a `data.json`; una fecha no tiene forma de ir.
     pub(super) fn a_json(&self) -> Option<Value> {
         Some(match self {
-            Self::Vacia => Value::Null,
+            Self::Vacia | Self::Error => Value::Null,
             Self::Entero(i) => Value::from(*i),
             Self::Real(x) => Value::from(*x),
             Self::Texto(s) => Value::from(s.as_str()),

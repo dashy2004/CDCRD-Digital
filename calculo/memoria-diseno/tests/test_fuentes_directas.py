@@ -83,6 +83,53 @@ def test_cuasiestatico_lee_pares_y_la_fila_de_escalado():
     assert "Ey" not in c and c["Vy65"] is None
 
 
+def _espectro_con(fila):
+    """Hoja de espectro mínima con las celdas de `fila` en la fila 8."""
+    celdas = {(10, 1): "SDS", (10, 2): 7.5, (11, 1): "SD1", (11, 2): 5.2, (9, 1): "Fa =", (9, 5): "Fv ="}
+    celdas.update({(8, c): v for c, v in enumerate(fila)})
+    return fx.espectro_de({"E": hoja(celdas)})
+
+
+def test_el_numero_de_un_rotulo_no_es_el_de_su_vecino():
+    # Fa = | #N/A | Fv = | 1.5: el 1.5 es de Fv.
+    e = _espectro_con(["Fa =", fx.ERROR_DE_CELDA, "Fv =", 1.5])
+    assert (e["Fa"], e["Fv"]) == (None, 1.5)
+    # En blanco y luego otro rótulo: tampoco.
+    assert _espectro_con(["Fa =", None, "Fv =", 1.5])["Fa"] is None
+    # Un valor lógico o una fecha no son el número que se busca, ni dejan seguir.
+    assert _espectro_con(["Fa =", True, 1.5])["Fa"] is None
+
+
+def test_una_celda_en_blanco_o_una_unidad_no_cortan_la_busqueda():
+    assert _espectro_con(["Fa =", None, "=", 1.2, "g"])["Fa"] == 1.2
+    assert _espectro_con(["Fa =", "  ", None, 1.2])["Fa"] == 1.2
+
+
+def test_el_segundo_numero_tampoco_es_del_vecino():
+    base = {(0, 0): "CORTANTE BASAL", (3, 0): "Carga Total de Edificio:", (3, 2): 3618.13,
+            (5, 0): "V x-x =", (5, 1): 693.47, (5, 3): "V y-y =", (5, 4): 700.0}
+    c = fx.cuasi_de({"C": hoja({**base, (2, 0): "Techo", (2, 1): 0.1, (2, 2): "ton", (2, 3): 45.5})})
+    assert (c["phi_techo"], c["viva_techo"]) == (0.1, 45.5)
+    c = fx.cuasi_de({"C": hoja({**base, (2, 0): "Techo", (2, 1): 0.1, (2, 2): "X=", (2, 3): 0.75})})
+    assert (c["phi_techo"], c["viva_techo"], c["X"]) == (0.1, None, 0.75)
+    c = fx.cuasi_de({"C": hoja({**base, (2, 0): "Techo", (2, 1): 0.1, (2, 2): fx.ERROR_DE_CELDA, (2, 3): 45.5})})
+    assert (c["phi_techo"], c["viva_techo"]) == (0.1, None)
+
+
+def test_un_error_de_formula_no_es_una_celda_en_blanco(tmp_path):
+    openpyxl = pytest.importorskip("openpyxl")
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    for c, v in enumerate(["Fa =", "#N/A", "Fv =", 1.5, None, "fin"], 1):
+        ws.cell(1, c, v)
+    ruta = tmp_path / "errores.xlsx"
+    wb.save(ruta)
+    fila = fx.abrir(str(ruta))[ws.title][0]
+    assert fila[1] is fx.ERROR_DE_CELDA and fila[4] is None
+    # Para todo lo demás sigue sin tener valor.
+    assert fx._vacio(fila[1]) and not fx._es_numero(fila[1]) and fx._norma(fila[1]) == ""
+
+
 def libro_art38():
     cab = {(1, 0): "Story", (1, 1): "Point", (1, 4): "Ratio X-X", (1, 7): "Ratio Y-Y"}
     filas = {

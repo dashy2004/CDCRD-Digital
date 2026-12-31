@@ -49,8 +49,10 @@ SOLO_RUST = [
      r"En [XY], la reacción en la base del sismo estático"),
     ("revisión de 0cec682: veredictos calculados con los números y elementos sin dato, que el Python no mira",
      r"El comentario de la hoja del Art\. 38 no coincide|La hoja del Art\. 38 trae en|"
-     r"En E[xy] \([XY]-[XY]\), la hoja de cortante basal comenta|(Columnas|Vigas) sin .* en ETABS, por nivel y sección|"
+     r"En E[xy] \([XY]-[XY]\), la hoja de cortante basal (no )?comenta|(Columnas|Vigas) sin .* en ETABS, por nivel y sección|"
      r"Δmáx y Δprom son desplazamientos"),
+    ("Art. 38 con un solo caso o con un nivel que falta en uno: Rust no da veredicto y lo dice; el Python copia «Ok»",
+     r"Al Art\. 38 le falta el caso"),
     ("P-M-M > 1: la nota del resumen promete que se detalla en las observaciones",
      r"Columnas con relación P-M-M por encima de 1\.00"),
     ("combinaciones propias: el Python dice que todas las que no son DCon son de muros",

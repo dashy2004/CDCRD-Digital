@@ -59,6 +59,10 @@ fn vigas_con_modificador<'a>(ed: &Edificio<'a>) -> Vec<(&'a String, &'a SeccionP
         .collect()
 }
 
+/// Decimales de un momento torsional de la hoja, que viene en kg·cm con uno. En kN·m, con uno
+/// solo un momento de 3 000 kg·cm (0.294 kN·m) se leería «0.3».
+const DECIMALES_DE_TORSION_SI: usize = 3;
+
 /// Un cero es que el modelo no da el dato: ninguna sección mide cero.
 fn medida(x: f64, decimales: usize) -> String {
     o_falta((x != 0.0).then_some(x), decimales)
@@ -89,6 +93,10 @@ impl Generador<'_> {
         ];
         let (tension, momento) = (ed.s.tension(), ed.s.momento());
         let de_mas = usize::from(ed.s == Sistema::Si);
+        let de_momento = |tecnicos: usize| match ed.s {
+            Sistema::Si => DECIMALES_DE_TORSION_SI,
+            Sistema::Tecnico => tecnicos,
+        };
         let titulos = [
             format!("f'c ({})", tension.unidad),
             format!("T mín. ({})", momento.unidad),
@@ -104,7 +112,7 @@ impl Generador<'_> {
                     .map(|(clave, decimales)| match *clave {
                         // En MPa, un f'c sin decimales no distingue dos hormigones.
                         "fc" => tension.de_hoja(t.get(*clave), *decimales + de_mas),
-                        "Tmin" | "Tu" => momento.de_hoja(t.get(*clave), *decimales),
+                        "Tmin" | "Tu" => momento.de_hoja(t.get(*clave), de_momento(*decimales)),
                         _ => con_formato(t.get(*clave), *decimales),
                     })
                     .collect()

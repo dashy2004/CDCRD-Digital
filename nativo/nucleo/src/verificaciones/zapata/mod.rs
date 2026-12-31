@@ -4,6 +4,7 @@
 //! contacto, cortante en una dirección, punzonamiento y flexión en la cara de
 //! la columna, cada chequeo con su cláusula de origen.
 
+mod contacto;
 mod entrada;
 mod filas;
 mod flexion;
@@ -242,9 +243,12 @@ mod pruebas {
         let r = verificar(&alargada());
         let largo = fila(&r, "Cortante en una direccion Y");
         assert_eq!(largo["estado"], "NO CUMPLE");
-        // Cifras de la revisión independiente del motor en Python: 375 contra 191 kN.
-        assert!((largo["demanda"].as_f64().unwrap() - 375.0).abs() < 0.5);
-        assert!((largo["capacidad"].as_f64().unwrap() - 191.0).abs() < 0.5);
+        // Vu = 208.33 × 1.2 × (1.85 − 0.351) = 374.75 kN. Sin acero declarado se usa el
+        // requerido: Mu = 427.81 kN·m pide 3662.5 mm² (ρ = 0.0086955) con el bloque de
+        // compresión, y φVc = 0.75 × 0.66 × ρ^(1/3) × √20.594 × 1200 × 351 / 1000 = 194.56 kN.
+        // Con el brazo fijo 0.95 d salían 3461 mm² y 191 kN.
+        assert!((largo["demanda"].as_f64().unwrap() - 374.75).abs() < 0.01);
+        assert!((largo["capacidad"].as_f64().unwrap() - 194.56).abs() < 0.01);
         assert!(largo["supuesto_acero"].is_string());
     }
 
@@ -320,6 +324,171 @@ mod pruebas {
         assert_eq!(quedan.len(), 3, "{quedan:?}");
         // Servicio con momento y sin su último: tampoco se da por buena la resistencia.
         assert_eq!(que_cumplen(json!({"/cargas/Mx_serv": 5.0})).len(), 3);
+    }
+
+    const GRAVEDAD: &str = "Presion de contacto, servicio gravitatorio";
+    const SISMO: &str = "Presion de contacto, servicio con sismo";
+
+    /// B = L = 2 m con peso propio 2 × 2 × 0.4 × 25 = 40 kN: con P_serv = 160, la carga total
+    /// es 200 kN. Admisible 150 kN/m², también con sismo (125 × 3.0/2.5).
+    fn excentrica(cambios: Value) -> Value {
+        let comunes = json!({"/materiales/gamma_hormigon": 25.0, "/cargas/P_serv": 160.0,
+            "/cargas/Pu": 220.0, "/suelo/sigma_adm": 150.0, "/suelo/sigma_adm_control": "corte",
+            "/cargas/sismo_aplica": false});
+        verificar(&con(&con(&base(), &comunes), &cambios))
+    }
+
+    fn con_sismo(cambios: Value) -> Value {
+        let mut todos = json!({"/suelo/sigma_adm": 125.0, "/cargas/P_serv_sismo": 160.0});
+        let propios = cambios.as_object().expect("cambios es un objeto").clone();
+        todos.as_object_mut().expect("es un objeto").extend(propios);
+        let r = excentrica(todos);
+        assert_eq!(fila(&r, SISMO)["capacidad"], 150.0);
+        r
+    }
+
+    fn aviso_de_levantamiento(r: &Value, parte: &str) -> bool {
+        let avisos = r["avisos"].as_array().expect("avisos");
+        let textos = avisos.iter().filter_map(Value::as_str);
+        textos
+            .filter(|a| a.contains("levantamiento"))
+            .any(|a| a.contains(parte))
+    }
+
+    #[test]
+    fn con_levantamiento_en_una_direccion_la_presion_es_la_de_contacto_parcial() {
+        // e = 120/200 = 0.6 m > B/6. Lineal: 50 + 120/1.3333 = 140, que cumplía con 150.
+        // Contacto parcial: 2 × 200 / (3 × 2 × (1 − 0.6)) = 166.67 kN/m².
+        let r = excentrica(json!({"/cargas/My_serv": 120.0}));
+        let gravedad = fila(&r, GRAVEDAD);
+        assert_eq!(gravedad["demanda"], 166.666667);
+        assert_eq!(gravedad["estado"], "NO CUMPLE");
+        assert_eq!(r["presion"]["maxima"], 166.7);
+        assert_eq!(r["presion"]["minima"], -40.0);
+        assert!(aviso_de_levantamiento(&r, "redistribuir"));
+        // El renglón del núcleo central no cambia.
+        assert_eq!(fila(&r, "Excentricidad ex")["demanda"], 0.6);
+
+        for momento in [
+            json!({"/cargas/My_serv_sismo": 120.0}),
+            json!({"/cargas/Mx_serv_sismo": -120.0}),
+        ] {
+            let r = con_sismo(momento);
+            let sismo = fila(&r, SISMO);
+            assert_eq!(sismo["demanda"], 166.666667);
+            assert_eq!(sismo["estado"], "NO CUMPLE");
+            assert!(aviso_de_levantamiento(&r, "con sismo"));
+        }
+        // En el borde del núcleo las dos fórmulas dan lo mismo: 2P/A = 100.
+        let r = con_sismo(json!({"/cargas/My_serv_sismo": 200.0 / 3.0}));
+        assert!((fila(&r, SISMO)["demanda"].as_f64().unwrap() - 100.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn la_resultante_fuera_de_la_zapata_no_cumple() {
+        // e = 200/200 = 1.0 m = B/2.
+        let r = con_sismo(json!({"/cargas/My_serv_sismo": 200.0, "/cargas/My_serv": 200.0}));
+        for nombre in [GRAVEDAD, SISMO] {
+            let presion = fila(&r, nombre);
+            assert_eq!(presion["estado"], "NO CUMPLE", "{nombre}");
+            assert!(presion["demanda"].is_null() && presion["ratio"].is_null());
+            assert!(presion["motivo"].as_str().unwrap().contains("equilibrio"));
+        }
+        assert!(r["presion"]["maxima"].is_null());
+    }
+
+    #[test]
+    fn el_levantamiento_en_las_dos_direcciones_no_se_da_por_bueno() {
+        // Mx = My = 60: lineal 50 + 45 + 45 = 140 ≤ 150 y mínima 50 − 90 = −40.
+        let dos = json!({"/cargas/Mx_serv_sismo": 60.0, "/cargas/My_serv_sismo": 60.0,
+                         "/cargas/Mx_serv": 60.0, "/cargas/My_serv": 60.0});
+        let r = con_sismo(dos.clone());
+        let sismo = fila(&r, SISMO);
+        assert_eq!(sismo["estado"], "INCOMPLETO");
+        assert!((sismo["demanda"].as_f64().unwrap() - 140.0).abs() < 1e-6);
+        assert!(sismo["motivo"]
+            .as_str()
+            .unwrap()
+            .contains("dos direcciones"));
+        // Con gravedad la admisible es 125: la lineal ya la supera, y la real es mayor.
+        let gravedad = fila(&r, GRAVEDAD);
+        assert_eq!(gravedad["estado"], "NO CUMPLE");
+        assert_eq!(gravedad["ratio"], 1.12);
+        // Sin levantamiento nada cambia: 50 + 15 + 15 = 80.
+        let r = excentrica(json!({"/cargas/Mx_serv": 20.0, "/cargas/My_serv": 20.0}));
+        assert!((fila(&r, GRAVEDAD)["demanda"].as_f64().unwrap() - 80.0).abs() < 1e-6);
+        assert!(!aviso_de_levantamiento(&r, ""));
+    }
+
+    /// B = L = 3 m, h = 0.50 y d = 0.50 − 0.075 − 0.010 = 0.415 m en X; f'c = 25 y fy = 420.
+    fn pesada(cambios: Value) -> Value {
+        let zapata = json!({"id": "F", "zapata": {"B": 3.0, "L": 3.0, "h": 0.50, "db": 0.020,
+                "capa_inferior": "X", "As_provisto_X_mm2": 14000, "As_provisto_Y_mm2": 14000},
+            "columna": {"cx": 0.40, "cy": 0.40}, "materiales": {"fc": 25.0, "fy": 420.0},
+            "suelo": {"sigma_adm": 800.0},
+            "cargas": {"P_serv": 4500.0, "Pu": 6250.0, "sismo_aplica": false}});
+        verificar(&con(&zapata, &cambios))
+    }
+
+    #[test]
+    fn el_acero_sale_del_bloque_de_compresion_y_no_de_un_brazo_fijo() {
+        // Mu = (6250/9) × 3 × 1.3² / 2 = 1760.42 kN·m; Rn = Mu / (0.9 × 3000 × 415²) = 3.78578 MPa.
+        // ρ = (21.25/420) × (1 − √(1 − 2 × 3.78578/21.25)) = 0.0100025 y As = 12453.1 mm².
+        // Con el brazo fijo 0.95 d salían 11812.8 mm², 5 % menos.
+        let r = pesada(json!({}));
+        let x = fila(&r, "Flexion direccion X");
+        assert_eq!(x["Mu_kNm"], 1760.4);
+        assert_eq!(x["As_calculado_mm2"], 12453.0);
+        assert_eq!(x["As_requerido_mm2"], 12453.0);
+        assert_eq!(
+            (&x["gobierna"], &x["estado"]),
+            (&json!("flexion"), &json!("CUMPLE"))
+        );
+        // 12000 mm² pasaban con 0.95 d y no alcanzan; las barras se ofrecen para el nuevo.
+        let r = pesada(json!({"/zapata/As_provisto_X_mm2": 12000}));
+        let x = fila(&r, "Flexion direccion X");
+        assert_eq!(x["estado"], "NO CUMPLE");
+        for opcion in x["opciones_armado"].as_array().unwrap() {
+            assert!(
+                opcion["As_provisto_mm2"].as_f64().unwrap() >= 12453.0,
+                "{opcion}"
+            );
+        }
+        // Con poco momento gobierna el mínimo: 0.0018 × 3000 × 500 = 2700 > 1637 mm².
+        let r = pesada(json!({"/cargas/Pu": 900.0}));
+        let x = fila(&r, "Flexion direccion X");
+        assert_eq!(
+            (&x["As_calculado_mm2"], &x["gobierna"]),
+            (&json!(1637.0), &json!("As_min"))
+        );
+    }
+
+    #[test]
+    fn la_seccion_que_no_alcanza_o_no_esta_controlada_por_traccion_no_cumple() {
+        // Rn = 12.11 MPa > 0.85 f'c / 2 = 10.625: ningún acero equilibra Mu.
+        let r = pesada(json!({"/cargas/Pu": 20000.0, "/zapata/As_provisto_X_mm2": QUITAR}));
+        let x = fila(&r, "Flexion direccion X");
+        assert_eq!(x["estado"], "NO CUMPLE");
+        assert!(x["demanda"].is_null() && x["As_calculado_mm2"].is_null());
+        assert!(x["motivo"].as_str().unwrap().contains("no alcanza"));
+        assert_eq!(x["opciones_armado"], json!([]));
+        assert_eq!(
+            fila(&r, "Cortante en una direccion X")["estado"],
+            "INCOMPLETO"
+        );
+        // Pu = 11200 pide 25118 mm². Con 30000, c/d = 0.560 > 0.003/(0.006 + 0.0021) = 0.370.
+        let mucho = json!({"/cargas/Pu": 11200.0, "/zapata/As_provisto_X_mm2": 30000});
+        let x = fila(&pesada(mucho), "Flexion direccion X").clone();
+        assert_eq!(x["estado"], "INCOMPLETO");
+        assert!(x["motivo"].as_str().unwrap().contains("21.2.2"));
+        // Sin acero declarado, los dos motivos.
+        let sin_acero = json!({"/cargas/Pu": 11200.0, "/zapata/As_provisto_X_mm2": QUITAR});
+        let x = fila(&pesada(sin_acero), "Flexion direccion X").clone();
+        let motivo = x["motivo"].as_str().unwrap();
+        assert!(
+            motivo.contains("No se declaro") && motivo.contains("21.2.2"),
+            "{motivo}"
+        );
     }
 
     #[test]

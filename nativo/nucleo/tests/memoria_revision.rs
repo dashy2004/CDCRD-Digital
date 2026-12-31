@@ -14,7 +14,7 @@ use cdcrd_nucleo::etabs::DisenoMuros;
 use cdcrd_nucleo::hojas::{abrir, art38_de};
 use documento_comun::{generar, hay, texto};
 use hojas_comun::libros::escribir_libro;
-use serde_json::json;
+use serde_json::{json, Value};
 
 fn datos_de(nombre: &str) -> Datos {
     let c = Carpeta::nueva(nombre);
@@ -160,4 +160,89 @@ fn un_error_de_formula_en_el_libro_del_art_38_no_pierde_el_nivel() {
         json!({"story": 2, "rx1": null, "rx2": 1.02, "ry1": 1.10, "ry2": 1.11, "ok": ["Ok"]})
     );
     assert_eq!(filas[1]["rx1"], 1.04);
+}
+
+#[test]
+fn un_parametro_sismico_que_la_hoja_no_da_sale_con_raya() {
+    // Así llega «Fa» cuando su celda trae un error de fórmula: sin valor, no con el de «Fv».
+    let datos = con(&datos_de("fa-ausente"), |b| {
+        b.espectro.insert("Fa".into(), Value::Null);
+    });
+    let t = texto(&generar(&datos));
+    hay(&t, &["Fa = — · Fv = 1.30"]);
+    assert!(!t.contains("Fa = 0") && !t.contains("Fa = 1.30"), "{t}");
+}
+
+#[test]
+fn con_un_solo_caso_del_art_38_no_hay_veredicto() {
+    let datos = con(&datos_de("art38-un-caso"), |b| {
+        b.art38.retain(|c| c.caso == "1");
+    });
+    let g = generar(&datos);
+    hay(
+        &texto(&g),
+        &["2|1.0200|1.1100|—|—|—|", "1|1.0400|1.0600|—|—|—|"],
+    );
+    let todas = g.observaciones.join("\n");
+    hay(
+        &todas,
+        &["al Art. 38 le falta el caso 2 (hoja «Art.38(2)») en los niveles 2, 1"],
+    );
+    assert!(!todas.contains("no es un número"), "{todas}");
+}
+
+#[test]
+fn un_nivel_que_falta_en_un_caso_del_art_38_no_tiene_veredicto() {
+    let datos = con(&datos_de("art38-nivel-ausente"), |b| {
+        b.art38[0].filas.retain(|f| f.story != 1);
+    });
+    let g = generar(&datos);
+    hay(
+        &texto(&g),
+        &[
+            "2|1.0200|1.1100|1.0200|1.1100|Ok|",
+            "1|—|—|1.0400|1.0600|—|",
+        ],
+    );
+    hay(
+        &g.observaciones.join("\n"),
+        &["al Art. 38 le falta el caso 1 (hoja «Art.38(1)») en el nivel 1"],
+    );
+}
+
+/// El bloque con el comentario y los números de la fila «Ex-x» cambiados.
+fn con_escalado(nombre: &str, fila: Value) -> String {
+    let datos = con(&datos_de(nombre), |b| {
+        b.cuasi.insert("Ex".into(), fila.clone());
+    });
+    generar(&datos).observaciones.join("\n")
+}
+
+#[test]
+fn el_comentario_del_escalado_se_compara_entero() {
+    // 100 < 123.5: hay que escalar por 1.235. «No OK» no es «OK».
+    let todas = con_escalado("escalado-no-ok", json!([100.0, "No OK", 1.235]));
+    assert!(!todas.contains("y usa el factor"), "{todas}");
+    // El mismo comentario con un cortante que sí llega es una contradicción.
+    let todas = con_escalado("escalado-no-ok-cumple", json!([130.0, " No OK ", 1.0]));
+    hay(
+        &todas,
+        &["comenta «No OK» y usa el factor 1.0000", "da «OK»"],
+    );
+}
+
+#[test]
+fn un_comentario_vacio_en_el_escalado_no_es_una_contradiccion() {
+    // 130 ≥ 123.5 y la hoja no comenta: no dice nada que contradecir.
+    let todas = con_escalado("escalado-vacio", json!([130.0, "", 1.0]));
+    assert!(!todas.contains("y usa el factor"), "{todas}");
+    // Sin comentario, un factor que no es el que sale de sus números sí se anota.
+    let todas = con_escalado("escalado-vacio-factor", json!([100.0, "  ", 1.0]));
+    hay(
+        &todas,
+        &[
+            "la hoja de cortante basal no comenta nada y usa el factor 1.0000",
+            "con factor 1.2350",
+        ],
+    );
 }

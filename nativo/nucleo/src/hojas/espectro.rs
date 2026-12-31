@@ -49,6 +49,11 @@ const CAMPOS: [(&str, &str, Tipo); 25] = [
     ("Ts", "Ts =", Tipo::Numero),
 ];
 
+/// Los rótulos que esta hoja busca.
+pub(super) fn rotulos_de_campos() -> impl Iterator<Item = &'static str> {
+    CAMPOS.into_iter().map(|(_, rotulo, _)| rotulo)
+}
+
 fn como_categoria(celda: Celda) -> Celda {
     match celda {
         Celda::Entero(i) => Celda::Texto(i.to_string()),

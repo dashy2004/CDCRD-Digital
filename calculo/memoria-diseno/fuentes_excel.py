@@ -19,6 +19,30 @@ ERRORES_DE_CELDA = ("#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#REF!", "#V
 ESPECTRO_OBLIGATORIAS = ("SDS", "SD1")
 CUASI_OBLIGATORIAS = ("total", "Vx", "Vy")
 ART38_HOJA = re.compile(r"art\.?\s*38\s*\(\s*(\d+)\s*\)", re.I)
+# Rótulos que buscan las hojas de espectro y de cortante basal: junto a un número, el de otro
+# rótulo ya no es del primero. Es la misma lista que la del motor en Rust.
+ROTULOS_DE_CAMPO = (
+    "Proyecto", "Uso", "Ubicación", "No. De Pisos", "Altura de 1er Entrepiso", "Altura otros entrepisos",
+    "Altura Total de Edificio", "Dirección x-x", "Dirección y-y", "I=", "Z=", "U=", "S=",
+    "Sistema Estructural =", "Rd=", "Rd (final)=", "Ss =", "S1 =", "Fa =", "Fv =", "SDS", "SD1", "To =", "Ts =",
+    "Sistema Estructural Sismo Resistente", "Carga Muerta", "Totales", "Carga Total de Edificio", "Entrepisos",
+    "Común", "Techo", "Ct=", "X=", "Ko=", "Ta =", "Tx1 =", "Ty1 =", "Tx =", "Ty =", "CBX =", "CBY =",
+    "V x-x =", "V y-y =", "V x-x (65%) =", "V y-y (65%) =", "Ex-x", "Ey-y")
+
+
+class _ErrorDeCelda:
+    """Celda con un error de fórmula (#N/A, #DIV/0!…): no tiene valor, pero no está en blanco."""
+
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        return "ERROR_DE_CELDA"
+
+    def __bool__(self) -> bool:
+        return False
+
+
+ERROR_DE_CELDA = _ErrorDeCelda()
 
 
 class ErrorDeHoja(Exception):
@@ -27,7 +51,10 @@ class ErrorDeHoja(Exception):
 
 # ------------------------------------------------------------------ carga del archivo
 def abrir(path: str) -> Libro:
-    """Carga todas las hojas de un .xls o .xlsx como listas de filas (celdas vacías = None)."""
+    """Carga todas las hojas de un .xls o .xlsx como listas de filas.
+
+    Una celda vacía es None y una con error de fórmula, ERROR_DE_CELDA.
+    """
     if not os.path.isfile(path):
         raise ErrorDeHoja("no existe la hoja de cálculo: %s" % path)
     ext = os.path.splitext(path)[1].lower()
@@ -46,10 +73,13 @@ def _abrir_xls(path: str) -> Libro:
     try:
         for nombre in wb.sheet_names():
             sh = wb.sheet_by_name(nombre)
-            libro[nombre] = [
-                [None if sh.cell_type(r, c) in (xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK, xlrd.XL_CELL_ERROR)
-                 else sh.cell_value(r, c) for c in range(sh.ncols)]
-                for r in range(sh.nrows)]
+            def celda(r: int, c: int) -> Any:
+                tipo = sh.cell_type(r, c)
+                if tipo == xlrd.XL_CELL_ERROR:
+                    return ERROR_DE_CELDA
+                return None if tipo in (xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK) else sh.cell_value(r, c)
+
+            libro[nombre] = [[celda(r, c) for c in range(sh.ncols)] for r in range(sh.nrows)]
             wb.unload_sheet(nombre)
     finally:
         wb.release_resources()
@@ -64,7 +94,7 @@ def _abrir_xlsx(path: str) -> Libro:
         libro: Libro = {}
         for ws in wb.worksheets:
             ws.reset_dimensions()          # la dimensión declarada en el archivo puede estar mal
-            libro[ws.title] = [[None if v in ERRORES_DE_CELDA else v for v in fila]
+            libro[ws.title] = [[ERROR_DE_CELDA if v in ERRORES_DE_CELDA else v for v in fila]
                                for fila in ws.iter_rows(values_only=True)]
         return libro
     finally:
@@ -86,7 +116,8 @@ def _es_numero(v: Any) -> bool:
 
 
 def _vacio(v: Any) -> bool:
-    return v is None or (isinstance(v, str) and not v.strip())
+    """Sin valor: en blanco, con solo espacios o con un error de fórmula."""
+    return v is None or v is ERROR_DE_CELDA or (isinstance(v, str) and not v.strip())
 
 
 def _rotulos(hoja: Hoja, rotulo: str) -> Iterator[tuple[int, int]]:
@@ -97,11 +128,41 @@ def _rotulos(hoja: Hoja, rotulo: str) -> Iterator[tuple[int, int]]:
                 yield r, c
 
 
+_ROTULOS_NORMALIZADOS = frozenset(_norma(x) for x in ROTULOS_DE_CAMPO)
+
+
+def _corta_la_busqueda(v: Any) -> bool:
+    """Si en esta celda acaba lo que pertenece al rótulo.
+
+    Cortan un error de fórmula, un valor lógico, una fecha y otro rótulo conocido. Una celda en
+    blanco o un texto suelto (una unidad, un «=») no.
+    """
+    if v is None or _es_numero(v):
+        return False
+    if isinstance(v, str):
+        return _norma(v) in _ROTULOS_NORMALIZADOS
+    return True
+
+
+def _numeros_del_rotulo(hoja: Hoja, r: int, c: int) -> list[Any]:
+    """Números a la derecha de (r, c), dentro del alcance, antes de la primera celda que corta.
+
+    Así no se toma el número del rótulo vecino.
+    """
+    nums = []
+    for v in hoja[r][c + 1:c + 1 + ALCANCE_DERECHA]:
+        if _corta_la_busqueda(v):
+            break
+        if _es_numero(v):
+            nums.append(v)
+    return nums
+
+
 def _a_la_derecha(hoja: Hoja, r: int, c: int, solo_numero: bool = False) -> list[Any]:
-    """Celdas no vacías a la derecha de (r, c), dentro del alcance."""
-    fila = hoja[r]
-    vals = [v for v in fila[c + 1:c + 1 + ALCANCE_DERECHA] if not _vacio(v)]
-    return [v for v in vals if _es_numero(v)] if solo_numero else vals
+    """Celdas no vacías a la derecha de (r, c), dentro del alcance; o solo los números del rótulo."""
+    if solo_numero:
+        return _numeros_del_rotulo(hoja, r, c)
+    return [v for v in hoja[r][c + 1:c + 1 + ALCANCE_DERECHA] if not _vacio(v)]
 
 
 def _valor(hoja: Hoja, rotulo: str, numero: bool = True, n: int = 0) -> Any:

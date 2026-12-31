@@ -110,3 +110,18 @@ fn unas_unidades_que_no_existen_son_un_error() {
     let e = generar(&con_hojas("si-error"), "imperiales").unwrap_err();
     assert!(e.contains("«imperiales»") && e.contains("SI"), "{e}");
 }
+
+#[test]
+fn un_momento_torsional_pequeno_no_se_queda_en_un_decimal() {
+    // 3 000 kg·cm son 0.294 kN·m: con un decimal se leía «0.3». 25 000 kg·cm son 2.452 kN·m.
+    let mut datos = con_hojas("si-torsion");
+    let fila = serde_json::json!({"tipo": "V3070", "Bw": 30, "H": 70, "hf": 15, "Bf": 60, "fc": 280,
+        "Acp": 2775, "Pcp": 260, "Tmin": 3000.0, "Tu": 25000.0, "factor": 0.12});
+    datos.bloques[0].torsion = vec![fila.as_object().unwrap().clone()];
+    let en_si = texto(&generar(&datos, "SI").unwrap());
+    hay(&en_si, &["T mín. (kN·m)", "|0.294|2.452|0.1200|"]);
+    assert!(!en_si.contains("|0.3|2.5|"), "{en_si}");
+    // En las unidades técnicas nada cambia: kg·cm con un decimal.
+    let tecnico = texto(&generar(&datos, "").unwrap());
+    hay(&tecnico, &["T mín. (kg·cm)", "|3,000.0|25,000.0|0.1200|"]);
+}

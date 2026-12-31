@@ -33,6 +33,11 @@ fn si_o_no(b: Option<bool>) -> String {
     }
 }
 
+/// Una cantidad de una fila o de un total: la que falta no es cero.
+fn cantidad(n: Option<u64>) -> String {
+    n.map_or_else(|| FALTA.to_owned(), |n| fijo(n as f64, 0))
+}
+
 /// Una cuenta del resumen: sin leer no es cero.
 fn cuenta(n: Option<u64>) -> String {
     n.map_or_else(|| "no se leyó".to_owned(), |n| fijo(n as f64, 0))
@@ -137,7 +142,7 @@ impl Generador<'_> {
         self.tabla("Conjuntos y peso por grupo", &columnas, &filas, 9.0);
         self.nota(
             "El grupo de cada conjunto es el que le da el modelo, no se deduce de su posición. «Sin grupo»: conjuntos \
-             a los que el modelo no asigna ninguno. «—»: a algún conjunto del grupo le falta el peso.",
+             a los que el modelo no asigna ninguno. «—»: a algún conjunto del grupo le falta el peso o la cantidad.",
         );
         self.conjuntos_por_marca(t);
     }
@@ -193,18 +198,18 @@ impl Generador<'_> {
                         vec![
                             texto(p.perfil.as_ref()),
                             texto(p.material.as_ref()),
-                            fijo(p.cantidad as f64, 0),
+                            cantidad(p.cantidad),
                             o_falta(p.longitud_m, 2),
                             o_falta(p.peso_kg, 1),
                             o_falta(por_metro.map(|(kg, m)| kg / m), 1),
                         ]
                     })
                     .collect();
-                let cantidad: u64 = perfiles.iter().map(|p| p.cantidad).sum();
+                let total = tekla::suma_de_cuentas(perfiles.iter().map(|p| p.cantidad));
                 filas.push(vec![
                     "Total".to_owned(),
                     String::new(),
-                    fijo(cantidad as f64, 0),
+                    cantidad(total),
                     o_falta(tekla::suma(perfiles.iter().map(|p| p.longitud_m)), 2),
                     o_falta(tekla::suma(perfiles.iter().map(|p| p.peso_kg)), 1),
                     String::new(),
@@ -257,18 +262,18 @@ impl Generador<'_> {
                             texto(p.perfil.as_ref()),
                             o_falta(p.espesor_mm, 1),
                             texto(p.material.as_ref()),
-                            fijo(p.cantidad as f64, 0),
+                            cantidad(p.cantidad),
                             o_falta(p.area_m2, 2),
                             o_falta(p.peso_kg, 1),
                         ]
                     })
                     .collect();
-                let cantidad: u64 = placas.iter().map(|p| p.cantidad).sum();
+                let total = tekla::suma_de_cuentas(placas.iter().map(|p| p.cantidad));
                 filas.push(vec![
                     "Total".to_owned(),
                     String::new(),
                     String::new(),
-                    fijo(cantidad as f64, 0),
+                    cantidad(total),
                     o_falta(tekla::suma(placas.iter().map(|p| p.area_m2)), 2),
                     o_falta(tekla::suma(placas.iter().map(|p| p.peso_kg)), 1),
                 ]);
@@ -297,7 +302,7 @@ impl Generador<'_> {
                     .map(|m| {
                         vec![
                             texto(m.material.as_ref()),
-                            fijo(m.cantidad as f64, 0),
+                            cantidad(m.cantidad),
                             o_falta(m.peso_kg, 1),
                             o_falta(m.peso_kg.zip(total).map(|(p, t)| p / t * 100.0), 1),
                         ]
@@ -320,7 +325,7 @@ impl Generador<'_> {
                     vec![
                         f.numero.map_or_else(|| FALTA.to_owned(), |n| n.to_string()),
                         texto(f.nombre.as_ref()),
-                        fijo(f.cantidad as f64, 0),
+                        cantidad(f.cantidad),
                         o_falta(f.peso_kg, 1),
                     ]
                 })
@@ -353,6 +358,9 @@ impl Generador<'_> {
         for descuadre in t.descuadres() {
             self.observar_tekla(&format!("{descuadre}."));
         }
+        for sin_total in t.cantidades_sin_total() {
+            self.observar_tekla(&format!("{sin_total}."));
+        }
         let sin_explicar = t.netos_sin_explicar();
         if !sin_explicar.is_empty() {
             self.observar_tekla(&format!(
@@ -370,10 +378,10 @@ fn filas_de_agrupados(
     total: Option<f64>,
     sin_clave: &str,
 ) -> Vec<Vec<String>> {
-    let fila = |nombre: &str, conjuntos: u64, peso: Option<f64>| {
+    let fila = |nombre: &str, conjuntos: Option<u64>, peso: Option<f64>| {
         vec![
             nombre.to_owned(),
-            fijo(conjuntos as f64, 0),
+            cantidad(conjuntos),
             o_falta(peso, 1),
             o_falta(peso.zip(total).map(|(p, t)| p / t * 100.0), 1),
         ]
@@ -385,7 +393,7 @@ fn filas_de_agrupados(
             g.peso_kg,
         )
     });
-    let conjuntos: u64 = grupos.iter().map(|g| g.conjuntos).sum();
+    let conjuntos = tekla::suma_de_cuentas(grupos.iter().map(|g| g.conjuntos));
     let peso = tekla::suma(grupos.iter().map(|g| g.peso_kg));
     de_grupos.chain([fila("Total", conjuntos, peso)]).collect()
 }

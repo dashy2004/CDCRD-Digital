@@ -2,11 +2,12 @@
 
 use std::path::Path;
 
-use super::super::numeros::{fijo, o_falta, FALTA};
+use super::super::numeros::o_falta;
 use super::super::piezas::Columna;
 use super::super::Generador;
-use super::{si_o_no, texto};
+use super::{cantidad, si_o_no, texto};
 use crate::docx::Alineacion::{Centro, Izquierda};
+use crate::imagenes::Imagen;
 use crate::tekla::{self, Tekla, Vistas};
 use crate::Resultado;
 
@@ -21,8 +22,6 @@ impl Generador<'_> {
             None => self.parrafo_de("Los tornillos del modelo no se leyeron.", 10.0),
             Some([]) => self.parrafo_de("El modelo no tiene tornillos.", 10.0),
             Some(tornillos) => {
-                let numero =
-                    |n: Option<u64>| n.map_or_else(|| FALTA.to_owned(), |n| fijo(n as f64, 0));
                 let filas: Vec<Vec<String>> = tornillos
                     .iter()
                     .map(|x| {
@@ -32,8 +31,8 @@ impl Generador<'_> {
                             texto(x.calidad.as_ref()),
                             o_falta(x.longitud_mm, 0),
                             texto(x.montaje.as_ref()),
-                            numero(x.grupos),
-                            numero(x.cantidad),
+                            cantidad(x.grupos),
+                            cantidad(x.cantidad),
                         ]
                     })
                     .collect();
@@ -68,7 +67,7 @@ impl Generador<'_> {
                             lado(&s.tipo_inferior, &s.tipo_inferior_tekla),
                             o_falta(s.tamano_inferior_mm, 0),
                             texto(s.montaje.as_ref()),
-                            fijo(s.cantidad as f64, 0),
+                            cantidad(s.cantidad),
                             o_falta(s.longitud_m, 2),
                             o_falta(s.longitud_inferior_m, 2),
                         ]
@@ -86,8 +85,8 @@ impl Generador<'_> {
                 ];
                 self.tabla("Soldaduras del modelo", &columnas, &filas, 8.5);
                 self.nota(
-                    "Cada lado lleva su longitud. «—»: Tekla no da ese tamaño o esa longitud; un bisel sin tamaño no \
-                     se da aquí por penetración completa.",
+                    "Cada lado lleva su longitud. «—»: Tekla no da ese tamaño, esa longitud o esa cantidad; un bisel \
+                     sin tamaño no se da aquí por penetración completa.",
                 );
             }
         }
@@ -130,6 +129,14 @@ impl Generador<'_> {
         let Some(indice) = t.vistas.as_deref().filter(|v| !v.trim().is_empty()) else {
             return Ok(());
         };
+        // El índice se lee de la carpeta de la lectura y de ninguna otra.
+        if !es_nombre_de_archivo(indice) {
+            self.observar_tekla(&format!(
+                "el índice de fotos «{indice}» no es un nombre de archivo de la carpeta de la lectura (lleva una \
+                 carpeta, «..» o una unidad): no se lee y el capítulo sale sin las vistas del modelo."
+            ));
+            return Ok(());
+        }
         let vistas: Vistas = tekla::leer_vistas(&carpeta.join(indice))?;
         self.seccion(&format!("{n}.7"), "Vistas del modelo");
         if vistas.vistas.is_empty() {
@@ -146,8 +153,7 @@ impl Generador<'_> {
                 _ => titulo.to_owned(),
             };
             let archivo = v.archivo.as_deref().unwrap_or_default();
-            let ruta = carpeta.join(archivo).to_string_lossy().into_owned();
-            let leida = (!archivo.is_empty()).then(|| self.imagen(&ruta)).flatten();
+            let leida = self.foto_de_tekla(archivo, carpeta);
             match leida {
                 Some(imagen) => self.imagen_centrada(imagen, FOTO.0, FOTO.1, &pie),
                 None => self.espacio_reservado(&pie, ALTO_RESERVADO),
@@ -162,5 +168,61 @@ impl Generador<'_> {
             ));
         }
         Ok(())
+    }
+
+    /// La foto `archivo` de la carpeta de la lectura. Un nombre con carpetas, «..» o una unidad
+    /// no se abre: se dice y queda el espacio reservado.
+    fn foto_de_tekla(&mut self, archivo: &str, carpeta: &Path) -> Option<Imagen> {
+        if archivo.is_empty() {
+            return None;
+        }
+        if !es_nombre_de_archivo(archivo) {
+            self.observar_tekla(&format!(
+                "la foto «{archivo}» del índice no es un nombre de archivo de la carpeta de la lectura (lleva \
+                 una carpeta, «..» o una unidad): no se abre y queda su espacio reservado."
+            ));
+            return None;
+        }
+        let ruta = carpeta.join(archivo).to_string_lossy().into_owned();
+        self.imagen(&ruta)
+    }
+}
+
+/// Si es solo un nombre de archivo: sin carpetas, sin «..» y sin unidad de disco.
+fn es_nombre_de_archivo(nombre: &str) -> bool {
+    let limpio = nombre.trim();
+    !limpio.is_empty()
+        && limpio != "."
+        && !limpio.contains(['/', '\\', ':'])
+        && !limpio.contains("..")
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::es_nombre_de_archivo;
+
+    #[test]
+    fn solo_admite_un_nombre_sin_carpetas() {
+        for bueno in ["general.png", "vista 3d (2).png", "índice.json", "v1.0.png"] {
+            assert!(es_nombre_de_archivo(bueno), "{bueno}");
+        }
+        for malo in [
+            "",
+            " ",
+            ".",
+            "..",
+            "../x.png",
+            "../../x.png",
+            "fotos/x.png",
+            "fotos\\x.png",
+            "..\\x.png",
+            "/etc/x.png",
+            "\\\\servidor\\x.png",
+            "C:\\fotos\\x.png",
+            "C:x.png",
+            "x..png",
+        ] {
+            assert!(!es_nombre_de_archivo(malo), "{malo}");
+        }
     }
 }

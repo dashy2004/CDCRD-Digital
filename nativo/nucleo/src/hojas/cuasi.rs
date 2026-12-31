@@ -57,6 +57,11 @@ const CAMPOS: [(&str, &str, Tipo); 30] = [
     ("Ey", "Ey-y", Tipo::Numero),
 ];
 
+/// Los rótulos que esta hoja busca.
+pub(super) fn rotulos_de_campos() -> impl Iterator<Item = &'static str> {
+    CAMPOS.into_iter().map(|(_, rotulo, _)| rotulo)
+}
+
 fn sistema(hoja: &Hoja, rotulo: &str) -> Option<Celda> {
     let lugar = rotulos(hoja, rotulo).next()?;
     let textos: Vec<&str> = a_la_derecha(hoja, lugar)

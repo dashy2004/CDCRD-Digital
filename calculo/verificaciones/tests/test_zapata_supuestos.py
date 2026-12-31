@@ -155,7 +155,11 @@ class PeraltePorCapa(unittest.TestCase):
         r = verificar(entrada(cargas__Pu=2500.0, zapata__capa_inferior="X"))
         x, y = fila(r, FLEXION + "X"), fila(r, FLEXION + "Y")
         self.assertEqual(x["Mu_kNm"], y["Mu_kNm"])
-        self.assertAlmostEqual(y["As_calculado_mm2"] / x["As_calculado_mm2"], 0.367 / 0.351, places=3)
+        # Mu = 512.78 kN m y b = 2200 mm. Con d = 367: Rn = 1.92281 MPa y As = 4002.5 mm2;
+        # con d = 351: Rn = 2.10211 MPa y As = 4211.1 mm2. Con menos peralte el bloque de
+        # compresion crece: la relacion pasa de 367/351, que era la del brazo fijo 0.95 d.
+        self.assertEqual((x["As_calculado_mm2"], y["As_calculado_mm2"]), (4003.0, 4211.0))
+        self.assertGreater(y["As_calculado_mm2"] / x["As_calculado_mm2"], 0.367 / 0.351)
         qu = 2500.0 / 2.2 ** 2
         self.assertAlmostEqual(fila(r, CORTANTE + "Y")["demanda"], qu * 2.2 * (0.95 - 0.351), places=3)
 

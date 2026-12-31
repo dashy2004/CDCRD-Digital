@@ -55,7 +55,14 @@ fn cortante(z: &Zapata, nombre: &str, a: &Acero, qu: f64) -> Res<Objeto> {
                       este modelo no puede verificarla.";
         return Ok(sin_valores(nombre, "kN", CLAUSULA_CORTE, motivo));
     }
-    let area = a.provisto.unwrap_or(a.requerido);
+    let Some(area) = a.provisto.or(a.requerido()) else {
+        let motivo = format!(
+            "La seccion no alcanza a flexion y no se declaro As_provisto_{}_mm2: no hay acero \
+             con que estimar la cuantia.",
+            a.eje.nombre()
+        );
+        return Ok(sin_valores(nombre, "kN", CLAUSULA_CORTE, &motivo));
+    };
     let cuantia = dividir(area, a.ancho * a.d * 1e6)?;
     let vc = menor(0.66 * cuantia.powf(1.0 / 3.0), 0.42) * LAMBDA * z.raiz_fc; // MPa
     let demanda = qu * a.ancho * xv;

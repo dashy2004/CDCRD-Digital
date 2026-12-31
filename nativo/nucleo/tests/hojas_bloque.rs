@@ -8,6 +8,7 @@ use std::path::Path;
 use cdcrd_nucleo::hojas::{
     abrir, art38_de, cuasi_de, espectro_de, tabla_espectro_de, Celda, Hoja, Libro,
 };
+use hojas_comun::libros::escribir_libro;
 use hojas_comun::{escribir_xlsx, hoja_de, libro_de};
 use serde_json::{json, Value};
 
@@ -312,7 +313,7 @@ fn xlsx_respeta_tipos_huecos_y_errores_de_celda() {
             Celda::Entero(5),
             Celda::Real(5.0),
             Celda::Logico(true),
-            Celda::Vacia,
+            Celda::Error, // #REF!: sin valor, pero no en blanco
             Celda::from("texto"),
             Celda::Vacia,
             Celda::from("en linea"),
@@ -354,4 +355,89 @@ fn art38_conserva_el_nivel_con_una_relacion_que_no_es_un_numero() {
         filas[1],
         json!({"story": 1, "rx1": null, "rx2": null, "ry1": null, "ry2": null, "ok": ["Ok"]})
     );
+}
+
+/// Hoja de espectro mínima con `fila` delante: su «Fa =» es el primero que se encuentra.
+fn espectro_con(fila: Value) -> Value {
+    json!([fila, ["SDS", 7.5], ["SD1", 5.2], ["Fa ="], [null, "Fv ="]])
+}
+
+#[test]
+fn un_rotulo_sin_su_numero_no_toma_el_del_vecino() {
+    let leer = |fila: Value| espectro_de(&libro_de(&[("E", espectro_con(fila))])).unwrap();
+    // Fa = | #N/A | Fv = | 1.5: el 1.5 es de Fv.
+    let e = leer(json!(["Fa =", {"error": "#N/A"}, "Fv =", 1.5]));
+    assert!(e["Fa"].is_null(), "{e}");
+    assert_eq!(e["Fv"], 1.5);
+    // En blanco y luego otro rótulo: tampoco.
+    assert!(leer(json!(["Fa =", null, "Fv =", 1.5]))["Fa"].is_null());
+    // Un valor lógico no es el número, ni deja seguir.
+    assert!(leer(json!(["Fa =", true, 1.5]))["Fa"].is_null());
+    // Una celda en blanco, un «=» o una unidad no cortan la búsqueda.
+    assert_eq!(leer(json!(["Fa =", null, "=", 1.2, "g"]))["Fa"], 1.2);
+}
+
+#[test]
+fn el_error_de_formula_de_un_libro_tampoco_deja_tomar_el_numero_vecino() {
+    let ruta =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{}-fa.xlsx", std::process::id()));
+    let fila = json!(["Fa =", {"error": "#N/A"}, "Fv =", 1.5]);
+    escribir_libro(&ruta, &[("E", espectro_con(fila))]);
+    let libro = abrir(&ruta).unwrap();
+    assert_eq!(libro.hoja("E").unwrap()[0][1], Celda::Error);
+    let e = espectro_de(&libro).unwrap();
+    assert!(e["Fa"].is_null(), "{e}");
+    assert_eq!(e["Fv"], 1.5);
+}
+
+#[test]
+fn el_segundo_numero_de_un_rotulo_tampoco_es_del_vecino() {
+    let leer = |fila: Value| {
+        let hoja = json!([
+            ["CORTANTE BASAL"],
+            fila,
+            ["Carga Total de Edificio:", null, 3618.13],
+            ["V x-x =", 693.47, null, "V y-y =", 700.0]
+        ]);
+        cuasi_de(&libro_de(&[("C", hoja)])).unwrap()
+    };
+    let c = leer(json!(["Techo", 0.1, "ton", 45.5]));
+    assert_eq!(
+        (&c["phi_techo"], &c["viva_techo"]),
+        (&json!(0.1), &json!(45.5))
+    );
+    let c = leer(json!(["Techo", 0.1, "X=", 0.75]));
+    assert!(c["viva_techo"].is_null(), "{c}");
+    assert_eq!(c["X"], 0.75);
+    let c = leer(json!(["Techo", 0.1, {"error": "#DIV/0!"}, 45.5]));
+    assert_eq!(c["phi_techo"], 0.1);
+    assert!(c["viva_techo"].is_null(), "{c}");
+}
+
+#[test]
+fn art38_conserva_el_nivel_cuya_ultima_relacion_esta_vacia() {
+    // La fila acaba en su última celda escrita: sin la segunda relación en Y es más corta.
+    let hoja = json!([
+        [
+            "Story",
+            "Point",
+            null,
+            null,
+            "Ratio X-X",
+            null,
+            null,
+            "Ratio Y-Y"
+        ],
+        [2.0, "A", null, null, 1.01, 1.02, null, 1.10],
+        [1.0, "A", null, null, 1.04, 1.04, null, 1.05, 1.06, "Ok"],
+        ["nota suelta"]
+    ]);
+    let casos = art38_de(&libro_de(&[("Art.38(1)", hoja)])).unwrap();
+    let filas = casos[0]["filas"].as_array().unwrap();
+    assert_eq!(filas.len(), 2, "{filas:?}");
+    assert_eq!(
+        filas[0],
+        json!({"story": 2, "rx1": 1.01, "rx2": 1.02, "ry1": 1.10, "ry2": null, "ok": []})
+    );
+    assert_eq!(filas[1]["ry2"], 1.06);
 }

@@ -7,6 +7,17 @@ use super::{centradas, geometria, leida_en_la_base, peso_sismico, Edificio, FICH
 use crate::bloques::{Campos, Papel};
 use crate::docx::Alineacion::{Centro, Izquierda};
 use crate::etabs::Reaccion;
+use crate::hojas::normalizar;
+
+/// Comentarios con que la hoja da por bueno el cortante dinámico, ya normalizados.
+const CONFORMES: [&str; 2] = ["ok", "cumple"];
+
+/// Lo que dice el comentario de la hoja: `None` si está vacío, que es no decir nada. Se compara
+/// entero: «No OK» no es «OK».
+fn dice_que_cumple(comentario: &str) -> Option<bool> {
+    let dicho = normalizar(comentario);
+    (!dicho.is_empty()).then(|| CONFORMES.contains(&dicho.as_str()))
+}
 
 /// Diferencias relativas a partir de las cuales dos fuentes no dicen lo mismo.
 const TOLERANCIA_CORTANTE: f64 = 0.005;
@@ -184,15 +195,19 @@ impl Generador<'_> {
             else {
                 continue;
             };
-            let dice_ok = comentario.to_lowercase().contains("ok");
+            let dicho = dice_que_cumple(comentario);
             let necesario = minimo / fuerza;
             let otro_factor =
                 !cumple && (factor - necesario).abs() > TOLERANCIA_CORTANTE * necesario;
-            if dice_ok == cumple && !otro_factor {
+            if dicho.is_none_or(|dice| dice == cumple) && !otro_factor {
                 continue;
             }
+            let comenta = match dicho {
+                Some(_) => format!("comenta «{}»", comentario.trim()),
+                None => "no comenta nada".to_owned(),
+            };
             self.observar(ed, format!(
-                "en {}, la hoja de cortante basal comenta «{comentario}» y usa el factor {}; con sus números, el \
+                "en {}, la hoja de cortante basal {comenta} y usa el factor {}; con sus números, el \
                  cortante dinámico ({}) frente al mínimo ({}) da «{}»{}.",
                 d.rotulo,
                 fijo(factor, 4),

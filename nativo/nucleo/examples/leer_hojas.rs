@@ -22,7 +22,8 @@ fn respuesta(r: Resultado<Value>) -> Value {
 
 fn celda(c: &Celda) -> Value {
     match c {
-        Celda::Vacia => Value::Null,
+        // Como en el volcado del Python: un error de fórmula no trae valor.
+        Celda::Vacia | Celda::Error => Value::Null,
         Celda::Entero(i) => json!(i),
         Celda::Real(x) => json!(x),
         Celda::Texto(s) => json!(s),

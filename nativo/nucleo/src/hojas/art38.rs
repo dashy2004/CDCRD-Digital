@@ -81,26 +81,33 @@ fn columnas(hoja: &Hoja, nombre: &str) -> Resultado<Columnas> {
 }
 
 /// La fila de un nivel en el punto A; `None` si es otra cosa. Una relación que no es un número
-/// sale como `null`.
+/// o que no está sale como `null`.
 fn nivel(fila: &[Celda], col: &Columnas, hoja: &str) -> Resultado<Option<Value>> {
-    if fila.len() <= col.ry + 1 {
-        return Ok(None);
-    }
-    let Some(story) = en(fila, col.story, hoja)?.numero() else {
+    // La fila llega hasta su última celda escrita: si la última relación está vacía, es más
+    // corta que el encabezado, y lo que le falta es un dato sin valor, no otra clase de fila.
+    let corta = fila.len() <= col.ry + 1;
+    let celda = |c: usize| match fila.get(c) {
+        None if corta => Ok(None),
+        _ => en(fila, c, hoja).map(Some),
+    };
+    let Some(story) = celda(col.story)?.and_then(Celda::numero) else {
         return Ok(None);
     };
-    if story < 1.0 || norma(en(fila, col.point, hoja)?) != "a" {
+    if story < 1.0 || celda(col.point)?.map(norma).as_deref() != Some("a") {
         return Ok(None);
     }
-    // Un texto o un error de fórmula (`#DIV/0!` llega como celda vacía) dejan la relación sin
-    // valor, pero el nivel sigue: perderlo lo daría por conforme.
-    let [rx1, rx2, ry1, ry2] = [col.rx, col.rx + 1, col.ry, col.ry + 1].map(|c| fila[c].numero());
+    // Un texto, un error de fórmula o una celda vacía dejan la relación sin valor, pero el
+    // nivel sigue: perderlo lo daría por conforme.
+    let relacion = |c: usize| fila.get(c).and_then(Celda::numero);
+    let [rx1, rx2, ry1, ry2] = [col.rx, col.rx + 1, col.ry, col.ry + 1].map(relacion);
     if story >= i64::MAX as f64 {
         return Err(error(format!(
             "la hoja «{hoja}» trae un número de nivel fuera de rango"
         )));
     }
-    let avisos: Vec<&str> = fila[col.ry + 2..]
+    let avisos: Vec<&str> = fila
+        .get(col.ry + 2..)
+        .unwrap_or_default()
         .iter()
         .filter_map(Celda::texto)
         .map(recortar)

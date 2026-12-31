@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::numeros::{Magnitud, Sistema};
 use super::piezas::Columna;
 use super::Generador;
 use crate::cargas::{Encabezado, Sobrecarga};
@@ -18,31 +19,10 @@ const MITAD_DE_CENTESIMA: f64 = 0.005;
 /// Las palabras cortas del título no distinguen un proyecto de otro.
 const LETRAS_POR_PALABRA: usize = 4;
 
-const COLUMNAS_PESOS: [Columna; 5] = [
-    ("Nivel", 4.0, Izquierda),
-    ("Terminación", 5.0, Izquierda),
-    ("Espesor (m)", 2.8, Centro),
-    ("γ (ton/m³)", 2.8, Centro),
-    ("w (ton/m²)", 2.6, Centro),
-];
-const COLUMNAS_VIVAS: [Columna; 3] = [
-    ("Nivel", 5.0, Izquierda),
-    ("Uso", 8.0, Izquierda),
-    ("ql (ton/m²)", 4.2, Centro),
-];
-const COLUMNAS_MUERTA: [Columna; 4] = [
-    ("Espesor h (cm)", 3.5, Centro),
-    ("Peso propio (ton/m²)", 4.5, Centro),
-    ("qd entrepiso (ton/m²)", 4.6, Centro),
-    ("qd techo (ton/m²)", 4.6, Centro),
-];
-const COLUMNAS_RESUMEN: [Columna; 5] = [
-    ("Nivel", 4.0, Izquierda),
-    ("Caso", 5.6, Izquierda),
-    ("qd (ton/m²)", 2.5, Centro),
-    ("ql (ton/m²)", 2.5, Centro),
-    ("qu (ton/m²)", 2.6, Centro),
-];
+/// «qd (ton/m²)»: el símbolo con la unidad en que se imprime.
+fn con_unidad(simbolo: &str, m: Magnitud) -> String {
+    format!("{simbolo} ({})", m.unidad)
+}
 
 impl Generador<'_> {
     /// Escribe el capítulo si el libro trae los dos bloques; devuelve si lo escribió.
@@ -61,17 +41,36 @@ impl Generador<'_> {
         let nombre_techo = nombre_del_techo(techo);
         let bloques = [("Entrepiso", entrepiso), (nombre_techo.as_str(), techo)];
         self.abrir_capitulo(&n.to_string(), &format!("{n}  Cuantificación de cargas"));
-        self.parrafo(
+        let s = self.sistema();
+        let (carga, gamma) = (s.carga(), s.peso_unitario());
+        self.parrafo(&format!(
             "La carga última se obtiene con qu = 1.2·qd + 1.6·ql. El peso propio de la losa se calcula con un peso \
-             unitario del hormigón de 2.40 ton/m³.",
-        );
-        self.terminaciones_y_vivas(n, &bloques);
+             unitario del hormigón de {} {}.",
+            gamma.dos(PESO_DEL_HORMIGON),
+            gamma.unidad
+        ));
+        self.terminaciones_y_vivas(n, &bloques, s);
+        let de_muerta = ["Peso propio", "qd entrepiso", "qd techo"].map(|x| con_unidad(x, carga));
+        let columnas_muerta: [Columna; 4] = [
+            ("Espesor h (cm)", 3.5, Centro),
+            (&de_muerta[0], 4.5, Centro),
+            (&de_muerta[1], 4.6, Centro),
+            (&de_muerta[2], 4.6, Centro),
+        ];
+        let de_resumen = ["qd", "ql", "qu"].map(|x| con_unidad(x, carga));
+        let columnas_resumen: [Columna; 5] = [
+            ("Nivel", 4.0, Izquierda),
+            ("Caso", 5.6, Izquierda),
+            (&de_resumen[0], 2.5, Centro),
+            (&de_resumen[1], 2.5, Centro),
+            (&de_resumen[2], 2.6, Centro),
+        ];
         self.doc
             .titulo(2, &format!("{n}.2  Carga muerta según espesor de losa"));
         self.tabla(
             "Carga muerta total (peso propio más terminaciones)",
-            &COLUMNAS_MUERTA,
-            &filas_de_muerta(entrepiso, techo),
+            &columnas_muerta,
+            &filas_de_muerta(entrepiso, techo, carga),
             9.0,
         );
         self.doc.titulo(2, &format!("{n}.3  Cargas de diseño"));
@@ -82,71 +81,93 @@ impl Generador<'_> {
                     vec![
                         (*nivel).to_owned(),
                         caso.clone(),
-                        dos(*qd),
-                        dos(*ql),
-                        dos(*qu),
+                        carga.dos(*qd),
+                        carga.dos(*ql),
+                        carga.dos(*qu),
                     ]
                 })
             })
             .collect();
-        self.tabla("Cargas de diseño resumidas", &COLUMNAS_RESUMEN, &filas, 9.0);
-        self.comprobar_resumen(&bloques);
+        self.tabla("Cargas de diseño resumidas", &columnas_resumen, &filas, 9.0);
+        self.comprobar_resumen(&bloques, s);
         if let Some(meta) = &datos.cargas_meta {
             self.origen_del_libro(meta);
         }
         true
     }
 
-    fn terminaciones_y_vivas(&mut self, n: u32, bloques: &[(&str, &Sobrecarga)]) {
+    fn terminaciones_y_vivas(&mut self, n: u32, bloques: &[(&str, &Sobrecarga)], s: Sistema) {
         self.doc
             .titulo(2, &format!("{n}.1  Terminaciones y carga viva"));
+        let (carga, gamma) = (s.carga(), s.peso_unitario());
+        let titulos = [
+            con_unidad("γ", gamma),
+            con_unidad("w", carga),
+            con_unidad("ql", carga),
+        ];
+        let columnas_pesos: [Columna; 5] = [
+            ("Nivel", 4.0, Izquierda),
+            ("Terminación", 5.0, Izquierda),
+            ("Espesor (m)", 2.8, Centro),
+            (&titulos[0], 2.8, Centro),
+            (&titulos[1], 2.6, Centro),
+        ];
+        let columnas_vivas: [Columna; 3] = [
+            ("Nivel", 5.0, Izquierda),
+            ("Uso", 8.0, Izquierda),
+            (&titulos[2], 4.2, Centro),
+        ];
         let pesos: Vec<Vec<String>> = bloques
             .iter()
             .flat_map(|(nivel, b)| {
-                b.pesos.iter().map(|(que, h, gamma, w)| {
+                b.pesos.iter().map(|(que, h, peso, w)| {
                     vec![
                         (*nivel).to_owned(),
                         que.clone(),
                         dos(*h),
-                        dos(*gamma),
-                        dos(*w),
+                        gamma.dos(*peso),
+                        carga.dos(*w),
                     ]
                 })
             })
             .collect();
-        self.tabla("Peso de terminaciones", &COLUMNAS_PESOS, &pesos, 9.0);
+        self.tabla("Peso de terminaciones", &columnas_pesos, &pesos, 9.0);
         let vivas: Vec<Vec<String>> = bloques
             .iter()
             .flat_map(|(nivel, b)| {
                 b.vivas
                     .iter()
-                    .map(|(uso, ql)| vec![(*nivel).to_owned(), uso.clone(), dos(*ql)])
+                    .map(|(uso, ql)| vec![(*nivel).to_owned(), uso.clone(), carga.dos(*ql)])
             })
             .collect();
-        self.tabla("Carga viva por uso", &COLUMNAS_VIVAS, &vivas, 9.0);
+        self.tabla("Carga viva por uso", &columnas_vivas, &vivas, 9.0);
     }
 
     /// El capítulo dice con qué fórmula y con qué peso del hormigón salen las cargas: si el
     /// libro usó otros, hay que decirlo.
-    fn comprobar_resumen(&mut self, bloques: &[(&str, &Sobrecarga)]) {
+    fn comprobar_resumen(&mut self, bloques: &[(&str, &Sobrecarga)], s: Sistema) {
+        // Se compara lo guardado; las unidades solo cambian lo que se escribe.
+        let (carga, gamma) = (s.carga(), s.peso_unitario());
         for (nivel, bloque) in bloques {
             let otro = |e: &&[f64; 4]| (e[1] - PESO_DEL_HORMIGON).abs() > MITAD_DE_CENTESIMA;
             if let Some(e) = bloque.espesores.iter().find(otro) {
                 self.observaciones.push(format!(
-                    "Cargas, {}: el libro usa un peso unitario del hormigón de {} ton/m³, no de {}.",
+                    "Cargas, {}: el libro usa un peso unitario del hormigón de {} {}, no de {}.",
                     nivel.to_lowercase(),
-                    dos(e[1]),
-                    dos(PESO_DEL_HORMIGON)
+                    gamma.dos(e[1]),
+                    gamma.unidad,
+                    gamma.dos(PESO_DEL_HORMIGON)
                 ));
             }
             for (caso, qd, ql, qu) in &bloque.resumen {
                 let esperada = FACTOR_MUERTA * qd + FACTOR_VIVA * ql;
                 if (qu - esperada).abs() > TOLERANCIA_QU {
                     self.observaciones.push(format!(
-                        "Cargas, {}: el libro da qu = {} ton/m² para «{caso}» y con 1.2·qd + 1.6·ql resulta {}.",
+                        "Cargas, {}: el libro da qu = {} {} para «{caso}» y con 1.2·qd + 1.6·ql resulta {}.",
                         nivel.to_lowercase(),
-                        dos(*qu),
-                        dos(esperada)
+                        carga.dos(*qu),
+                        carga.unidad,
+                        carga.dos(esperada)
                     ));
                 }
             }
@@ -190,7 +211,11 @@ fn nombre_del_techo(techo: &Sobrecarga) -> String {
 
 /// Una fila por espesor. Se emparejan por su valor, porque los dos bloques pueden traer listas
 /// distintas; si un espesor se repite (maciza y aligerada), por su orden entre los iguales.
-fn filas_de_muerta(entrepiso: &Sobrecarga, techo: &Sobrecarga) -> Vec<Vec<String>> {
+fn filas_de_muerta(
+    entrepiso: &Sobrecarga,
+    techo: &Sobrecarga,
+    carga: Magnitud,
+) -> Vec<Vec<String>> {
     let (de_entrepiso, de_techo) = (por_espesor(entrepiso), por_espesor(techo));
     let claves: BTreeSet<_> = de_entrepiso.keys().chain(de_techo.keys()).collect();
     claves
@@ -199,8 +224,13 @@ fn filas_de_muerta(entrepiso: &Sobrecarga, techo: &Sobrecarga) -> Vec<Vec<String
             let (e, t) = (de_entrepiso.get(clave), de_techo.get(clave));
             let [h, _, propio, _] = *e.or(t)?;
             let muerta =
-                |fila: Option<&&[f64; 4]>| fila.map_or_else(|| "—".to_owned(), |x| dos(x[3]));
-            Some(vec![centimetros(*h), dos(*propio), muerta(e), muerta(t)])
+                |fila: Option<&&[f64; 4]>| fila.map_or_else(|| "—".to_owned(), |x| carga.dos(x[3]));
+            Some(vec![
+                centimetros(*h),
+                carga.dos(*propio),
+                muerta(e),
+                muerta(t),
+            ])
         })
         .collect()
 }

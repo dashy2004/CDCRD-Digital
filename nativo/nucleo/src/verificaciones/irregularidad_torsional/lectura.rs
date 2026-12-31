@@ -22,10 +22,14 @@ pub(super) struct FilaPiso {
     pub d_prom: Value,
     /// Dmax/Dprom (2.10.8.1.13 Ec. 30); `None` si no se puede calcular.
     pub cit: Option<f64>,
+    /// Por qué no hay CIT, si no lo hay.
+    pub motivo: &'static str,
 }
 
-pub(super) const MOTIVO_SIN_CIT: &str = "deriva maxima/promedio ausente, no finita o promedio no \
+const MOTIVO_SIN_CIT: &str = "deriva maxima/promedio ausente, no finita o promedio no \
      positivo: CIT indefinido (2.10.8.1.13)";
+const MOTIVO_CRUZADA: &str = "deriva maxima menor que la promedio: los valores estan \
+     intercambiados o mal leidos; CIT indefinido (2.10.8.1.13)";
 
 impl FilaPiso {
     fn base(&self) -> Value {
@@ -44,7 +48,7 @@ impl FilaPiso {
             Some(cit) => fila["CIT"] = num(cit)?,
             None => {
                 fila["CIT"] = Value::Null;
-                fila["motivo"] = json!(MOTIVO_SIN_CIT);
+                fila["motivo"] = json!(self.motivo);
             }
         }
         Ok(fila)
@@ -101,11 +105,21 @@ fn direccion_del_resultado(renglon: &Objeto) -> Res<String> {
     }
 }
 
-fn cit(renglon: &Objeto) -> Option<f64> {
-    let d_prom = flotante_de(renglon.get("d_prom"))?;
-    let d_max = flotante_de(renglon.get("d_max"))?;
+/// Dmax/Dprom, o el motivo por el que no se puede calcular. Una máxima menor que su promedio
+/// no existe: con los valores intercambiados saldría un CIT menor que 1 y un CUMPLE falso.
+fn cit(renglon: &Objeto) -> Result<f64, &'static str> {
+    let leidos = flotante_de(renglon.get("d_prom")).zip(flotante_de(renglon.get("d_max")));
+    let Some((d_prom, d_max)) = leidos else {
+        return Err(MOTIVO_SIN_CIT);
+    };
     let valido = d_prom.is_finite() && d_max.is_finite() && d_prom > 0.0 && d_max >= 0.0;
-    valido.then_some(d_max / d_prom)
+    if !valido {
+        return Err(MOTIVO_SIN_CIT);
+    }
+    if d_max < d_prom {
+        return Err(MOTIVO_CRUZADA);
+    }
+    Ok(d_max / d_prom)
 }
 
 /// Solo cuentan los renglones cuya dirección coincide con la del caso
@@ -124,6 +138,7 @@ pub(super) fn leer_derivas(entrada: &Objeto) -> Res<Derivas> {
             d_max: copia(renglon.get("d_max")),
             d_prom: copia(renglon.get("d_prom")),
             cit: None,
+            motivo: MOTIVO_SIN_CIT,
         };
         match del_caso {
             None => derivas
@@ -133,7 +148,10 @@ pub(super) fn leer_derivas(entrada: &Objeto) -> Res<Derivas> {
                 .descartados
                 .push(fila.descartada("resultado en direccion ortogonal al caso; 2.10.7.2")),
             Some(_) => {
-                fila.cit = cit(renglon);
+                match cit(renglon) {
+                    Ok(valor) => fila.cit = Some(valor),
+                    Err(motivo) => fila.motivo = motivo,
+                }
                 derivas.pisos.push(fila);
             }
         }

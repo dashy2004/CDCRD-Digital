@@ -10,8 +10,9 @@ decimal), mismos textos y números idénticos.
 
 Si el Python lanza `ErrorDeHoja`, el Rust debe dar el mismo mensaje. Si el Python se cae
 con otra excepción o devuelve algo que no cabe en JSON, el Rust debe dar un error. Las
-demás diferencias admitidas son las de `MAS_ESTRICTO`, y se cuentan aparte. Los archivos
-con bytes alterados al azar solo comprueban que el Rust no se cae.
+demás diferencias admitidas son las de `MAS_ESTRICTO`, los niveles del Art. 38 sin una
+relación (`ILEGIBLE`) y los lógicos y fechas de un .xls (`TIPOS_XLS`), y se cuentan aparte.
+Los archivos con bytes alterados al azar solo comprueban que el Rust no se cae.
 
 Uso: py nativo/pruebas/paridad_hojas.py [--casos 1800] [--semilla 2026] [--exe leer_hojas.exe]
      [--excel] [--ver-rotos]
@@ -116,6 +117,8 @@ def mutar(libro, rng, ext):
 
 # ------------------------------------------------------------------ motor en Python
 def _volcado(v):
+    if v is fx.ERROR_DE_CELDA:          # sin valor en los dos motores
+        return None
     if isinstance(v, (datetime.datetime, datetime.date, datetime.time)):
         return {"fecha": str(v), "corta": v.strftime("%d/%m/%Y")}
     if isinstance(v, datetime.timedelta):
@@ -267,7 +270,10 @@ def igual(a, b):
     return a == b
 
 
-ILEGIBLE = "nivel del Art. 38 con una relación que no es un número: Rust lo conserva sin valor y el Python lo salta"
+ILEGIBLE = ("nivel del Art. 38 con una relación que no es un número o que falta al final de la fila: "
+            "Rust lo conserva sin valor y el Python lo salta")
+TIPOS_XLS = ("libro .xls con lógicos o fechas: Rust los entrega con su tipo y el Python (xlrd), "
+             "como 1 o 0 y como número de serie; no se comparan sus funciones")
 RELACIONES = ("rx1", "rx2", "ry1", "ry2")
 
 
@@ -288,6 +294,24 @@ def sin_ilegibles(v):
             salida[clave], n = sin_ilegibles(x)
             quitados += n
     return salida, quitados
+
+
+def solo_tipos_de_xls(python, rust):
+    """Si los dos volcados de un .xls solo difieren en lógicos y fechas, y hay alguno."""
+    vistos = [0]
+
+    def igual_salvo_tipos(a, b):
+        if isinstance(b, bool) and type(a) in (int, float) and a == int(b):
+            vistos[0] += 1
+            return True
+        if isinstance(b, dict) and "fecha" in b and type(a) is float:
+            vistos[0] += 1
+            return True
+        if isinstance(a, list) and isinstance(b, list):
+            return len(a) == len(b) and all(map(igual_salvo_tipos, a, b))
+        return igual(a, b)
+
+    return igual_salvo_tipos(python, rust) and vistos[0] > 0
 
 
 def diferencia(python, rust, admitidas):
@@ -359,6 +383,10 @@ def main():
                     print(ruta.name, que, str(celdas)[:200], str(rust["celdas"])[:200], sep="\n  ")
                 continue
             cuenta["comparaciones"] += 1
+            if (ruta.suffix == ".xls" and estado == "ok" and "ok" in rust["celdas"]
+                    and solo_tipos_de_xls(celdas, rust["celdas"]["ok"])):
+                admitidas[TIPOS_XLS] += 1
+                continue
             d = diferencia((estado, celdas), rust["celdas"], admitidas)
             if d:
                 fallos.append("%s celdas:%s" % (ruta.name, d))
@@ -382,7 +410,7 @@ def main():
     for clave in sorted(cuenta):
         print("%7d  %s" % (cuenta[clave], clave))
     for motivo, n in admitidas.items():
-        print("%7d  admitidas (Rust más estricto): %s" % (n, motivo))
+        print("%7d  admitidas: %s" % (n, motivo))
     print("\n%d diferencias" % len(fallos))
     for f in fallos[:25]:
         print("- " + f)

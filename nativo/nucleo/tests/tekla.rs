@@ -323,6 +323,114 @@ fn la_lectura_se_puede_leer_sin_la_memoria() {
     assert_eq!(t.tornillos.as_deref().map(<[_]>::len), Some(0));
     let grupos = t.por_grupo().unwrap();
     assert_eq!(grupos.len(), 3);
-    assert_eq!((grupos[1].conjuntos, grupos[1].peso_kg), (3, Some(1500.0)));
+    assert_eq!(
+        (grupos[1].conjuntos, grupos[1].peso_kg),
+        (Some(3), Some(1500.0))
+    );
     assert_eq!(grupos[2].clave, None);
+}
+
+#[test]
+fn una_cantidad_que_falta_sale_con_raya_y_no_como_cero() {
+    let mut sin = lectura();
+    for lista in ["perfiles", "materiales"] {
+        let fila = sin[lista][0].as_object_mut().unwrap();
+        fila.remove("cantidad");
+    }
+    sin["conjuntos"][0]["cantidad"] = Value::Null;
+    sin["soldaduras"][0]["cantidad"] = Value::Null;
+    let g = generar("tekla-sin-cantidad", &sin).unwrap();
+    let t = texto(&g);
+    hay(
+        &t,
+        &[
+            "W10X33|A992|—|50.00|2,455.0|49.1|",
+            "Total||—|84.00|3,385.8||",
+            "A992|—|2,455.0|68.5|",
+            "Cercha 1|—|1,600.0|44.7|",
+            "Total|—|3,582.0|100.0|",
+            "C/1|—|1,600.0|",
+            "bisel simple|6|ninguna|—|taller|—|3.60|—|",
+            // Las que sí traen su cantidad no cambian.
+            "HSS6X6X1/4|A500|4|",
+            "Correas|3|1,500.0|",
+        ],
+    );
+    for cero in ["W10X33|A992|0|", "A992|0|", "Cercha 1|0|", "|taller|0|"] {
+        assert!(!t.contains(cero), "sobra «{cero}» en:\n{t}");
+    }
+    let propias = del_modelo(&g);
+    hay(
+        &propias,
+        &[
+            "a 1 fila(s) de perfiles les falta la cantidad",
+            "a 1 fila(s) de materiales les falta la cantidad",
+            "a 1 fila(s) de conjuntos les falta la cantidad",
+            "a 1 fila(s) de soldaduras les falta la cantidad",
+        ],
+    );
+    // Sin total no hay con qué comparar: no se inventa un descuadre.
+    assert!(!propias.contains("no cuadra"), "{propias}");
+}
+
+#[test]
+fn una_suma_de_cantidades_que_no_cabe_no_da_un_total() {
+    let mut enorme = lectura();
+    enorme["perfiles"][0]["cantidad"] = json!(u64::MAX);
+    let g = generar("tekla-desborde", &enorme).unwrap();
+    hay(&texto(&g), &["Total||—|84.00|3,385.8||"]);
+    hay(
+        &del_modelo(&g),
+        &["la suma de las cantidades de perfiles no cabe en un entero"],
+    );
+}
+
+/// Un índice con las fotos dadas, escrito en `ruta` dentro de la carpeta.
+fn indice_de_fotos(c: &Carpeta, ruta: &str, archivos: &[&str]) {
+    let vistas: Vec<Value> = archivos
+        .iter()
+        .map(|a| json!({"archivo": a, "titulo": format!("Foto de {a}"), "tipo": "3d"}))
+        .collect();
+    let indice = json!({"contrato": "vistas/1", "vistas": vistas, "no_hechas": []});
+    c.escribir(ruta, &indice.to_string());
+}
+
+#[test]
+fn una_foto_con_carpeta_en_el_nombre_no_se_abre() {
+    let c = Carpeta::nueva("tekla-fotos-fuera");
+    let mut con_fotos = lectura();
+    con_fotos["vistas"] = json!("vistas.json");
+    let fuera = ["../../fuera.png", "C:\\fotos\\otra.png", "sub/dentro.png"];
+    indice_de_fotos(&c, "vistas.json", &fuera);
+    let g = generar_en(&c, &con_fotos).unwrap();
+    // Cada una deja su pie, con el espacio reservado.
+    hay(
+        &texto(&g),
+        &["Vistas del modelo", "Foto de ../../fuera.png"],
+    );
+    let todas = g.observaciones.join("\n");
+    for archivo in fuera {
+        let aviso = format!("la foto «{archivo}» del índice no es un nombre de archivo");
+        hay(&todas, &[aviso.as_str()]);
+        // No se llegó a buscar en el disco.
+        assert!(
+            !todas.contains(&format!("{archivo}» indicada en memoria.json")),
+            "{todas}"
+        );
+    }
+}
+
+#[test]
+fn un_indice_de_fotos_con_carpeta_en_el_nombre_no_se_lee() {
+    let c = Carpeta::nueva("tekla-indice-fuera");
+    std::fs::create_dir_all(c.0.join("sub")).unwrap();
+    indice_de_fotos(&c, "sub/vistas.json", &["general.png"]);
+    for nombre in ["sub/vistas.json", "../vistas.json", "C:\\vistas.json"] {
+        let mut con_fotos = lectura();
+        con_fotos["vistas"] = json!(nombre);
+        let g = generar_en(&c, &con_fotos).unwrap();
+        assert!(!texto(&g).contains("Vistas del modelo"), "{nombre}");
+        let aviso = format!("el índice de fotos «{nombre}» no es un nombre de archivo");
+        hay(&del_modelo(&g), &[aviso.as_str()]);
+    }
 }

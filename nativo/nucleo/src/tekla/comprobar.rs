@@ -7,7 +7,7 @@
 //! redondeadas; el sólido lleva el espesor nominal y las esquinas vivas. Por eso el neto de un
 //! tubo puede superar al de catálogo.
 
-use super::{suma, Perfil, Placa, Tekla};
+use super::{suma, suma_de_cuentas, Perfil, Placa, Tekla};
 
 /// Los pesos se guardan al gramo: cada fila puede apartarse medio gramo de su valor.
 const MEDIO_GRAMO: f64 = 0.0005;
@@ -118,13 +118,12 @@ impl Tekla {
         let placas = self.placas.as_deref();
         let piezas = perfiles.zip(placas);
         let filas_de_piezas = piezas.map_or(0, |(pf, pl)| pf.len() + pl.len());
-        let cantidad_de_piezas = piezas.map(|(pf, pl)| {
-            let total: u64 = pf
-                .iter()
-                .map(|p| p.cantidad)
-                .chain(pl.iter().map(|p| p.cantidad))
-                .sum();
-            total as f64
+        // Con una cantidad que falta no hay total que comparar.
+        let cantidad_de_piezas = piezas.and_then(|(pf, pl)| {
+            let de_perfiles = pf.iter().map(|p| p.cantidad);
+            cuenta(suma_de_cuentas(
+                de_perfiles.chain(pl.iter().map(|p| p.cantidad)),
+            ))
         });
         let de_lista = |que, suma, total, filas, decimales| Cierre {
             que,
@@ -192,7 +191,7 @@ impl Tekla {
                 "La cantidad de conjuntos",
                 hay(
                     self.conjuntos.is_none(),
-                    cuenta(Some(conjuntos.iter().map(|c| c.cantidad).sum())),
+                    cuenta(suma_de_cuentas(conjuntos.iter().map(|c| c.cantidad))),
                 ),
                 cuenta(r.conjuntos),
                 0,
@@ -200,16 +199,14 @@ impl Tekla {
             ),
             de_lista(
                 "La cantidad de soldaduras",
-                soldaduras.map(|s| s.iter().map(|x| x.cantidad).sum::<u64>() as f64),
+                soldaduras.and_then(|s| cuenta(suma_de_cuentas(s.iter().map(|x| x.cantidad)))),
                 cuenta(r.soldaduras),
                 0,
                 0,
             ),
             de_lista(
                 "La cantidad de tornillos",
-                tornillos
-                    .and_then(|t| t.iter().map(|x| x.cantidad).sum::<Option<u64>>())
-                    .map(|n| n as f64),
+                tornillos.and_then(|t| cuenta(suma_de_cuentas(t.iter().map(|x| x.cantidad)))),
                 cuenta(r.tornillos),
                 0,
                 0,
@@ -223,6 +220,39 @@ impl Tekla {
             ),
         ];
         cierres.iter().filter_map(Cierre::aviso).collect()
+    }
+
+    /// Las listas con una cantidad que falta, o cuya suma no cabe: salen como «—» y su total
+    /// tampoco se da.
+    pub fn cantidades_sin_total(&self) -> Vec<String> {
+        fn de<T>(
+            que: &str,
+            lista: Option<&[T]>,
+            cantidad: fn(&T) -> Option<u64>,
+        ) -> Option<String> {
+            let lista = lista?;
+            let faltan = lista.iter().filter(|x| cantidad(x).is_none()).count();
+            if faltan > 0 {
+                return Some(format!(
+                    "a {faltan} fila(s) de {que} les falta la cantidad: salen como «—», y el total que depende \
+                     de ellas también"
+                ));
+            }
+            suma_de_cuentas(lista.iter().map(cantidad))
+                .is_none()
+                .then(|| format!("la suma de las cantidades de {que} no cabe en un entero: el total sale como «—»"))
+        }
+        [
+            de("perfiles", self.perfiles.as_deref(), |p| p.cantidad),
+            de("placas", self.placas.as_deref(), |p| p.cantidad),
+            de("materiales", self.materiales.as_deref(), |m| m.cantidad),
+            de("fases", self.fases.as_deref(), |f| f.cantidad),
+            de("soldaduras", self.soldaduras.as_deref(), |s| s.cantidad),
+            de("conjuntos", self.conjuntos.as_deref(), |c| c.cantidad),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
     }
 
     /// Las filas de perfiles cuyo peso neto supera al de catálogo más de lo que su geometría

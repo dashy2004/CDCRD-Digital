@@ -221,7 +221,7 @@ fn titulo_de(hoja: &Hoja) -> Option<String> {
 
 fn esta_vacia(c: &Celda) -> bool {
     match c {
-        Celda::Vacia => true,
+        Celda::Vacia | Celda::Error => true,
         Celda::Texto(s) => recortar(s).is_empty(),
         _ => false,
     }
@@ -368,7 +368,7 @@ fn numero_de(celda: &Celda) -> Option<f64> {
 /// El texto que daría la API: el libro guarda como número un nombre que parece un número.
 fn como_texto(celda: &Celda) -> String {
     match celda {
-        Celda::Vacia => String::new(),
+        Celda::Vacia | Celda::Error => String::new(),
         Celda::Entero(i) => i.to_string(),
         Celda::Real(x) if x.fract() == 0.0 && x.abs() < 1e15 => format!("{x:.0}"),
         Celda::Real(x) => real_como_texto(*x),

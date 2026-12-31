@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use super::bloque::origen;
+use super::numeros::{Magnitud, Sistema};
 use super::piezas::Columna;
 use super::{Generador, ANCHO_CM};
 use crate::docx::{estilo, Alineacion, Borde, Celda, Fila, Parrafo, Tabla, Trazo};
@@ -121,11 +122,13 @@ impl Generador<'_> {
                  9.5.3.3 para losas en dos direcciones.",
             );
         }
-        self.parrafo(
+        let momento = self.sistema().momento_por_metro();
+        self.parrafo(&format!(
             "Para cada nivel se presenta una tabla con la geometría, la carga última, los momentos y la armadura de \
-             vano de cada losa y, a continuación, la armadura negativa sobre los apoyos. Los momentos están en ton·m/m \
+             vano de cada losa y, a continuación, la armadura negativa sobre los apoyos. Los momentos están en {} \
              y la armadura dispuesta es la que entrega el programa.",
-        );
+            momento.unidad
+        ));
         let niveles = &self.datos.niveles;
         for (i, nivel) in niveles.iter().enumerate() {
             self.nivel_de_losas(&format!("{n}.{}", i + 1), nivel);
@@ -140,10 +143,13 @@ impl Generador<'_> {
         };
         self.doc.titulo(2, &format!("{numero}  {nombre}"));
         self.ficha_del_nivel(&nv.meta);
+        let s = self.sistema();
+        let momento = s.momento_por_metro();
+        let de_carga = format!("qu ({})", s.carga_de_losa().unidad);
         self.tabla(
             &format!("{nombre} — geometría, carga, momentos y armadura de vano"),
-            &COLUMNAS_LOSAS,
-            &filas_de_losas(nv),
+            &columnas_de_losas(&de_carga),
+            &filas_de_losas(nv, s),
             7.5,
         );
         self.nota(
@@ -155,18 +161,29 @@ impl Generador<'_> {
                 "{nombre} — armadura negativa sobre apoyos, dirección {direccion} ({} bordes)",
                 apoyos.len()
             );
-            self.tabla(&titulo, &COLUMNAS_APOYOS, &filas_de_apoyos(apoyos), 7.5);
+            let filas = filas_de_apoyos(apoyos, momento);
+            self.tabla(&titulo, &COLUMNAS_APOYOS, &filas, 7.5);
         }
-        self.nota("Mu: momento de diseño del borde, a partir de los de las dos losas que concurren (ton·m/m). \
-             DAs: acero sobre el apoyo con el que el programa elige la barra dispuesta.");
+        self.nota(&format!(
+            "Mu: momento de diseño del borde, a partir de los de las dos losas que concurren ({}). \
+             DAs: acero sobre el apoyo con el que el programa elige la barra dispuesta.",
+            momento.unidad
+        ));
     }
 
     fn ficha_del_nivel(&mut self, m: &Meta) {
         let programa = herramienta(m);
+        // El listado da f'c en kg/cm² y fy en ton/cm². En MPa, f'c lleva un decimal más.
+        let s = self.sistema();
+        let (tension, fluencia) = (s.tension(), s.fluencia());
         let materiales = format!(
-            "f'c = {} kg/cm² · fy = {} ton/cm²",
-            m.fc.as_deref().unwrap_or(FALTA),
-            m.fy.as_deref().unwrap_or(FALTA)
+            "f'c = {} {} · fy = {} {}",
+            m.fc.as_deref()
+                .map_or_else(|| FALTA.to_owned(), |fc| tension.de_texto(fc, 1)),
+            tension.unidad,
+            m.fy.as_deref()
+                .map_or_else(|| FALTA.to_owned(), |fy| fluencia.de_texto(fy, 0)),
+            fluencia.unidad
         );
         let campos = [
             ("Programa", Some(programa.as_str())),
@@ -254,21 +271,25 @@ impl Generador<'_> {
     }
 }
 
-const COLUMNAS_LOSAS: [Columna; 13] = [
-    ("Losa", 0.9, Centro),
-    ("Lx (m)", 1.1, Centro),
-    ("Ly (m)", 1.1, Centro),
-    ("Cond.", 1.0, Centro),
-    ("h (m)", 1.0, Centro),
-    ("Tipo", 0.9, Centro),
-    ("qu (t/m²)", 1.3, Centro),
-    ("Mfx", 1.2, Centro),
-    ("Mfy", 1.2, Centro),
-    ("−Msx", 1.2, Centro),
-    ("−Msy", 1.2, Centro),
-    ("Acero X", 2.6, Centro),
-    ("Acero Y", 2.6, Centro),
-];
+/// Las columnas de la tabla de un nivel; `de_carga` es el título de la carga última, con su
+/// unidad.
+fn columnas_de_losas(de_carga: &str) -> [Columna<'_>; 13] {
+    [
+        ("Losa", 0.9, Centro),
+        ("Lx (m)", 1.1, Centro),
+        ("Ly (m)", 1.1, Centro),
+        ("Cond.", 1.0, Centro),
+        ("h (m)", 1.0, Centro),
+        ("Tipo", 0.9, Centro),
+        (de_carga, 1.3, Centro),
+        ("Mfx", 1.2, Centro),
+        ("Mfy", 1.2, Centro),
+        ("−Msx", 1.2, Centro),
+        ("−Msy", 1.2, Centro),
+        ("Acero X", 2.6, Centro),
+        ("Acero Y", 2.6, Centro),
+    ]
+}
 
 const COLUMNAS_APOYOS: [Columna; 8] = [
     ("Borde", 1.7, Centro),
@@ -281,7 +302,7 @@ const COLUMNAS_APOYOS: [Columna; 8] = [
     ("Disponer", 3.3, Centro),
 ];
 
-fn filas_de_losas(nv: &Nivel) -> Vec<Vec<String>> {
+fn filas_de_losas(nv: &Nivel, s: Sistema) -> Vec<Vec<String>> {
     let con_acero = nv.ax.keys().chain(nv.ay.keys());
     let ids: BTreeSet<u32> = nv
         .esp
@@ -290,17 +311,21 @@ fn filas_de_losas(nv: &Nivel) -> Vec<Vec<String>> {
         .chain(con_acero)
         .copied()
         .collect();
-    ids.into_iter().map(|id| fila_de_losa(nv, id)).collect()
+    ids.into_iter().map(|id| fila_de_losa(nv, id, s)).collect()
 }
 
 /// Geometría y carga salen del listado, que es con lo que se calcularon los momentos; el
-/// `.DL` solo cubre las losas que no están en él.
-fn fila_de_losa(nv: &Nivel, id: u32) -> Vec<String> {
+/// `.DL` solo cubre las losas que no están en él. La carga y los momentos llegan escritos por el
+/// listado: se convierten al imprimir, sin tocar lo leído.
+fn fila_de_losa(nv: &Nivel, id: u32, s: Sistema) -> Vec<String> {
+    let (carga, momento) = (s.carga_de_losa(), s.momento_por_metro());
     let (e, m) = (nv.esp.get(&id), nv.mom.get(&id));
     let primero = |a: Option<&String>, b: Option<&String>| {
         a.or(b).cloned().unwrap_or_else(|| FALTA.to_owned())
     };
-    let del_momento = |campo: fn(&crate::losas::Momentos) -> &String| primero(m.map(campo), None);
+    let del_listado = |campo: fn(&crate::losas::Momentos) -> &String| primero(m.map(campo), None);
+    let del_momento =
+        |campo: fn(&crate::losas::Momentos) -> &String| momento.de_texto(&del_listado(campo), 0);
     let condicion = e
         .map(|e| e.cond.replace("id", "1D"))
         .filter(|c| !c.is_empty());
@@ -313,8 +338,11 @@ fn fila_de_losa(nv: &Nivel, id: u32) -> Vec<String> {
         primero(m.map(|m| &m.ly), e.map(|e| &e.ly)),
         condicion.unwrap_or_else(|| FALTA.to_owned()),
         primero(espesor.as_ref(), e.map(|e| &e.h)),
-        del_momento(|m| &m.tipo),
-        primero(m.map(|m| &m.q), nv.carga.get(&id).map(|c| &c.qu)),
+        del_listado(|m| &m.tipo),
+        carga.de_texto(
+            &primero(m.map(|m| &m.q), nv.carga.get(&id).map(|c| &c.qu)),
+            0,
+        ),
         del_momento(|m| &m.mfx),
         del_momento(|m| &m.mfy),
         del_momento(|m| &m.msx),
@@ -325,12 +353,12 @@ fn fila_de_losa(nv: &Nivel, id: u32) -> Vec<String> {
 }
 
 /// Los bordes en dos mitades, una al lado de la otra.
-fn filas_de_apoyos(apoyos: &[Apoyo]) -> Vec<Vec<String>> {
+fn filas_de_apoyos(apoyos: &[Apoyo], momento: Magnitud) -> Vec<Vec<String>> {
     let (izquierda, derecha) = apoyos.split_at(apoyos.len().div_ceil(2));
     let celdas = |a: Option<&Apoyo>| match a {
         Some(a) => [
             format!("{}–{}", a.i, a.j),
-            a.mu.clone(),
+            momento.de_texto(&a.mu, 0),
             a.acero_adicional.clone(),
             a.barra.clone(),
         ],

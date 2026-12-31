@@ -41,6 +41,17 @@ columna.borde_perpendicular_a: "X" o "Y", la direccion que choca con el borde.
 
 Un numero fuera de RANGOS se rechaza: casi siempre viene en otra unidad.
 
+Presion de servicio: P/A + M/S mientras toda la base este en compresion. Con
+levantamiento y excentricidad en una sola direccion se usa el contacto parcial,
+2P / (3 b (lado/2 - e)); si la resultante cae fuera (e >= lado/2) no hay
+equilibrio y es NO CUMPLE. Con levantamiento y excentricidad en las dos
+direcciones el modelo no alcanza: INCOMPLETO, o NO CUMPLE si la presion lineal,
+que es menor que la real, ya supera la admisible.
+
+Flexion: el acero sale de phi Mn = phi As fy (d - a/2) con a = As fy / (0.85 f'c b).
+phi = 0.90 exige seccion controlada por traccion (ACI 318-19 21.2.2); si no lo
+esta con el mayor entre el acero requerido y el provisto, queda INCOMPLETO.
+
 Limites: la carga ultima se reparte uniforme (Pu/A).
   - Con momentos, un chequeo de resistencia que cumpliria queda INCOMPLETO; uno
     que no cumple se mantiene.
@@ -59,7 +70,10 @@ from copy import deepcopy
 from pathlib import Path
 
 PHI_CORTE = 0.75      # ACI 318-19 Tabla 21.2.1
-PHI_FLEXION = 0.90    # ACI 318-19 Tabla 21.2.1
+PHI_FLEXION = 0.90    # ACI 318-19 Tabla 21.2.1, solo con seccion controlada por traccion
+BLOQUE = 0.85         # tension del bloque de compresion sobre f'c, ACI 318-19 22.2.2.4.1
+EPSILON_CU = 0.003    # deformacion ultima del hormigon, ACI 318-19 22.2.2.1
+ES_MPA = 200000.0     # modulo del acero, ACI 318-19 20.2.2.2
 RAIZ_FC_MAX = 8.3     # MPa, tope de raiz(f'c) en cortante: CDCRD T5 5.6.9.12, p. 351, y 5.6.10.10, p. 358
 LAMBDA = 1.0          # hormigon de peso normal, ACI 318-19 19.2.4.3
 ALFA_S = {"interior": 40, "borde": 30, "esquina": 20}   # ACI 318-19 22.6.5.3
@@ -73,6 +87,14 @@ MOTIVO_EXCENTRICA = ("Columna en borde o esquina: el volado y la presion no son 
                      "centrada, que es lo unico que este modelo calcula.")
 MOTIVO_TRANSFERENCIA = ("Columna en borde o esquina: falta el momento transferido por excentricidad "
                         "del cortante (ACI 318-19 8.4.4.2).")
+MOTIVO_NO_ALCANZA = ("La seccion no alcanza a flexion: Mu supera lo que el bloque de compresion puede "
+                     "equilibrar con cualquier acero; aumente el peralte.")
+MOTIVO_NO_CONTROLADA = ("Con el mayor entre el acero requerido y el provisto la seccion no queda controlada "
+                        "por traccion (et < ety + 0.003): phi = 0.90 no vale (ACI 318-19 21.2.2).")
+MOTIVO_SIN_EQUILIBRIO = ("La resultante cae en el borde o fuera de la zapata (e >= lado/2): no hay "
+                         "equilibrio con el suelo en compresion.")
+MOTIVO_BIAXIAL = ("Hay levantamiento con excentricidad en las dos direcciones: la presion lineal no vale "
+                  "y este modelo no calcula el contacto parcial biaxial; la real es mayor.")
 RUTA_FS = Path(__file__).resolve().parents[2] / "datos" / "machine" / "seguridad_cimentaciones.json"
 
 
@@ -110,13 +132,47 @@ def _chk(nombre, demanda, capacidad, unidad, clausula, mayor_es_peor=True):
     }
 
 
-def _acero(eje, z, qu, voladizo, ancho, d, h, fy):
-    """Acero a flexion en la cara de la columna: calculado, minimo, requerido y provisto (mm2)."""
+def _beta_1(fc):
+    """Relacion a/c del bloque de compresion, ACI 318-19 Tabla 22.2.2.4.3."""
+    if fc <= 28.0:
+        return 0.85
+    if fc >= 55.0:
+        return 0.65
+    return 0.85 - 0.05 * (fc - 28.0) / 7.0
+
+
+def _acero_por_resistencia(Mu, b, d, fc, fy):
+    """As (mm2) que da phi As fy (d - a/2) = Mu con a = As fy / (0.85 f'c b); b y d en mm.
+
+    Forma cerrada de la cuadratica. None si no tiene solucion: la seccion no alcanza.
+    """
+    Rn = Mu * 1e6 / (PHI_FLEXION * b * d * d)
+    discriminante = 1.0 - 2.0 * Rn / (BLOQUE * fc)
+    if discriminante < 0:
+        return None
+    return BLOQUE * fc * b * d / fy * (1.0 - math.sqrt(discriminante))
+
+
+def _controlada_por_traccion(As, b, d, fc, fy):
+    """ACI 318-19 21.2.2: et >= ety + 0.003, con c = a / beta_1; b y d en mm."""
+    c = As * fy / (BLOQUE * fc * b) / _beta_1(fc)
+    return c <= d * EPSILON_CU / (2.0 * EPSILON_CU + fy / ES_MPA)
+
+
+def _acero(eje, z, qu, voladizo, ancho, d, h, fc, fy):
+    """Acero a flexion en la cara de la columna: calculado, minimo, requerido y provisto (mm2).
+
+    As y As_req son None si la seccion no alcanza con ningun acero.
+    """
     Mu = qu * ancho * voladizo * voladizo / 2.0
-    As = Mu * 1e6 / (PHI_FLEXION * fy * 0.95 * d * 1000.0)     # brazo jd~0.95d
+    b, d_mm = ancho * 1000.0, d * 1000.0
+    As = _acero_por_resistencia(Mu, b, d_mm, fc, fy)
     As_min = 0.0018 * ancho * 1000.0 * h * 1000.0
+    As_req = None if As is None else max(As, As_min)
+    provisto = z.get("As_provisto_" + eje + "_mm2")
+    controlada = As_req is not None and _controlada_por_traccion(max(As_req, provisto or 0.0), b, d_mm, fc, fy)
     return {"eje": eje, "voladizo": voladizo, "ancho": ancho, "Mu": Mu, "As": As, "As_min": As_min,
-            "As_req": max(As, As_min), "As_provisto": z.get("As_provisto_" + eje + "_mm2")}
+            "As_req": As_req, "As_provisto": provisto, "controlada": controlada}
 
 
 def _cortante_una_direccion(a, qu, d, raiz):
@@ -129,6 +185,9 @@ def _cortante_una_direccion(a, qu, d, raiz):
                            "la columna, cae fuera de la zapata; este modelo no puede verificarla.")
     declarado = a["As_provisto"] is not None
     area = a["As_provisto"] if declarado else a["As_req"]
+    if area is None:
+        return _incompleto(nombre, None, None, "kN", clausula, "La seccion no alcanza a flexion y no se "
+                           "declaro As_provisto_%s_mm2: no hay acero con que estimar la cuantia." % a["eje"])
     rho = area / (a["ancho"] * d * 1e6)
     vc = min(0.66 * rho ** (1.0 / 3.0), 0.42) * LAMBDA * raiz     # MPa
     ch = _chk(nombre, qu * a["ancho"] * xv, PHI_CORTE * vc * a["ancho"] * d * 1000.0, "kN", clausula)
@@ -292,6 +351,8 @@ def _flexion(a, ancho):
     """As requerido contra provisto en la cara de la columna."""
     nombre = "Flexion direccion " + a["eje"] + " (As requerido vs provisto)"
     clausula = "ACI 318-19 22.2 / As_min CDCRD T5 5.8.15.1, p. 384; ACI 318-19 8.6.1.1"
+    if a["As_req"] is None:
+        return _flexion_que_no_alcanza(a, nombre, clausula)
     if a["As_provisto"] is None:
         ch = _incompleto(nombre, round(a["As_req"], 1), None, "mm2", clausula,
                          "No se declaro As_provisto_" + a["eje"] + "_mm2; no se puede verificar flexion.")
@@ -303,6 +364,26 @@ def _flexion(a, ancho):
     ch["As_requerido_mm2"] = round(a["As_req"], 0)
     ch["gobierna"] = "As_min" if a["As_min"] >= a["As"] else "flexion"
     ch["opciones_armado"] = _armados(a["As_req"], ancho)
+    if a["controlada"]:
+        return ch
+    # Lo que ya no cumple sigue sin cumplir; lo demas no se da por bueno con phi = 0.90.
+    if ch["estado"] == "INCOMPLETO":
+        ch["motivo"] = ch["motivo"] + " " + MOTIVO_NO_CONTROLADA
+        return ch
+    return _sin_conformidad(ch, MOTIVO_NO_CONTROLADA)
+
+
+def _flexion_que_no_alcanza(a, nombre, clausula):
+    """Renglon NO CUMPLE de una seccion que ningun acero hace alcanzar."""
+    provisto = None if a["As_provisto"] is None else round(a["As_provisto"], 6)
+    ch = _incompleto(nombre, None, provisto, "mm2", clausula, MOTIVO_NO_ALCANZA)
+    ch["estado"] = "NO CUMPLE"
+    ch["Mu_kNm"] = round(a["Mu"], 1)
+    ch["As_calculado_mm2"] = None
+    ch["As_minimo_mm2"] = round(a["As_min"], 0)
+    ch["As_requerido_mm2"] = None
+    ch["gobierna"] = "flexion"
+    ch["opciones_armado"] = []
     return ch
 
 
@@ -323,12 +404,47 @@ def _resistencia(v):
                                          None, None, "mm2", "CDCRD T5 5.14.10.1", motivo))
             continue
         d = v["d_" + eje]
-        a = _acero(eje, v, qu, (lado - c) / 2.0, ancho, d, v["h"], v["fy"])
+        a = _acero(eje, v, qu, (lado - c) / 2.0, ancho, d, v["h"], v["fc"], v["fy"])
         cortes.append(_cortante_una_direccion(a, qu, d, v["raiz"]))
         flexiones.append(_flexion(a, ancho))
     momentos = _motivo_momentos(v)
     return [_sin_conformidad(ch, momentos)
             for ch in cortes + [_punzonamiento(v, bordes, sin_ubicar)] + flexiones]
+
+
+def _contacto(P, Mx, My, B, L):
+    """Presion maxima de contacto con P > 0 y los momentos de servicio: (clase, presion).
+
+    "total": toda la base en compresion, P/A + M/S.
+    "parcial": levantamiento con excentricidad en una sola direccion, 2P / (3 b (lado/2 - e)).
+    "sin_equilibrio": la resultante cae en el borde o fuera (e >= lado/2); sin presion.
+    "biaxial": levantamiento con excentricidad en las dos; la presion es la lineal, menor que la real.
+    """
+    A = B * L
+    Sx = L * B * B / 6.0      # flexion alrededor de Y (momento My) -> modulo con B
+    Sy = B * L * L / 6.0
+    lineal = P / A + abs(My) / Sx + abs(Mx) / Sy
+    if P / A - abs(My) / Sx - abs(Mx) / Sy >= 0:
+        return "total", lineal
+    if Mx and My:
+        return "biaxial", lineal
+    momento, lado, ancho = (abs(My), B, L) if My else (abs(Mx), L, B)
+    e = momento / P
+    if e >= lado / 2.0:
+        return "sin_equilibrio", None
+    return "parcial", 2.0 * P / (3.0 * ancho * (lado / 2.0 - e))
+
+
+def _presion(nombre, clausula, contacto, admisible):
+    """Renglon de presion de contacto contra la admisible, segun la clase de contacto."""
+    clase, presion = contacto
+    if clase == "sin_equilibrio":
+        ch = _incompleto(nombre, None, round(admisible, 6), "kN/m2", clausula, MOTIVO_SIN_EQUILIBRIO)
+        ch["estado"] = "NO CUMPLE"
+        return ch
+    ch = _chk(nombre, presion, admisible, "kN/m2", clausula)
+    # Si la lineal ya no cumple, la real tampoco: ese NO CUMPLE se mantiene.
+    return _sin_conformidad(ch, MOTIVO_BIAXIAL if clase == "biaxial" else None)
 
 
 def _entrada_invalida(e, motivo):
@@ -369,14 +485,17 @@ def verificar(e):
         r["chequeos"].append(_sin_conformidad(ch, _motivo_centro(v, eje, car)))
 
     # --- 2. Presion de contacto en servicio: CDCRD 4.4.1.5 / 4.4.5.6
+    # La maxima es la de contacto (None si no hay equilibrio); la minima, la lineal: negativa
+    # si hay levantamiento.
+    contacto = _contacto(P, Mx, My, B, L)
     s_med = P / A
-    s_max = P / A + abs(My) / Sx + abs(Mx) / Sy
     s_min = P / A - abs(My) / Sx - abs(Mx) / Sy
-    r["presion"] = {"media": round(s_med, 1), "maxima": round(s_max, 1), "minima": round(s_min, 1),
-                    "unidad": "kN/m2"}
+    r["presion"] = {"media": round(s_med, 1),
+                    "maxima": None if contacto[1] is None else round(contacto[1], 1),
+                    "minima": round(s_min, 1), "unidad": "kN/m2"}
     if s_min < 0:
         r["avisos"].append("Presion minima negativa: hay levantamiento, redistribuir (CDCRD 4.4.1.5 c).")
-    ch = _chk("Presion de contacto, servicio gravitatorio", s_max, sadm, "kN/m2", "CDCRD T4 4.4.1.5")
+    ch = _presion("Presion de contacto, servicio gravitatorio", "CDCRD T4 4.4.1.5", contacto, sadm)
     r["chequeos"].append(_sin_conformidad(ch, _motivo_centro(v, "XY", car)))
 
     # --- 2b. Presion con sismo: admisible elevada por la relacion de FS (CDCRD 4.3.2.7)
@@ -386,18 +505,20 @@ def verificar(e):
             "levantamiento y este modelo no cuenta otro peso que lo resista."))
     elif "P_serv_sismo" in v:
         Ps = v["P_serv_sismo"] + W
-        Mxs, Mys = v["Mx_serv_sismo"], v["My_serv_sismo"]
-        s_max_s = Ps / A + abs(Mys) / Sx + abs(Mxs) / Sy
+        contacto_s = _contacto(Ps, v["Mx_serv_sismo"], v["My_serv_sismo"], B, L)
+        if contacto_s[0] != "total":
+            r["avisos"].append("Presion minima negativa con sismo: hay levantamiento, redistribuir "
+                               "(CDCRD 4.4.1.5 c).")
         sadm_s = sadm * (fs_estatico / fs_sismo)
-        ch_s = _chk("Presion de contacto, servicio con sismo", s_max_s, sadm_s,
-                    "kN/m2", "CDCRD T4 4.3.2.7; 4.4.1.5")
+        ch_s = _presion("Presion de contacto, servicio con sismo", "CDCRD T4 4.3.2.7; 4.4.1.5",
+                        contacto_s, sadm_s)
         ch_s["fs_estatico"] = fs_estatico
         ch_s["fs_sismo_o_viento"] = fs_sismo
         # Lo que falla con la admisible elevada falla tambien sin elevarla: ese NO CUMPLE se mantiene.
         if suelo.get("sigma_adm_control") != "corte" and ch_s["estado"] == "CUMPLE":
             ch_s["estado"] = "INCOMPLETO"
             ch_s["motivo"] = ("No se ha confirmado que sigma_adm este controlado por falla por corte; "
-                              "4.4.1.5 tambien exige revisar asentamientos. Interpretacion pendiente de Emil.")
+                              "4.4.1.5 tambien exige revisar asentamientos. Interpretacion pendiente del ingeniero responsable.")
         r["chequeos"].append(_sin_conformidad(ch_s, _motivo_centro(v, "XY", car, "_sismo")))
     elif car.get("sismo_aplica") is False:
         r["avisos"].append("Sismo declarado no aplicable por el usuario; documentar fundamento de proyecto.")

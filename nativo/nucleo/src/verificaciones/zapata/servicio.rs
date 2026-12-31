@@ -1,6 +1,7 @@
 //! Chequeos con cargas de servicio: excentricidad y presión de contacto, CDCRD T4 4.4.1.5.
 
 use super::super::numeros::{dividir, num_redondeado, Res};
+use super::contacto::Contacto;
 use super::entrada::{Eje, Zapata};
 use super::filas::{chk, sin_valores};
 use super::ubicacion::{sin_conformidad, Ubicacion};
@@ -11,11 +12,6 @@ const CLAUSULA_NUCLEO: &str = "CDCRD T4 4.4.1.5 (c)";
 const CLAUSULA_SISMO: &str = "CDCRD T4 4.3.2.7; 4.4.1.5";
 const NOMBRE_SISMO: &str = "Presion de contacto, servicio con sismo";
 const EJES: [Eje; 2] = [Eje::X, Eje::Y];
-
-/// Presión máxima con flexión biaxial: P/A + |My|/Sx + |Mx|/Sy.
-fn presion_maxima(z: &Zapata, p: f64, mx: f64, my: f64) -> Res<f64> {
-    Ok(dividir(p, z.area)? + dividir(my.abs(), z.sx)? + dividir(mx.abs(), z.sy)?)
-}
 
 /// Excentricidad dentro del núcleo central y presión gravitatoria. Devuelve el bloque
 /// `presion` de la salida.
@@ -35,8 +31,10 @@ pub(super) fn gravedad(
         filas.push(sin_conformidad(fila, motivo.as_deref()));
     }
 
+    // La máxima es la de contacto (nula si no hay equilibrio); la mínima, la lineal: negativa
+    // si hay levantamiento.
+    let contacto = Contacto::de(z, p, mx, my)?;
     let media = dividir(p, z.area)?;
-    let maxima = presion_maxima(z, p, mx, my)?;
     let minima = media - dividir(my.abs(), z.sx)? - dividir(mx.abs(), z.sy)?;
     if minima < 0.0 {
         avisos.push(
@@ -44,18 +42,20 @@ pub(super) fn gravedad(
                 .to_owned(),
         );
     }
-    let fila = chk(
+    let fila = contacto.fila(
         "Presion de contacto, servicio gravitatorio",
-        maxima,
-        z.sigma_adm,
-        "kN/m2",
         "CDCRD T4 4.4.1.5",
+        z.sigma_adm,
     )?;
     let motivo = u.motivo_centro(z, &EJES, "");
     filas.push(sin_conformidad(fila, motivo.as_deref()));
+    let maxima = match contacto.maxima() {
+        Some(maxima) => num_redondeado(maxima, 1)?,
+        None => Value::Null,
+    };
     Ok(json!({
         "media": num_redondeado(media, 1)?,
-        "maxima": num_redondeado(maxima, 1)?,
+        "maxima": maxima,
         "minima": num_redondeado(minima, 1)?,
         "unidad": "kN/m2",
     }))
@@ -92,13 +92,28 @@ pub(super) fn sismo(
         ));
         return Ok(());
     }
-    let maxima = presion_maxima(z, p, z.mx_serv_sismo, z.my_serv_sismo)?;
+    let contacto = Contacto::de(z, p, z.mx_serv_sismo, z.my_serv_sismo)?;
+    if contacto.hay_levantamiento() {
+        avisos.push(
+            "Presion minima negativa con sismo: hay levantamiento, redistribuir (CDCRD 4.4.1.5 c)."
+                .to_owned(),
+        );
+    }
+    let fila = fila_con_sismo(z, &contacto, factores)?;
+    let motivo = u.motivo_centro(z, &EJES, "_sismo");
+    filas.push(sin_conformidad(fila, motivo.as_deref()));
+    Ok(())
+}
+
+/// El renglón con la admisible elevada; sin confirmar que la controla el corte no llega a
+/// CUMPLE.
+fn fila_con_sismo(z: &Zapata, contacto: &Contacto, factores: &Factores) -> Res<Objeto> {
     let (estatico, con_sismo) = (
         factores.cargas_estaticas,
         factores.solicitacion_maxima_sismo_o_viento,
     );
     let admisible = z.sigma_adm * dividir(estatico, con_sismo)?;
-    let mut fila = chk(NOMBRE_SISMO, maxima, admisible, "kN/m2", CLAUSULA_SISMO)?;
+    let mut fila = contacto.fila(NOMBRE_SISMO, CLAUSULA_SISMO, admisible)?;
     fila.insert("fs_estatico".to_owned(), json!(estatico));
     fila.insert("fs_sismo_o_viento".to_owned(), json!(con_sismo));
     // Lo que falla con la admisible elevada falla también sin elevarla: ese NO CUMPLE queda.
@@ -109,11 +124,9 @@ pub(super) fn sismo(
             "motivo".to_owned(),
             json!(
                 "No se ha confirmado que sigma_adm este controlado por falla por corte; \
-                 4.4.1.5 tambien exige revisar asentamientos. Interpretacion pendiente de Emil."
+                 4.4.1.5 tambien exige revisar asentamientos. Interpretacion pendiente del ingeniero responsable."
             ),
         );
     }
-    let motivo = u.motivo_centro(z, &EJES, "_sismo");
-    filas.push(sin_conformidad(fila, motivo.as_deref()));
-    Ok(())
+    Ok(fila)
 }

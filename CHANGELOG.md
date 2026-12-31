@@ -27,11 +27,22 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
   escala, el viento y la torsión accidental. Se comprueba el tipo de cada caso, las cargas de
   gravedad se suman por papel y lo que queda sin papel o sin comprobar se avisa. Una tabla de
   diseño toda en error o sin revisar no se imprime, y el sismo estático se contrasta con el
-  espectral escalado. Los veredictos del Art. 38 y del escalado se calculan con los números. Con `"unidades": "SI"` esos capítulos se imprimen en kN, MPa y t.
+  espectral escalado. Los veredictos del Art. 38 y del escalado se calculan con los números. Con
+  `"unidades": "SI"` esos capítulos, y los de cargas y de losas, se imprimen en kN, MPa y t.
 - Capítulo del modelo de acero desde la lectura de Tekla Structures: resumen, peso por grupo y
   por perfil, materiales, uniones, láminas y fotos, con las sumas comprobadas. Un número que falta
   en el libro es un error o sale como «—», nunca como 0, y se avisa si la exportación quedó a
   medias. Por ahora, desde la consola.
+- Correcciones de la revisión del cálculo, en la aplicación nativa y, las cuatro primeras, también
+  en el motor en Python: un rótulo cuya celda trae un error ya no toma el número del rótulo
+  vecino; la presión de la zapata con levantamiento usa el contacto parcial, también con sismo; el
+  acero a flexión sale del bloque de compresión y no de un brazo fijo de 0.95 d, con φ = 0.90
+  solo si la sección está controlada por tracción; y una deriva máxima menor que la promedio deja
+  la irregularidad torsional INCOMPLETA. Solo en la nativa: el Art. 38 no da veredicto con un
+  solo caso ni pierde el nivel cuya última relación está vacía; las cantidades de Tekla que
+  faltan salen como «—»; los momentos de torsión en SI llevan tres decimales; el comentario del
+  escalado se compara entero; las fotos de Tekla solo se abren por su nombre, sin carpetas; y un
+  `.xls` entrega los lógicos y las fechas con su tipo.
 - Capítulos propios en la memoria: texto, ecuaciones nativas de Word escritas en un subconjunto de
   LaTeX, figuras, tablas completas con anexo automático y ejemplos desarrollados, con los números
   tomados de archivos JSON o CSV. El veredicto de cada comprobación lo da el programa, y los

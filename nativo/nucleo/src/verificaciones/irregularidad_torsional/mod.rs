@@ -20,7 +20,7 @@ use super::numeros::{
     PREFIJO_MALFORMADA,
 };
 use hallazgos::Situacion;
-use lectura::{FilaPiso, MOTIVO_SIN_CIT};
+use lectura::FilaPiso;
 use serde_json::{json, Map, Value};
 use std::cmp::Ordering;
 use umbrales::{Umbrales, FUENTE, UMBRALES};
@@ -221,7 +221,7 @@ fn chequeos(maximos: &[Maximo], pisos: &[FilaPiso], limites: &Umbrales) -> Res<V
             "ratio": null,
             "estado": "INCOMPLETO",
             "clausula": "CDCRD T2 2.10.8.1.13",
-            "motivo": MOTIVO_SIN_CIT,
+            "motivo": fila.motivo,
         }));
     }
     Ok(filas)
@@ -318,6 +318,28 @@ mod pruebas {
         assert_eq!(ultimo["clausula"], "CDCRD T2 2.10.4.1.2.3");
         let prohibido = r["hallazgos"][2]["texto"].as_str().expect("texto");
         assert!(prohibido.starts_with("Irregularidad torsional extrema en X, Y con CDS D."));
+    }
+
+    #[test]
+    fn una_deriva_maxima_menor_que_la_promedio_no_da_cumple() {
+        // Con los valores intercambiados salía CIT = 0.9/1.0 = 0.9 y CUMPLE.
+        let r = verificar(&con(&regular(), &json!({"/derivas/0/d_max": 0.9})));
+        assert_eq!(r["veredicto"], "INCOMPLETO");
+        assert!(r["CIT_por_direccion"].get("X").is_none());
+        let piso = &r["pisos"][0];
+        assert!(piso["CIT"].is_null());
+        let motivo = piso["motivo"].as_str().expect("motivo");
+        assert!(motivo.contains("intercambiados"), "{motivo}");
+        let chequeo = r["chequeos"]
+            .as_array()
+            .and_then(|c| c.iter().find(|c| c["chequeo"] == "CIT N1"))
+            .expect("el renglón del piso");
+        assert_eq!(chequeo["estado"], "INCOMPLETO");
+        assert_eq!(chequeo["motivo"], motivo);
+        // Iguales sí valen: CIT = 1.
+        let r = verificar(&con(&regular(), &json!({"/derivas/0/d_max": 1.0})));
+        assert_eq!(r["veredicto"], "CUMPLE");
+        assert_eq!(r["CIT_por_direccion"]["X"]["CIT"], 1.0);
     }
 
     #[test]

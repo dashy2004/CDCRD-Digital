@@ -120,6 +120,10 @@ def _ax(dmax, dprom, limites=None):
     return max(limites["ax_min"], min(limites["ax_max"], ax))
 
 
+MOTIVO_CRUZADA = ("deriva maxima menor que la promedio: los valores estan intercambiados o mal leidos; "
+                  "CIT indefinido (2.10.8.1.13)")
+
+
 def verificar(e):
     limites, fuente_umbrales = _umbrales()
     cds = str(e.get("cds", "")).upper()
@@ -152,8 +156,12 @@ def verificar(e):
             valido = math.isfinite(dp) and math.isfinite(dm) and dp > 0 and dm >= 0
         except (KeyError, TypeError, ValueError):
             valido = False
-        fila["CIT"] = dm / dp if valido else None
-        if fila["CIT"] is None:
+        # Una maxima menor que su promedio no existe: no se calcula un CIT < 1 con ella.
+        cruzada = valido and dm < dp
+        fila["CIT"] = dm / dp if valido and not cruzada else None
+        if cruzada:
+            fila["motivo"] = MOTIVO_CRUZADA
+        elif fila["CIT"] is None:
             fila["motivo"] = "deriva maxima/promedio ausente, no finita o promedio no positivo: CIT indefinido (2.10.8.1.13)"
         pisos.append(fila)
 
@@ -348,6 +356,19 @@ def _test():
     rc = verificar(e_cero)
     assert rc["veredicto"] == "INCOMPLETO" and rc["pisos"][0]["CIT"] is None
 
+    # Dmax < Dprom no puede ser: los valores estan intercambiados. Daba CIT 0.9 y CUMPLE.
+    e_cruzada = dict(e4)
+    e_cruzada["derivas"] = [{"piso": "N1", "caso": "Ex", "direccion": "X", "d_max": 0.0009, "d_prom": 0.001},
+                            e4["derivas"][1]]
+    rx = verificar(e_cruzada)
+    cruzado = next(f for f in rx["pisos"] if f["direccion"] == "X")
+    assert rx["veredicto"] == "INCOMPLETO" and cruzado["CIT"] is None, rx["veredicto"]
+    assert "intercambiados" in cruzado["motivo"] and "X" not in rx["CIT_por_direccion"]
+    assert any(c["estado"] == "INCOMPLETO" and "intercambiados" in c["motivo"] for c in rx["chequeos"])
+    # Iguales si valen: CIT = 1.
+    e_cruzada["derivas"][0] = dict(e_cruzada["derivas"][0], d_max=0.001)
+    assert verificar(e_cruzada)["veredicto"] == "CUMPLE"
+
     # T2 2.10.7.2: sin direccion de caso inferible se requiere declaracion explicita.
     e_nombre = dict(e4)
     e_nombre["derivas"] = [{"piso": "N1", "caso": "SISMO-01", "direccion": "X",
@@ -363,7 +384,7 @@ def _test():
                          "d_max": 0.0012, "d_prom": 0.001}]
     assert verificar(e_120)["CIT_por_direccion"]["X"]["H1"] is False
 
-    # Tabla 13: ambos intervalos excluyen exactamente 1.40; decision pendiente de Emil.
+    # Tabla 13: ambos intervalos excluyen exactamente 1.40; decision pendiente del ingeniero responsable.
     e_140 = dict(e4)
     e_140["derivas"] = [{"piso": "N1", "caso": "Ex", "direccion": "X",
                          "d_max": 0.0014, "d_prom": 0.001}]

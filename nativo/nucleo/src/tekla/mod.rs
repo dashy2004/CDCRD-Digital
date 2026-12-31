@@ -84,7 +84,8 @@ pub struct Perfil {
     pub material: Option<String>,
     /// La letra de Tekla: `I`, `L`, `U`, `RO`…
     pub tipo_perfil: Option<String>,
-    pub cantidad: u64,
+    /// `None` si la lectura no la trae: no es cero.
+    pub cantidad: Option<u64>,
     pub longitud_m: Option<f64>,
     /// El de catálogo: sección por longitud.
     pub peso_kg: Option<f64>,
@@ -98,7 +99,7 @@ pub struct Placa {
     pub perfil: Option<String>,
     pub espesor_mm: Option<f64>,
     pub material: Option<String>,
-    pub cantidad: u64,
+    pub cantidad: Option<u64>,
     pub area_m2: Option<f64>,
     pub peso_kg: Option<f64>,
     pub peso_neto_kg: Option<f64>,
@@ -108,7 +109,7 @@ pub struct Placa {
 #[serde(default)]
 pub struct Material {
     pub material: Option<String>,
-    pub cantidad: u64,
+    pub cantidad: Option<u64>,
     pub peso_kg: Option<f64>,
 }
 
@@ -118,7 +119,7 @@ pub struct Fase {
     pub numero: Option<i64>,
     pub nombre: Option<String>,
     pub comentario: Option<String>,
-    pub cantidad: u64,
+    pub cantidad: Option<u64>,
     pub peso_kg: Option<f64>,
 }
 
@@ -146,7 +147,7 @@ pub struct Soldadura {
     pub tipo_inferior_tekla: Option<String>,
     pub tamano_inferior_mm: Option<f64>,
     pub montaje: Option<String>,
-    pub cantidad: u64,
+    pub cantidad: Option<u64>,
     /// La del lado superior; cada lado lleva la suya.
     pub longitud_m: Option<f64>,
     pub longitud_inferior_m: Option<f64>,
@@ -161,7 +162,7 @@ pub struct Conjunto {
     /// Provisional si la numeración no está al día.
     pub marca: Option<String>,
     pub nombre: Option<String>,
-    pub cantidad: u64,
+    pub cantidad: Option<u64>,
     pub perfil_principal: Option<String>,
     pub material_principal: Option<String>,
     pub fase: Option<i64>,
@@ -219,7 +220,8 @@ pub struct Agrupado {
     pub clave: Option<String>,
     /// Filas de la lectura que reúne.
     pub filas: usize,
-    pub conjuntos: u64,
+    /// `None` si a alguna fila le falta la cantidad.
+    pub conjuntos: Option<u64>,
     /// `None` si a alguno le falta el peso: una suma a medias no se da por total.
     pub peso_kg: Option<f64>,
 }
@@ -254,6 +256,11 @@ pub(crate) fn suma(valores: impl Iterator<Item = Option<f64>>) -> Option<f64> {
     valores.sum()
 }
 
+/// Suma de cantidades; `None` si falta alguna o si el total no cabe en un entero.
+pub(crate) fn suma_de_cuentas(mut valores: impl Iterator<Item = Option<u64>>) -> Option<u64> {
+    valores.try_fold(0_u64, |total, cantidad| total.checked_add(cantidad?))
+}
+
 impl Tekla {
     /// Los datos del proyecto que alguien escribió, sin los que Tekla trae de fábrica.
     pub fn proyecto_escrito(&self) -> Vec<(&str, &str)> {
@@ -286,7 +293,7 @@ impl Tekla {
         let agrupados = grupos.into_iter().map(|(clave, suyos)| Agrupado {
             clave: clave.map(str::to_owned),
             filas: suyos.len(),
-            conjuntos: suyos.iter().map(|c| c.cantidad).sum(),
+            conjuntos: suma_de_cuentas(suyos.iter().map(|c| c.cantidad)),
             peso_kg: suma(suyos.iter().map(|c| c.peso_total_kg)),
         });
         Some(agrupados.collect())

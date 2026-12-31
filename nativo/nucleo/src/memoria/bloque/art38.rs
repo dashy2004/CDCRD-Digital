@@ -53,7 +53,7 @@ impl Generador<'_> {
             "Δmáx y Δprom son desplazamientos laterales en las esquinas del nivel, en las mismas unidades; su cociente \
              no tiene unidades. Criterio: relación < 1.2, Ok; entre 1.2 y 1.4, reducir Rd; > 1.4, rediseñar; se calcula con la mayor del nivel. \
              Se muestra el mayor de los dos pares de esquinas. Máximo del bloque: {}. Los casos 1 y 2 son las dos \
-             excentricidades accidentales.",
+             excentricidades accidentales; «—» en la comprobación: falta una relación o uno de los dos casos.",
             o_falta(peor, 4)
         ));
     }
@@ -81,9 +81,12 @@ impl Generador<'_> {
                 ),
             );
         }
-        let sin_veredicto: Vec<String> = de_arriba_abajo()
-            .filter(|(_, v)| v.is_none())
-            .map(|(n, _)| n.to_string())
+        self.casos_que_faltan(ed, niveles, casos);
+        let sin_veredicto: Vec<String> = niveles
+            .iter()
+            .rev()
+            .filter(|n| ilegible(**n, casos))
+            .map(i64::to_string)
             .collect();
         if let Some(en) = en_niveles(sin_veredicto.len()) {
             self.observar(
@@ -112,6 +115,35 @@ impl Generador<'_> {
                 format!(
                     "el comentario de la hoja del Art. 38 no coincide con sus números en {en} {}: vale lo calculado.",
                     contradichos.join(", ")
+                ),
+            );
+        }
+    }
+
+    /// Los niveles que no están en una de las dos excentricidades accidentales: con una sola no
+    /// hay veredicto.
+    fn casos_que_faltan(
+        &mut self,
+        ed: &Edificio,
+        niveles: &BTreeSet<i64>,
+        casos: &[BTreeMap<i64, &FilaArt38>],
+    ) {
+        for (caso, filas) in CASOS.iter().zip(casos) {
+            let ausentes: Vec<String> = niveles
+                .iter()
+                .rev()
+                .filter(|n| !filas.contains_key(*n))
+                .map(i64::to_string)
+                .collect();
+            let Some(en) = en_niveles(ausentes.len()) else {
+                continue;
+            };
+            self.observar(
+                ed,
+                format!(
+                    "al Art. 38 le falta el caso {caso} (hoja «Art.38({caso})») en {en} {}: sin las dos \
+                     excentricidades accidentales no hay veredicto y sale como «—».",
+                    ausentes.join(", ")
                 ),
             );
         }
@@ -181,10 +213,17 @@ fn mayor_relacion(f: &FilaArt38) -> Option<f64> {
     relaciones(f).into_iter().flatten().reduce(f64::max)
 }
 
-/// `None` si al nivel le falta una relación: con un dato de menos no se da por conforme.
+/// Si alguna de las relaciones que el nivel trae no es un número.
+fn ilegible(nivel: i64, casos: &[BTreeMap<i64, &FilaArt38>]) -> bool {
+    let mut filas = casos.iter().filter_map(|c| c.get(&nivel));
+    filas.any(|f| relaciones(f).contains(&None))
+}
+
+/// `None` si al nivel le falta una relación o uno de los casos: con un dato de menos no se da
+/// por conforme.
 fn veredicto_de(nivel: i64, casos: &[BTreeMap<i64, &FilaArt38>]) -> Option<Veredicto> {
     let filas = || casos.iter().filter_map(|c| c.get(&nivel));
-    if filas().any(|f| relaciones(f).contains(&None)) {
+    if casos.iter().any(|c| !c.contains_key(&nivel)) || ilegible(nivel, casos) {
         return None;
     }
     let mayor = filas().filter_map(|f| mayor_relacion(f)).reduce(f64::max)?;

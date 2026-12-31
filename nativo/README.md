@@ -88,6 +88,10 @@ El capítulo del modelo de acero sale de la lectura de Tekla (`tekla.json`, cont
 `tekla-memoria/1`), que se declara en `memoria.json` con `"tekla": "tekla.json"`. Sus fotos van en
 la misma carpeta, con el índice que la lectura nombra. Las sumas se comprueban contra el resumen.
 
+Una cantidad que la lectura no trae sale como «—», igual que el total que depende de ella, y va a
+las observaciones. El índice y las fotos se nombran sin carpeta: un nombre con `/`, `\`, `..` o
+una unidad de disco no se abre.
+
 La vista del modelo se pone en `memoria.json`:
 `"vistas_bloque": {"Bloque A": "vista_a.png"}`.
 
@@ -137,11 +141,17 @@ Lo que el modelo no alcanza queda INCOMPLETO, no CUMPLE:
 
 - El punzonamiento con columna de borde o de esquina, por el momento transferido.
 - Cortante, punzonamiento y flexión cuando hay momentos últimos: `Pu` se reparte uniforme.
+- La presión de servicio, con o sin sismo, cuando hay levantamiento y excentricidad en los dos
+  sentidos a la vez. Si la presión lineal ya supera la admisible, es NO CUMPLE. Con excentricidad
+  en un solo sentido se usa el contacto parcial, 2P / (3·b·(lado/2 − e)), y si la resultante cae
+  fuera de la zapata es NO CUMPLE.
+- La flexión cuando la sección no queda controlada por tracción con el mayor entre el acero
+  requerido y el provisto: φ = 0.90 no vale (ACI 318-19 21.2.2). El acero sale del bloque de
+  compresión, a = As·fy / (0.85·f'c·b); si ningún acero alcanza, es NO CUMPLE.
 
-**Revise a mano estos tres puntos: la verificación puede dar CUMPLE sin mirarlos.**
+**Revise a mano estos dos puntos: la verificación puede dar CUMPLE sin mirarlos.**
 
-- Excentricidad en los dos sentidos a la vez: cada uno se revisa por separado.
-- Excentricidad con sismo: no se revisa, aunque la resultante caiga fuera de la zapata.
+- Núcleo central con sismo: el renglón de excentricidad solo mira las cargas de gravedad.
 - Acero mínimo junto a la columna con cortante alto (Volumen I, T5 5.8.15.2).
 
 ## Diferencias con el motor en Python
@@ -155,6 +165,9 @@ Lo que el modelo no alcanza queda INCOMPLETO, no CUMPLE:
 - Empareja la carga muerta de entrepiso y techo por el espesor de losa, no por el orden.
 - Si un nivel no tiene sus hojas en el libro, la ventana lo avisa y sigue; con un `fuentes.json`
   se detiene, como el Python.
+- En un `.xls`, los valores lógicos y las fechas llegan con su tipo, como en el `.xlsx`; el Python
+  los lee como 1 o 0 y como número de serie. Un nivel del Art. 38 con una relación vacía o que no
+  es un número se conserva sin valor; el Python lo salta.
 
 - En los edificios, lo que ETABS no da sale como «—» y no como 0, y una tabla sin filas se cambia por
   una frase. Faltar una hoja de cálculo no detiene la memoria: se omite su sección. Los nombres de
@@ -199,9 +212,10 @@ cdcrd memoria memoria.json memoria.docx
 - Las rutas son relativas a `memoria.json`.
 - `omitir_descripcion`: no escribe «Descripción del proyecto»; la trae un capítulo propio.
 - `tekla`: la lectura del modelo de acero. Sus fotos van en la misma carpeta.
-- `unidades`: `"SI"` imprime los capítulos de edificio en kN, kN/m², MPa y t; sin la clave, en
-  ton y kg/cm². Las secciones siguen en cm y el acero en cm². Solo cambia lo impreso: lo que
-  se declara, como `peso_en_la_base`, va siempre en toneladas-fuerza.
+- `unidades`: `"SI"` imprime los capítulos de cargas, de losas y de edificio en kN, kN/m²,
+  kN/m³, kN·m/m, MPa y t; sin la clave, en ton y kg/cm². Las secciones siguen en cm y el acero
+  en cm². Solo cambia lo impreso: los listados, el libro de cargas y lo que se declara, como
+  `peso_en_la_base`, van siempre en toneladas-fuerza.
 - Con edificios de ETABS: `cdcrd memoria fuentes.json memoria.docx --memoria memoria.json`.
 
 El espectro de diseño de un punto del mapa:

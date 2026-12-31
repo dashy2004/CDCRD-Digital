@@ -10,10 +10,12 @@ use cdcrd_nucleo::hojas::{Celda, Hoja, Libro};
 use serde_json::Value;
 use zip::write::SimpleFileOptions;
 
-/// Cada fila es un arreglo; `null` es una celda vacía y un entero se distingue de un decimal.
+/// Cada fila es un arreglo; `null` es una celda vacía, `{"error": …}` un error de fórmula, y un
+/// entero se distingue de un decimal.
 pub fn hoja_de(filas: &Value) -> Hoja {
     let celda = |v: &Value| match v {
         Value::Null => Celda::Vacia,
+        Value::Object(o) if o.contains_key("error") => Celda::Error,
         Value::Bool(b) => Celda::Logico(*b),
         Value::Number(n) => match n.as_i64() {
             Some(i) => Celda::Entero(i),

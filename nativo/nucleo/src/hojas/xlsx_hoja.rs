@@ -179,7 +179,7 @@ fn valor_de(celda: &Nodo, ctx: &Contexto) -> Result<Celda, String> {
                     let duracion = ctx.formatos.duraciones.contains(&estilo);
                     // Fuera de rango, openpyxl la trata como celda con error.
                     Fecha::desde_serie(serie, ctx.desde_1904, duracion)
-                        .map_or(Celda::Vacia, Celda::Fecha)
+                        .map_or(Celda::Error, Celda::Fecha)
                 }
                 _ => leido,
             }
@@ -196,7 +196,7 @@ fn valor_de(celda: &Nodo, ctx: &Contexto) -> Result<Celda, String> {
 
 fn sin_error_de_celda(celda: Celda) -> Celda {
     match celda.texto() {
-        Some(s) if ERRORES_DE_CELDA.contains(&s) => Celda::Vacia,
+        Some(s) if ERRORES_DE_CELDA.contains(&s) => Celda::Error,
         _ => celda,
     }
 }
