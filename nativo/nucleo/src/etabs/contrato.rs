@@ -1,5 +1,8 @@
 //! La clave `etabs` de un bloque de `data.json`, tal como la escribe `fuentes_etabs.py`: las
 //! mismas claves, en tonf y metros. Los mapas conservan el orden de las tablas.
+//!
+//! Las claves `sin_valor` y `sin_av` son de aquí: el Python da un cero donde ETABS no
+//! da nada, y con ellas la memoria puede decir que falta. Se omiten cuando no falta nada.
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -193,6 +196,9 @@ pub struct Columnas {
     pub acero_minimo: f64,
     /// Columnas con algún mensaje.
     pub warn: usize,
+    /// Columnas en que ETABS no da el dato, por su clave (`PMMRatio`, `As`).
+    #[serde(skip_serializing_if = "Mapa::is_empty")]
+    pub sin_valor: Mapa<usize>,
 }
 
 /// Envolvente de las vigas de un nivel y una sección.
@@ -210,6 +216,9 @@ pub struct Vigas {
     pub cortante: f64,
     /// Vigas con algún mensaje.
     pub err: usize,
+    /// Vigas en que ETABS no da el dato, por su clave (`AsTop`, `AsBot`, `VRebar`).
+    #[serde(skip_serializing_if = "Mapa::is_empty")]
+    pub sin_valor: Mapa<usize>,
 }
 
 /// Envolvente de los nudos de un nivel: relación viga/columna (`bc`) y cortante (`js`).
@@ -295,4 +304,11 @@ pub struct Pila {
     /// Estaciones que piden elemento de borde.
     pub zona_borde: usize,
     pub mensajes: Mapa<usize>,
+    /// Estaciones en que ETABS no da el refuerzo de cortante.
+    #[serde(skip_serializing_if = "es_cero")]
+    pub sin_av: usize,
+}
+
+fn es_cero(n: &usize) -> bool {
+    *n == 0
 }

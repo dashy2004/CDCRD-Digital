@@ -12,12 +12,14 @@ use cdcrd_nucleo::memoria::Entrada;
 use cdcrd_nucleo::proyecto::{Contenido, EXTENSION};
 use cdcrd_nucleo::verificaciones::Verificacion;
 use cdcrd_nucleo::{memoria, verificaciones, ErrorNucleo, Resultado};
+use serde_json::Value;
 
 const AYUDA: &str = "\
 cdcrd — cálculo y memoria de CDCRD-Digital, sin internet y sin IA
 
   cdcrd datos <fuentes.json> <data.json>
-      Lee los listados de losas declarados en el manifiesto.
+      Lee lo que declara el manifiesto: listados de losas, libro de cargas y edificios de ETABS
+      (el Excel que exporta el programa, con sus hojas de espectro y del Art. 38).
   cdcrd memoria <fuentes.json | data.json> <memoria.docx> [--memoria <memoria.json>] [--imagenes <carpeta>]
       Genera el Word. Si memoria.json no existe, lo crea para que se edite.
   cdcrd memoria <proyecto.cdcrd> <memoria.docx> [--imagenes <carpeta>]
@@ -141,8 +143,9 @@ fn leer_datos(fuentes: &Path, salida: &Path) -> Resultado<ExitCode> {
     let datos = armar(fuentes)?;
     guardar_json(salida, &datos)?;
     println!(
-        "Niveles leídos: {}. Datos en {}",
+        "Niveles leídos: {}. Bloques leídos: {}. Datos en {}",
         datos.niveles.len(),
+        datos.bloques.len(),
         salida.display()
     );
     mostrar("Avisos", &datos.avisos);
@@ -152,9 +155,13 @@ fn leer_datos(fuentes: &Path, salida: &Path) -> Resultado<ExitCode> {
 /// Admite el manifiesto de fuentes o unos datos ya leídos.
 fn datos_de(entrada: &Path) -> Resultado<Datos> {
     let v = leer_json(entrada)?;
-    let ya_leidos = v["niveles"]
-        .as_array()
-        .is_some_and(|n| n.iter().any(|x| x.get("mom").is_some()));
+    let alguno = |lista: &str, leido: fn(&Value) -> bool| {
+        let elementos = v[lista].as_array();
+        elementos.is_some_and(|x| x.iter().any(leido))
+    };
+    // En un manifiesto, «etabs» es la ruta de un modelo; en unos datos, sus resultados.
+    let ya_leidos = alguno("niveles", |n| n.get("mom").is_some())
+        || alguno("bloques", |b| b["etabs"].is_object());
     if ya_leidos {
         serde_json::from_value(v).map_err(|e| ErrorNucleo::formato(entrada, e))
     } else {
@@ -295,6 +302,20 @@ mod pruebas {
         assert!(comprobar_salida(&este, "docx", Path::new("fuentes.json")).is_err());
         assert!(comprobar_salida(&este, "toml", &este).is_err());
         assert!(comprobar_salida(Path::new("nueva.docx"), "docx", &este).is_ok());
+    }
+
+    #[test]
+    fn distingue_unos_bloques_ya_leidos_de_un_manifiesto() {
+        let ruta = std::env::temp_dir().join(format!("cdcrd-datos-{}.json", std::process::id()));
+        let leer = |texto: &str| {
+            std::fs::write(&ruta, texto).unwrap();
+            datos_de(&ruta)
+        };
+        let leidos = leer(r#"{"bloques": [{"nombre": "A", "etabs": {"unidad_long": "m"}}]}"#);
+        let manifiesto = leer(r#"{"bloques": [{"nombre": "A", "etabs": "torre.EDB"}]}"#);
+        std::fs::remove_file(&ruta).unwrap();
+        assert_eq!(leidos.unwrap().bloques[0].nombre, "A");
+        assert!(manifiesto.unwrap_err().to_string().contains("etabs_xlsx"));
     }
 
     #[test]

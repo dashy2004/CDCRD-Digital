@@ -31,6 +31,7 @@ pub struct Trazo<'a> {
     puntos: f64,
     color: &'a str,
     cursiva: bool,
+    negrita: bool,
 }
 
 impl<'a> Trazo<'a> {
@@ -41,6 +42,7 @@ impl<'a> Trazo<'a> {
             puntos,
             color,
             cursiva: false,
+            negrita: false,
         }
     }
 
@@ -49,11 +51,17 @@ impl<'a> Trazo<'a> {
         self
     }
 
+    pub fn negrita(mut self) -> Self {
+        self.negrita = true;
+        self
+    }
+
     fn propiedades(&self) -> String {
         let f = escapar(self.fuente);
+        let b = if self.negrita { "<w:b/>" } else { "" };
         let i = if self.cursiva { "<w:i/>" } else { "" };
         format!(
-            r#"<w:rPr><w:rFonts w:ascii="{f}" w:hAnsi="{f}" w:eastAsia="{f}" w:cs="{f}"/>{i}<w:color w:val="{}"/><w:sz w:val="{}"/></w:rPr>"#,
+            r#"<w:rPr><w:rFonts w:ascii="{f}" w:hAnsi="{f}" w:eastAsia="{f}" w:cs="{f}"/>{b}{i}<w:color w:val="{}"/><w:sz w:val="{}"/></w:rPr>"#,
             self.color,
             (self.puntos * 2.0).round() as i64
         )
@@ -231,6 +239,27 @@ impl Parrafo {
         self
     }
 
+    /// Gráfica ya registrada en el documento. `descripcion` es su texto alternativo.
+    pub fn grafico(
+        mut self,
+        relacion: &str,
+        id: usize,
+        ancho_cm: f64,
+        alto_cm: f64,
+        descripcion: &str,
+    ) -> Self {
+        let (cx, cy, d) = (
+            emu_de_cm(ancho_cm),
+            emu_de_cm(alto_cm),
+            escapar(descripcion),
+        );
+        let _ = write!(
+            self.contenido,
+            r#"<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{cx}" cy="{cy}"/><wp:docPr id="{id}" name="Gráfica {id}" descr="{d}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="{relacion}"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"#
+        );
+        self
+    }
+
     pub(super) fn crudo(mut self, xml: &str) -> Self {
         self.contenido.push_str(xml);
         self
@@ -364,6 +393,14 @@ impl Fila {
             celdas,
             ..Self::default()
         }
+    }
+
+    /// El mismo color de fondo en todas las celdas.
+    pub fn fondo(mut self, color: &'static str) -> Self {
+        for c in &mut self.celdas {
+            c.fondo = Some(color);
+        }
+        self
     }
 
     /// Se repite al comienzo de cada página.

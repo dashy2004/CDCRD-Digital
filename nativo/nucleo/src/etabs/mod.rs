@@ -31,10 +31,12 @@ pub use contrato::{
     Columnas, Combinacion, DisenoMuros, Etabs, Mapa, Modo, Muros, MurosDisenados, Nudos, Patron,
     Pila, Reaccion, SeccionArea, SeccionPortico, SismoEstatico, Vigas,
 };
+pub(crate) use diseno::EXCEDE as NUDO_EXCEDE;
 pub use tablas::Tablas;
 
 const OBLIGATORIAS: [&str; 5] = [PISOS, BASE, DERIVAS, CORTANTES, MODAL];
-const COMO_EXPORTAR: &str = "En ETABS, con el modelo analizado y diseñado: Display > Show Tables, \
+pub(crate) const COMO_EXPORTAR: &str =
+    "En ETABS, con el modelo analizado y diseñado: Display > Show Tables, \
     marque las tablas, seleccione todos los casos de carga y use Export to Excel";
 const ORIGEN: &str = "exportado de ETABS";
 const PROGRAMA_ESPERADO: &str = "ETABS";

@@ -14,12 +14,16 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
 - `nativo/`: aplicación de escritorio en Rust, con ventana y consola, que trabaja sin internet,
   sin Python y sin asistente de IA. Lee los listados de losas, corre seis verificaciones contra
   el CDCRD y escribe la memoria de cálculo en Word. Los límites normativos salen de
-  `datos/machine/`. Aún no lleva a la memoria los resultados de ETABS y SAFE.
+  `datos/machine/`. Aún no lleva a la memoria los resultados de SAFE.
 - Lectores de las hojas de cargas, espesores, espectro, cuasi permanente y Art. 38 en `.xlsx`,
-  `.xlsm` y `.xls`, sin Excel instalado. Los tres últimos están en el núcleo, sin conectar todavía.
+  `.xlsm` y `.xls`, sin Excel instalado.
 - Lector de los resultados de ETABS desde el libro de tablas que exporta el programa, sin ETABS
   instalado y en cualquier sistema de unidades: definición, análisis y diseño de columnas, vigas,
-  nudos y muros. Está en el núcleo, sin conectar todavía a la memoria.
+  nudos y muros.
+- Capítulo de cada edificio en la memoria: parámetros sísmicos con la gráfica del espectro, Art. 38,
+  cortante basal, modelo, análisis y diseño. Sale del Excel de ETABS y de las hojas de cálculo
+  declarados en `fuentes.json`, o de un `data.json` del motor en Python. Lo que falta se dice en el
+  capítulo y en las observaciones. Por ahora, desde la consola.
 - El libro de cargas de Excel entra en la memoria con su capítulo y se cruza con cada listado:
   luces, espesores y cargas que no cuadran quedan en las observaciones.
 - `cdcrd comparar`: qué objetos faltan, son nuevos o cambian entre dos versiones de un DXF, con

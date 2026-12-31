@@ -1,0 +1,265 @@
+//! Peso sísmico, cortante basal cuasiestático y escalado del análisis espectral.
+
+use super::super::numeros::{fijo, o_falta, Hoja};
+use super::super::piezas::Columna;
+use super::super::Generador;
+use super::{centradas, geometria, maximo, Edificio, FICHA};
+use crate::docx::Alineacion::{Centro, Izquierda};
+use crate::etabs::Reaccion;
+
+/// Diferencias relativas a partir de las cuales dos fuentes no dicen lo mismo.
+const TOLERANCIA_CORTANTE: f64 = 0.005;
+const TOLERANCIA_PESO: f64 = 0.02;
+
+impl Generador<'_> {
+    pub(super) fn cuasiestatico(&mut self, ed: &Edificio) {
+        if ed.bloque.cuasi.is_empty() {
+            self.parrafo(
+                "Las fuentes leídas para este bloque no incluyen la hoja de cortante basal cuasiestático: faltan aquí \
+                 el peso sísmico, el cortante mínimo y el factor de escala del análisis espectral.",
+            );
+            self.observar(
+                ed,
+                "falta la hoja de cortante basal cuasiestático (la que rotula «Cortante basal» y «Carga Total de Edificio»); el capítulo no comprueba el mínimo del 65 % ni el \
+                 factor de escala del análisis espectral.",
+            );
+            return;
+        }
+        let cu = Hoja(&ed.bloque.cuasi);
+        let detallado = self.peso_sismico(&cu);
+        self.ficha_del_cuasiestatico(&cu, detallado);
+        self.escalado(&cu);
+        self.contrastar_con_el_modelo(ed, &cu);
+    }
+
+    /// Carga muerta más cada carga viva por su participación; `false` si la hoja no las separa.
+    fn peso_sismico(&mut self, cu: &Hoja) -> bool {
+        let vivas = [
+            (
+                "Carga viva de entrepisos",
+                "viva_entrepiso",
+                "phi_entrepiso",
+            ),
+            ("Carga viva de áreas comunes", "viva_comun", "phi_comun"),
+            ("Carga viva de techo", "viva_techo", "phi_techo"),
+        ]
+        .map(|(rotulo, carga, phi)| (rotulo, cu.numero(carga), cu.numero(phi)));
+        if cu.numero("muerta").is_none() || vivas.iter().all(|v| v.1.is_none()) {
+            return false;
+        }
+        let muerta = cu.fijo("muerta", 2);
+        let mut filas = vec![vec![
+            "Carga muerta".to_owned(),
+            muerta.clone(),
+            "1.00".to_owned(),
+            muerta,
+        ]];
+        filas.extend(vivas.map(|(rotulo, carga, phi)| {
+            let participa = carga.zip(phi).map(|(c, f)| c * f);
+            vec![
+                rotulo.to_owned(),
+                o_falta(carga, 2),
+                o_falta(phi, 2),
+                o_falta(participa, 2),
+            ]
+        }));
+        filas.push(vec![
+            "Peso sísmico total W".to_owned(),
+            String::new(),
+            String::new(),
+            cu.fijo("total", 2),
+        ]);
+        let columnas: [Columna; 4] = [
+            ("Carga", 5.6, Izquierda),
+            ("Total del edificio (ton)", 4.0, Centro),
+            ("Factor de participación φ", 4.0, Centro),
+            ("Entra en W (ton)", 3.6, Centro),
+        ];
+        self.tabla(
+            "Peso sísmico: cargas muertas y vivas consideradas",
+            &columnas,
+            &filas,
+            9.0,
+        );
+        self.nota(
+            "W = carga muerta + Σ φ · carga viva. La carga muerta entra completa; de cada carga viva solo participa la \
+             fracción φ. «—»: la hoja no trae carga para ese uso.",
+        );
+        true
+    }
+
+    fn ficha_del_cuasiestatico(&mut self, cu: &Hoja, detallado: bool) {
+        let f = |clave| cu.fijo(clave, 2);
+        let participacion = if detallado {
+            String::new()
+        } else {
+            format!(
+                " (φ: entrepisos {} · común {} · techo {})",
+                f("phi_entrepiso"),
+                f("phi_comun"),
+                f("phi_techo")
+            )
+        };
+        self.ficha_de(
+            &[
+                ("Geometría declarada", geometria(cu)),
+                ("Carga muerta", format!("{} ton", f("muerta"))),
+                (
+                    "Carga viva participante",
+                    format!("{} ton{participacion}", f("viva_part")),
+                ),
+                ("Peso sísmico total W", format!("{} ton", f("total"))),
+                (
+                    "Período aproximado",
+                    format!(
+                        "Ta = Ct·H^x = {} s (Ct = {}, x = {})",
+                        periodo_aproximado(cu),
+                        cu.fijo("Ct", 3),
+                        cu.fijo("X", 1)
+                    ),
+                ),
+                (
+                    "Períodos del modelo",
+                    format!("Tx = {} s · Ty = {} s", cu.fijo("Tx", 3), cu.fijo("Ty", 3)),
+                ),
+                (
+                    "Coeficiente de cortante basal",
+                    format!("CBx = {} · CBy = {}", cu.fijo("CBX", 3), cu.fijo("CBY", 3)),
+                ),
+                (
+                    "Cortante basal estático",
+                    format!("Vx = {} ton · Vy = {} ton", f("Vx"), f("Vy")),
+                ),
+                (
+                    "Mínimo para el análisis espectral (65 %)",
+                    format!("Vx = {} ton · Vy = {} ton", f("Vx65"), f("Vy65")),
+                ),
+            ],
+            FICHA,
+            9.0,
+        );
+    }
+
+    fn escalado(&mut self, cu: &Hoja) {
+        let filas: Vec<Vec<String>> = DIRECCIONES
+            .iter()
+            .filter_map(|d| {
+                let (fuerza, comentario, factor) = fila_de_escalado(cu, d.caso)?;
+                Some(vec![
+                    d.rotulo.to_owned(),
+                    fijo(fuerza, 2),
+                    cu.fijo(d.minimo, 2),
+                    comentario.to_owned(),
+                    fijo(factor, 4),
+                ])
+            })
+            .collect();
+        let columnas = centradas([
+            ("Caso espectral", 3.2),
+            ("Cortante dinámico (ton)", 4.0),
+            ("65 % del estático (ton)", 4.0),
+            ("Comprobación", 3.0),
+            ("Factor a usar", 3.0),
+        ]);
+        self.tabla_o(
+            "Escalado del análisis espectral",
+            &columnas,
+            &filas,
+            9.0,
+            "La hoja no trae el escalado del análisis espectral (filas «Ex-x» y «Ey-y»).",
+        );
+    }
+
+    /// Anota en qué no coinciden la hoja y el modelo.
+    fn contrastar_con_el_modelo(&mut self, ed: &Edificio, cu: &Hoja) {
+        for d in &DIRECCIONES {
+            let hoja = fila_de_escalado(cu, d.caso).map(|f| f.0);
+            let base = ed.e.base.get(d.caso).and_then(|r| maximo(r, d.componente));
+            let (Some(hoja), Some(base)) = (hoja, base) else {
+                continue;
+            };
+            if base > 0.0 && (base - hoja).abs() / base > TOLERANCIA_CORTANTE {
+                self.observar(ed, format!(
+                    "la hoja cuasiestática toma {} ton como cortante dinámico de {}, y el reporte de ETABS da {} ton \
+                     en la base para ese caso.",
+                    fijo(hoja, 2), d.caso, fijo(base, 2)
+                ));
+            }
+        }
+        let del_modelo = ed.e.auto_seis.get("Qx").and_then(|q| q.w);
+        if let (Some(w), Some(total)) = (del_modelo, cu.numero("total")) {
+            if w != 0.0 && total != 0.0 && (w - total).abs() / total > TOLERANCIA_PESO {
+                self.observar(ed, format!(
+                    "el peso sísmico de la hoja cuasiestática ({} ton) difiere del W que ETABS usa en los patrones \
+                     Qx/QY ({} ton).",
+                    fijo(total, 2), fijo(w, 2)
+                ));
+            }
+        }
+        self.contrastar_pisos(ed, cu);
+    }
+
+    fn contrastar_pisos(&mut self, ed: &Edificio, cu: &Hoja) {
+        let Some(pisos) = cu.numero("pisos") else {
+            return;
+        };
+        if (pisos - ed.con_masa as f64).abs() < 1.0 {
+            return;
+        }
+        // Lo que dice la hoja de espectro solo se cita si coincide.
+        let espectro = Hoja(&ed.bloque.espectro);
+        let coincide = ["pisos", "htotal"]
+            .iter()
+            .all(|k| espectro.fijo(k, 2) == cu.fijo(k, 2));
+        let quien = if coincide {
+            "las hojas de espectro y cuasiestático declaran"
+        } else {
+            "la hoja de cortante cuasiestático declara"
+        };
+        self.observar(ed, format!(
+            "{quien} {} piso(s) y altura total {} m, pero el modelo de ETABS tiene {} niveles con masa. El período \
+             Ta = {} s y el coeficiente CB = {} dependen de esa altura.",
+            fijo(pisos, 0),
+            cu.fijo("htotal", 2),
+            ed.con_masa,
+            periodo_aproximado(cu),
+            cu.fijo("CBX", 3)
+        ));
+    }
+}
+
+/// El primero de los dos que trae la hoja.
+fn periodo_aproximado(cu: &Hoja) -> String {
+    let primero = cu.0.get("Ta").and_then(|t| t.get(0)?.as_f64());
+    o_falta(primero, 3)
+}
+
+/// Una dirección del análisis espectral: su caso en ETABS y sus claves en la hoja.
+struct Direccion {
+    caso: &'static str,
+    rotulo: &'static str,
+    minimo: &'static str,
+    componente: fn(&Reaccion) -> f64,
+}
+
+const DIRECCIONES: [Direccion; 2] = [
+    Direccion {
+        caso: "Ex",
+        rotulo: "Ex (X-X)",
+        minimo: "Vx65",
+        componente: |r| r.fx,
+    },
+    Direccion {
+        caso: "Ey",
+        rotulo: "Ey (Y-Y)",
+        minimo: "Vy65",
+        componente: |r| r.fy,
+    },
+];
+
+/// Cortante, comentario y factor de la fila de escalado de un caso.
+fn fila_de_escalado<'a>(cu: &'a Hoja, caso: &str) -> Option<(f64, &'a str, f64)> {
+    let fila = cu.0.get(caso)?.as_array()?;
+    let comentario = fila.get(1)?.as_str().unwrap_or_default();
+    Some((fila.first()?.as_f64()?, comentario, fila.get(2)?.as_f64()?))
+}

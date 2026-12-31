@@ -34,6 +34,13 @@ pub struct Proyecto {
     guardado: Contenido,
 }
 
+/// Claves por las que un `.json` es un manifiesto de fuentes.
+const FUENTES: [&str; 3] = ["niveles", "bloques", "bloques_json"];
+
+fn es_manifiesto(v: &serde_json::Value) -> bool {
+    FUENTES.iter().any(|clave| v.get(clave).is_some())
+}
+
 fn con_extension(ruta: &Path, extension: &str) -> bool {
     ruta.extension()
         .is_some_and(|e| e.eq_ignore_ascii_case(extension))
@@ -107,6 +114,7 @@ impl Proyecto {
         let leido = Lectura {
             niveles: niveles.cloned().collect(),
             cargas: nuevo.lectura.cargas.clone(),
+            bloques: nuevo.lectura.bloques.clone(),
         };
         let cambios = leido.cambios(&previos.lectura);
         *self = nuevo;
@@ -122,15 +130,18 @@ impl Proyecto {
             json.any(|r| leer_json(r).is_ok_and(|v| v.get(clave).is_some()))
         };
         let textos = self.cfg != Memoria::default() && trae("portada");
-        let niveles = !self.fuentes.niveles.is_empty() && trae("niveles");
+        let otras_fuentes = FUENTES.iter().any(|clave| trae(clave));
+        let niveles = !self.fuentes.niveles.is_empty() && otras_fuentes;
+        let bloques = !self.fuentes.bloques.is_empty() && otras_fuentes;
         let otro_libro = |actual: &PathBuf| {
             let mut libros = rutas.iter().filter(|r| es_libro(r));
-            trae("niveles") || libros.any(|r| !es_el_mismo(r, actual))
+            otras_fuentes || libros.any(|r| !es_el_mismo(r, actual))
         };
         let cargas = self.fuentes.cargas.as_ref().is_some_and(otro_libro);
         [
             (textos, "los textos del documento"),
             (niveles, "los niveles de losas"),
+            (bloques, "los bloques de ETABS"),
             (cargas, "el libro de cargas"),
         ]
         .into_iter()
@@ -215,7 +226,7 @@ impl Proyecto {
             let carpeta = ruta.parent().unwrap_or(Path::new("")).to_path_buf();
             self.cfg = Memoria::leer(ruta)?.con_imagenes_de(&carpeta);
             self.carpeta_cfg = Some(carpeta);
-        } else if v.get("niveles").is_some() {
+        } else if es_manifiesto(&v) {
             self.fuentes = fuentes_del_manifiesto(ruta)?;
             // Son otras fuentes: las lecturas de las anteriores no les sirven de respaldo.
             self.lectura = Lectura::default();

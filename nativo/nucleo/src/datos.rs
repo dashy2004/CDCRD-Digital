@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::bloques::{self, Bloque, FuenteBloque};
 use crate::cargas::{del_libro, Encabezado, LibroDeCargas, SinHojas, Sobrecarga};
 use crate::losas::{self, Nivel};
 use crate::{ErrorNucleo, Resultado};
@@ -21,7 +22,8 @@ pub struct Datos {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cargas_meta: Option<Encabezado>,
     pub niveles: Vec<Nivel>,
-    pub bloques: Vec<Value>,
+    /// Un edificio, con su modelo de ETABS, por elemento.
+    pub bloques: Vec<Bloque>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fundaciones: Option<Value>,
     pub avisos: Vec<String>,
@@ -52,6 +54,7 @@ pub struct Fuentes {
     pub niveles: Vec<FuenteNivel>,
     /// Libro de Excel con las cargas y los espesores.
     pub cargas: Option<PathBuf>,
+    pub bloques: Vec<FuenteBloque>,
 }
 
 /// Lo leído de cada fuente, antes de unirlo. Se guarda en el proyecto como respaldo.
@@ -60,14 +63,12 @@ pub struct Lectura {
     /// En el mismo orden que las fuentes.
     pub niveles: Vec<Nivel>,
     pub cargas: Option<LibroDeCargas>,
+    /// En el mismo orden que las fuentes.
+    pub bloques: Vec<Bloque>,
 }
 
 /// Lo que esta versión no lee todavía; se rechaza en vez de omitirse sin avisar.
-const FUENTES_PENDIENTES: [(&str, &str); 3] = [
-    ("bloques", "los modelos de ETABS"),
-    ("bloques_json", "los bloques en JSON"),
-    ("fundaciones", "el modelo de SAFE"),
-];
+const FUENTES_PENDIENTES: [(&str, &str); 1] = [("fundaciones", "el modelo de SAFE")];
 
 pub fn leer_json(ruta: &Path) -> Resultado<Value> {
     let texto = std::fs::read_to_string(ruta).map_err(|e| ErrorNucleo::archivo(ruta, e))?;
@@ -81,7 +82,9 @@ pub fn armar(manifiesto: &Path) -> Resultado<Datos> {
     Lectura::nueva(&fuentes, &Lectura::default())?
         .datos(&fuentes, SinHojas::Falla)?
         .ok_or_else(|| {
-            ErrorNucleo::Entrada("no hay ningún nivel de losas ni libro de cargas que leer".into())
+            ErrorNucleo::Entrada(
+                "no hay ningún nivel de losas, libro de cargas ni bloque de ETABS que leer".into(),
+            )
         })
 }
 
@@ -107,6 +110,7 @@ pub fn fuentes_del_manifiesto(manifiesto: &Path) -> Resultado<Fuentes> {
         }
     };
     let base = manifiesto.parent().unwrap_or(Path::new(""));
+    let bloques = bloques::del_manifiesto(&man, manifiesto, base)?;
     let completa = |p: PathBuf| base.join(p); // una ruta absoluta sustituye a la base
     let con_contenido = |p: &PathBuf| !p.as_os_str().is_empty();
     let cargas = libro_del_manifiesto(&man, manifiesto)?.map(completa);
@@ -123,7 +127,11 @@ pub fn fuentes_del_manifiesto(manifiesto: &Path) -> Resultado<Fuentes> {
             ..n
         })
         .collect();
-    Ok(Fuentes { niveles, cargas })
+    Ok(Fuentes {
+        niveles,
+        cargas,
+        bloques,
+    })
 }
 
 /// Ruta que declara `"cargas": {"libro": …}`. Si `cargas` dice otra cosa es un error: sin él, la
@@ -164,23 +172,35 @@ impl Lectura {
             }
         };
         let libro = |ruta: &PathBuf| leer_libro(ruta, &fuentes.niveles, guardada.cargas.as_ref());
+        let bloque = |f: &FuenteBloque| {
+            let previo = guardada.bloques.iter().find(|g| g.nombre == f.nombre);
+            bloques::leer(f, previo)
+        };
         Ok(Self {
             niveles: fuentes.niveles.iter().map(leer).collect::<Resultado<_>>()?,
             cargas: fuentes.cargas.as_ref().map(libro).transpose()?,
+            bloques: fuentes
+                .bloques
+                .iter()
+                .map(bloque)
+                .collect::<Resultado<_>>()?,
         })
     }
 
     /// Une lo leído; `None` si no hay ninguna fuente.
     pub fn datos(&self, fuentes: &Fuentes, sin_hojas: SinHojas) -> Resultado<Option<Datos>> {
-        if self.niveles.is_empty() && self.cargas.is_none() {
+        if self.niveles.is_empty() && self.cargas.is_none() && self.bloques.is_empty() {
             return Ok(None);
         }
         let datos = Datos::de_niveles(self.niveles.clone())?;
-        match &self.cargas {
-            Some(libro) => libro.unir(datos, &fuentes.niveles, sin_hojas),
-            None => Ok(datos),
-        }
-        .map(Some)
+        let mut datos = match &self.cargas {
+            Some(libro) => libro.unir(datos, &fuentes.niveles, sin_hojas)?,
+            None => datos,
+        };
+        bloques::comprobar(&self.bloques)?;
+        datos.avisos.extend(bloques::avisos_de(&self.bloques));
+        datos.bloques.clone_from(&self.bloques);
+        Ok(Some(datos))
     }
 
     /// Lo que cambió respecto de la guardada, escrito para seguir a «cambió». Los avisos no
@@ -195,9 +215,11 @@ impl Lectura {
             (Some(a), Some(b)) => sin_avisos(a) != sin_avisos(b),
             _ => false,
         };
+        let bloques = bloques::nombres_cambiados(&self.bloques, &guardada.bloques);
         let partes: Vec<String> = [
             (!niveles.is_empty()).then(|| format!("el listado de {}", niveles.join(", "))),
             libro.then(|| "el libro de cargas".to_owned()),
+            (!bloques.is_empty()).then(|| format!("lo leído de {}", bloques.join(", "))),
         ]
         .into_iter()
         .flatten()
@@ -233,7 +255,7 @@ fn leer_libro(
 }
 
 /// Con esto terminan los avisos de que se usó el respaldo.
-const RESPALDO: &str = "se usa la última lectura guardada en el proyecto";
+pub(crate) const RESPALDO: &str = "se usa la última lectura guardada en el proyecto";
 
 fn leer_o_respaldar(n: &FuenteNivel, guardado: &Nivel) -> Nivel {
     let falta = |p: &Option<PathBuf>| p.as_deref().is_none_or(|p| !p.is_file());

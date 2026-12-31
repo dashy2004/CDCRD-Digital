@@ -1,7 +1,7 @@
 //! Piezas de formato que se repiten en los capítulos.
 
 use super::{Generador, ANCHO_CM};
-use crate::docx::{estilo, Alineacion, Borde, Celda, Fila, Parrafo, Tabla, Trazo};
+use crate::docx::{estilo, Alineacion, Borde, Celda, Fila, Grafico, Parrafo, Tabla, Trazo};
 
 /// Columnas de una tabla: título, ancho relativo y alineación.
 pub(super) type Columna<'a> = (&'a str, f64, Alineacion);
@@ -18,14 +18,38 @@ impl Generador<'_> {
         self.doc.titulo(1, titulo);
     }
 
+    /// Título de segundo nivel; desde él se numeran sus subsecciones.
+    pub(super) fn seccion(&mut self, numero: &str, titulo: &str) {
+        self.seccion = numero.to_owned();
+        self.subsecciones = 0;
+        self.doc.titulo(2, &format!("{numero}  {titulo}"));
+    }
+
+    pub(super) fn subseccion(&mut self, titulo: &str) {
+        self.subsecciones += 1;
+        let numero = format!("{}.{}", self.seccion, self.subsecciones);
+        self.doc.titulo(3, &format!("{numero}  {titulo}"));
+    }
+
     pub(super) fn parrafo(&mut self, texto: &str) {
         self.parrafo_de(texto, 11.0);
     }
 
-    fn parrafo_de(&mut self, texto: &str, puntos: f64) {
+    pub(super) fn parrafo_de(&mut self, texto: &str, puntos: f64) {
         let t = Trazo::nuevo(texto, estilo::CUERPO, puntos, estilo::TINTA);
         let p = Parrafo::nuevo()
             .alinear(Alineacion::Justificado)
+            .espaciar(0.0, 6.0)
+            .interlineado(1.15)
+            .trazo(t);
+        self.doc.parrafo(&p);
+    }
+
+    /// Párrafo en rojo para lo que incumple un mínimo.
+    pub(super) fn alerta(&mut self, texto: &str) {
+        let t = Trazo::nuevo(texto, estilo::CUERPO, 9.5, estilo::ALERTA).negrita();
+        let p = Parrafo::nuevo()
+            .alinear(Alineacion::Izquierda)
             .espaciar(0.0, 6.0)
             .interlineado(1.15)
             .trazo(t);
@@ -91,6 +115,23 @@ impl Generador<'_> {
         self.doc.parrafo(&p);
     }
 
+    /// Gráfica centrada; `descripcion` es su texto alternativo.
+    pub(super) fn grafico_centrado(
+        &mut self,
+        grafico: Grafico,
+        ancho_cm: f64,
+        alto_cm: f64,
+        descripcion: &str,
+    ) {
+        let (relacion, id) = self.doc.registrar_grafico(grafico);
+        let p = Parrafo::nuevo()
+            .alinear(Alineacion::Centro)
+            .espaciar(4.0, 0.0)
+            .con_siguiente(true)
+            .grafico(&relacion, id, ancho_cm, alto_cm, descripcion);
+        self.doc.parrafo(&p);
+    }
+
     /// Tabla con rótulo; los anchos se reparten en todo el ancho útil.
     pub(super) fn tabla(
         &mut self,
@@ -99,21 +140,60 @@ impl Generador<'_> {
         filas: &[Vec<String>],
         puntos: f64,
     ) {
+        self.tabla_sombreada(titulo, columnas, filas, puntos, &[]);
+    }
+
+    /// Como `tabla`; si no hay filas, escribe `sin_filas` en vez de una tabla vacía.
+    pub(super) fn tabla_o(
+        &mut self,
+        titulo: &str,
+        columnas: &[Columna],
+        filas: &[Vec<String>],
+        puntos: f64,
+        sin_filas: &str,
+    ) {
+        if filas.is_empty() {
+            self.parrafo_de(sin_filas, 10.0);
+        } else {
+            self.tabla(titulo, columnas, filas, puntos);
+        }
+    }
+
+    /// Como `tabla`, con un fondo de aviso en las filas `sombreadas`.
+    pub(super) fn tabla_sombreada(
+        &mut self,
+        titulo: &str,
+        columnas: &[Columna],
+        filas: &[Vec<String>],
+        puntos: f64,
+        sombreadas: &[usize],
+    ) {
         self.rotulo_tabla(titulo);
         let factor = ANCHO_CM / columnas.iter().map(|c| c.1).sum::<f64>();
         let mut todas = vec![fila_de_titulos(columnas, factor, puntos)];
-        todas.extend(filas.iter().map(|f| {
-            Fila::nueva(
-                f.iter()
-                    .zip(columnas)
+        todas.extend(filas.iter().enumerate().map(|(i, f)| {
+            let celdas = f.iter().zip(columnas);
+            let fila = Fila::nueva(
+                celdas
                     .map(|(texto, (_, ancho, alineacion))| {
                         Celda::de_texto(texto, puntos, *alineacion, ancho * factor)
                     })
                     .collect(),
-            )
+            );
+            if sombreadas.contains(&i) {
+                fila.fondo(estilo::FONDO_AVISO)
+            } else {
+                fila
+            }
         }));
         self.doc.tabla(&Tabla::nueva(todas));
         self.doc.parrafo(&espacio(5.0));
+    }
+
+    /// `ficha` con valores ya armados.
+    pub(super) fn ficha_de(&mut self, pares: &[(&str, String)], anchos: (f64, f64), puntos: f64) {
+        let pares: Vec<(&str, &str)> = pares.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        self.ficha(&pares, anchos, puntos);
     }
 
     /// Ficha de dos columnas: rótulo y valor.

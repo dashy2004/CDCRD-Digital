@@ -128,6 +128,10 @@ fn pila(filas: &[Fila]) -> Pila {
         largo: mayor("Length"),
         t: mayor("Thickness"),
         av: mayor("ShearAv"),
+        sin_av: filas
+            .iter()
+            .filter(|f| f.numero("ShearAv").is_none())
+            .count(),
         ..Pila::default()
     };
     for f in filas {

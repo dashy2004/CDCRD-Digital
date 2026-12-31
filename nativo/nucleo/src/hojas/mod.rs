@@ -30,7 +30,7 @@ mod xml;
 
 use std::path::Path;
 
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 use crate::{ErrorNucleo, Resultado};
 use limites::Opciones;
@@ -126,6 +126,44 @@ fn abrir_con(ruta: &Path, opciones: Opciones) -> Resultado<Libro> {
         ruta: ruta.display().to_string(),
         causa,
     })
+}
+
+/// Lo que trae el libro de espectro de un bloque; vacío lo que no está.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct HojasDeBloque {
+    pub espectro: Map<String, Value>,
+    pub tabla_espectro: Vec<(f64, f64)>,
+    pub cuasi: Map<String, Value>,
+}
+
+/// Lee las hojas que tenga el libro. Que falte una no impide leer las otras; una que está pero
+/// no se entiende sí es un error.
+pub(crate) fn hojas_de(ruta: &Path) -> Resultado<HojasDeBloque> {
+    let libro = abrir(ruta)?;
+    let campos = |v: Value| match v {
+        Value::Object(o) => o,
+        _ => Map::new(),
+    };
+    let leer = |hay: bool, lector: fn(&Libro) -> Resultado<Value>| {
+        if !hay {
+            return Ok(Map::new());
+        }
+        lector(&libro)
+            .map(campos)
+            .map_err(|e| ErrorNucleo::formato(ruta, e))
+    };
+    let hojas = HojasDeBloque {
+        espectro: leer(espectro::tiene_espectro(&libro), espectro_de)?,
+        tabla_espectro: tabla_espectro_de(&libro),
+        cuasi: leer(cuasi::tiene_cuasi(&libro), cuasi_de)?,
+    };
+    if hojas == HojasDeBloque::default() {
+        return Err(ErrorNucleo::formato(
+            ruta,
+            "no trae la hoja de espectro ni la de cortante basal",
+        ));
+    }
+    Ok(hojas)
 }
 
 /// Claves `espectro`, `tabla_espectro`, `cuasi`, `art38` y `torsion` de un bloque de `data.json`.

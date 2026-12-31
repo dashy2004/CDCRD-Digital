@@ -260,6 +260,7 @@ fn proyecto(t: &Temporal, nombre: &str) -> Contenido {
                 ..FuenteNivel::default()
             }],
             cargas: Some(t.libro()),
+            ..Fuentes::default()
         },
         ..Contenido::default()
     };

@@ -1,7 +1,8 @@
-//! Capítulos de la memoria: proyecto, losas, fundaciones, observaciones y anexo de figuras.
+//! Capítulos de la memoria: proyecto, losas, fundaciones y anexo de figuras.
 
 use std::collections::BTreeSet;
 
+use super::bloque::origen;
 use super::piezas::Columna;
 use super::{Generador, ANCHO_CM};
 use crate::docx::{estilo, Alineacion, Borde, Celda, Fila, Parrafo, Tabla, Trazo};
@@ -55,6 +56,11 @@ impl Generador<'_> {
         self.doc
             .titulo(2, &format!("{n}.{}  Herramientas y trazabilidad", k + 1));
         self.trazabilidad();
+        if !self.datos.bloques.is_empty() {
+            let titulo = "Resumen de resultados por bloque";
+            self.doc.titulo(2, &format!("{n}.{}  {titulo}", k + 2));
+            self.resumen_de_bloques();
+        }
     }
 
     fn trazabilidad(&mut self) {
@@ -81,7 +87,8 @@ impl Generador<'_> {
                 archivo.to_owned(),
             ]
         });
-        let filas: Vec<Vec<String>> = cargas.into_iter().chain(niveles).collect();
+        let bloques = self.datos.bloques.iter().flat_map(origen);
+        let filas: Vec<Vec<String>> = cargas.into_iter().chain(niveles).chain(bloques).collect();
         if filas.is_empty() {
             return;
         }
@@ -199,42 +206,6 @@ impl Generador<'_> {
             None => self.espacio_reservado(titulo, altos.1),
         }
         self.rotulo_figura(titulo);
-    }
-
-    /// Escribe el capítulo y devuelve las observaciones; sin ninguna, no hay capítulo.
-    pub(super) fn capitulo_observaciones(&mut self, n: u32) -> Vec<String> {
-        let mut todas: Vec<String> = Vec::new();
-        let fuentes = [
-            &self.cfg.observaciones_extra,
-            &self.datos.avisos,
-            &self.observaciones,
-        ];
-        for o in fuentes
-            .into_iter()
-            .flatten()
-            .filter(|o| !o.trim().is_empty())
-        {
-            let omitida = self
-                .cfg
-                .observaciones_omitir
-                .iter()
-                .any(|x| !x.is_empty() && o.contains(x));
-            if !omitida && !todas.contains(o) {
-                todas.push(o.clone());
-            }
-        }
-        if todas.is_empty() {
-            return todas;
-        }
-        self.abrir_capitulo(&n.to_string(), &format!("{n}  Observaciones para revisión"));
-        self.parrafo(
-            "Al reunir los datos de los distintos programas se detectaron los puntos siguientes. No se corrigió ningún \
-             valor: se listan para que el ingeniero responsable los confirme o ajuste antes de emitir el documento.",
-        );
-        self.doc.titulo(2, &format!("{n}.1  Generales"));
-        let textos: Vec<String> = todas.iter().map(|o| con_mayuscula(o)).collect();
-        self.vinetas(&textos, 10.5);
-        todas
     }
 
     /// Lee las figuras antes del capítulo de observaciones, para que las que falten salgan en él.
@@ -369,12 +340,4 @@ fn filas_de_apoyos(apoyos: &[Apoyo]) -> Vec<Vec<String>> {
         .enumerate()
         .map(|(i, a)| [celdas(Some(a)), celdas(derecha.get(i))].concat())
         .collect()
-}
-
-fn con_mayuscula(s: &str) -> String {
-    let mut letras = s.chars();
-    letras
-        .next()
-        .map(|c| c.to_uppercase().chain(letras).collect())
-        .unwrap_or_default()
 }

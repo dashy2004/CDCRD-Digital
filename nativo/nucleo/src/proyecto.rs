@@ -1,4 +1,5 @@
-//! El proyecto en un solo archivo (`.cdcrd`): niveles, textos de la memoria y verificaciones.
+//! El proyecto en un solo archivo (`.cdcrd`): niveles, bloques, textos de la memoria y
+//! verificaciones.
 //!
 //! Es JSON legible. Las rutas de los listados se guardan relativas al archivo cuando están en
 //! su carpeta, y con ellas va la última lectura: el proyecto abre aunque viaje sin listados.
@@ -8,6 +9,7 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::bloques::{Bloque, FuenteBloque};
 use crate::cargas::{LibroDeCargas, SinHojas};
 use crate::config::Memoria;
 use crate::datos::{leer_json, Datos, FuenteNivel, Fuentes, Lectura};
@@ -17,8 +19,8 @@ use crate::{ErrorNucleo, Resultado};
 
 pub const EXTENSION: &str = "cdcrd";
 const FORMATO: &str = "cdcrd-proyecto";
-/// La 2 trae el libro de cargas. Sin él se escribe la 1, que abren todas las versiones.
-const VERSION: u32 = 2;
+/// La 2 trajo el libro de cargas y la 3, los bloques de ETABS.
+const VERSION: u32 = 3;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Contenido {
@@ -41,6 +43,10 @@ struct Archivo {
     cargas: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     lectura_cargas: Option<LibroDeCargas>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    bloques: Vec<FuenteBloque>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    lectura_bloques: Vec<Bloque>,
     #[serde(default)]
     memoria: serde_json::Value,
     #[serde(default)]
@@ -81,10 +87,16 @@ impl Contenido {
             fuentes: Fuentes {
                 niveles: a.niveles.into_iter().map(nivel).collect(),
                 cargas: a.cargas.map(completa),
+                bloques: a
+                    .bloques
+                    .into_iter()
+                    .map(|b| b.con_rutas(completa))
+                    .collect(),
             },
             lectura: Lectura {
                 niveles: a.lecturas,
                 cargas: a.lectura_cargas,
+                bloques: a.lectura_bloques,
             },
             memoria: memoria.con_imagenes_de(&base),
             verificaciones: a.verificaciones,
@@ -100,11 +112,7 @@ impl Contenido {
         };
         let archivo = Archivo {
             formato: FORMATO.to_owned(),
-            version: if self.fuentes.cargas.is_some() {
-                VERSION
-            } else {
-                1
-            },
+            version: self.version(),
             niveles: self
                 .fuentes
                 .niveles
@@ -118,6 +126,13 @@ impl Contenido {
             lecturas: self.lectura.niveles.clone(),
             cargas: self.fuentes.cargas.as_deref().map(|p| relativa(p, &base)),
             lectura_cargas: self.lectura.cargas.clone(),
+            bloques: self
+                .fuentes
+                .bloques
+                .iter()
+                .map(|b| b.clone().con_rutas(|p| relativa(&p, &base)))
+                .collect(),
+            lectura_bloques: self.lectura.bloques.clone(),
             memoria: serde_json::to_value(self.memoria.clone().con_imagenes(en_el_archivo))
                 .map_err(|e| ErrorNucleo::formato(ruta, e))?,
             verificaciones: self.verificaciones.clone(),
@@ -132,6 +147,17 @@ impl Contenido {
                 let _ = std::fs::remove_file(&provisional);
                 ErrorNucleo::archivo(ruta, e)
             })
+    }
+
+    /// La menor versión que entiende lo que lleva: así lo abren también las aplicaciones viejas.
+    fn version(&self) -> u32 {
+        if !self.fuentes.bloques.is_empty() {
+            VERSION
+        } else if self.fuentes.cargas.is_some() {
+            2
+        } else {
+            1
+        }
     }
 
     /// Vuelve a leer las fuentes, con lo guardado como respaldo.

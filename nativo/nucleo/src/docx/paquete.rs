@@ -1,4 +1,4 @@
-//! Reúne el cuerpo, los encabezados y las imágenes en el archivo `.docx`.
+//! Reúne el cuerpo, los encabezados, las imágenes y las gráficas en el archivo `.docx`.
 
 use std::io::{Cursor, Write};
 
@@ -6,12 +6,13 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
 use super::elementos::{Parrafo, Tabla, Trazo};
+use super::grafico::Grafico;
 use super::{escapar, estilo, partes, twips_de_cm};
 use crate::imagenes::Imagen;
 use crate::{ErrorNucleo, Resultado};
 
 const ESPACIOS: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office""#;
-const DECLARACION: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
+pub(super) const DECLARACION: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
 const TIPO_RELACION: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
 /// Textos que se repiten en todas las páginas menos la portada.
@@ -29,6 +30,7 @@ pub struct Pagina {
 pub struct Documento {
     cuerpo: String,
     imagenes: Vec<Imagen>,
+    graficos: Vec<Grafico>,
     titulos: Vec<(u8, String)>,
     posicion_indice: Option<usize>,
 }
@@ -69,21 +71,19 @@ impl Documento {
         (format!("rIdImg{n}"), n)
     }
 
-    /// Bytes del `.docx`. Las mismas entradas dan los mismos bytes.
-    pub fn empaquetar(&self, pagina: &Pagina) -> Resultado<Vec<u8>> {
-        let fallo = |e: &dyn std::fmt::Display| {
-            ErrorNucleo::Entrada(format!("no se pudo armar el documento: {e}"))
-        };
-        let opciones = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
-        for (nombre, contenido) in self.partes(pagina) {
-            zip.start_file(nombre, opciones).map_err(|e| fallo(&e))?;
-            zip.write_all(&contenido).map_err(|e| fallo(&e))?;
-        }
-        Ok(zip.finish().map_err(|e| fallo(&e))?.into_inner())
+    /// Registra una gráfica y devuelve su relación y su número.
+    pub fn registrar_grafico(&mut self, grafico: Grafico) -> (String, usize) {
+        self.graficos.push(grafico);
+        let n = self.graficos.len();
+        (format!("rIdGraf{n}"), PRIMER_ID_DE_GRAFICA + n)
     }
 
-    fn partes(&self, pagina: &Pagina) -> Vec<(String, Vec<u8>)> {
+    /// Bytes del `.docx`. Las mismas entradas dan los mismos bytes.
+    pub fn empaquetar(&self, pagina: &Pagina) -> Resultado<Vec<u8>> {
+        comprimir(self.partes(pagina)?)
+    }
+
+    fn partes(&self, pagina: &Pagina) -> Resultado<Vec<(String, Vec<u8>)>> {
         let vacio = |etiqueta: &str, contenido: &str| {
             format!("{DECLARACION}<w:{etiqueta} {ESPACIOS}><w:p>{contenido}</w:p></w:{etiqueta}>")
         };
@@ -92,7 +92,7 @@ impl Documento {
             texto => partes::marca_de_agua(texto, n),
         };
         let mut partes: Vec<(String, Vec<u8>)> = [
-            ("[Content_Types].xml", partes::TIPOS.to_owned()),
+            ("[Content_Types].xml", partes::tipos(self.graficos.len())),
             ("_rels/.rels", partes::RELACIONES.to_owned()),
             ("word/document.xml", self.documento()),
             ("word/_rels/document.xml.rels", self.relaciones()),
@@ -113,6 +113,9 @@ impl Documento {
                 imagen.datos.clone(),
             ));
         }
+        for (i, grafico) in self.graficos.iter().enumerate() {
+            partes.extend(partes_de_grafica(i + 1, grafico)?);
+        }
         if let Some(logo) = &pagina.logo {
             let ruta = ruta_imagen("logo", logo);
             let destino = ruta.trim_start_matches("word/").to_owned();
@@ -120,7 +123,7 @@ impl Documento {
             partes.push((ruta, logo.datos.clone()));
             partes.push(("word/_rels/header1.xml.rels".to_owned(), rel.into_bytes()));
         }
-        partes
+        Ok(partes)
     }
 
     fn documento(&self) -> String {
@@ -182,8 +185,46 @@ impl Documento {
                 &format!("media/{n}.{}", imagen.extension),
             ));
         }
+        for n in 1..=self.graficos.len() {
+            let destino = format!("charts/chart{n}.xml");
+            r.push_str(&relacion(&format!("rIdGraf{n}"), "chart", &destino));
+        }
         relaciones_xml(&r)
     }
+}
+
+/// Lejos de la numeración de las imágenes: Word no admite dos dibujos con el mismo número.
+const PRIMER_ID_DE_GRAFICA: usize = 5000;
+
+/// La gráfica `n`, su libro y la relación que los une.
+fn partes_de_grafica(n: usize, grafico: &Grafico) -> Resultado<[(String, Vec<u8>); 3]> {
+    let libro = format!("embeddings/libro{n}.xlsx");
+    let rel = relaciones_xml(&relacion("rId1", "package", &format!("../{libro}")));
+    Ok([
+        (
+            format!("word/charts/chart{n}.xml"),
+            grafico.xml().into_bytes(),
+        ),
+        (
+            format!("word/charts/_rels/chart{n}.xml.rels"),
+            rel.into_bytes(),
+        ),
+        (format!("word/{libro}"), grafico.libro()?),
+    ])
+}
+
+/// Un paquete zip con las partes dadas, en su orden.
+pub(super) fn comprimir(partes: impl IntoIterator<Item = (String, Vec<u8>)>) -> Resultado<Vec<u8>> {
+    let fallo = |e: &dyn std::fmt::Display| {
+        ErrorNucleo::Entrada(format!("no se pudo armar el documento: {e}"))
+    };
+    let opciones = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    for (nombre, contenido) in partes {
+        zip.start_file(nombre, opciones).map_err(|e| fallo(&e))?;
+        zip.write_all(&contenido).map_err(|e| fallo(&e))?;
+    }
+    Ok(zip.finish().map_err(|e| fallo(&e))?.into_inner())
 }
 
 fn ruta_imagen(nombre: &str, imagen: &Imagen) -> String {
@@ -194,7 +235,7 @@ fn relacion(id: &str, tipo: &str, destino: &str) -> String {
     format!(r#"<Relationship Id="{id}" Type="{TIPO_RELACION}/{tipo}" Target="{destino}"/>"#)
 }
 
-fn relaciones_xml(contenido: &str) -> String {
+pub(super) fn relaciones_xml(contenido: &str) -> String {
     format!(
         r#"{DECLARACION}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{contenido}</Relationships>"#
     )

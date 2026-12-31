@@ -12,6 +12,7 @@ el documento.
 | Losas | Listados `.TXT` de Losas.exe o LosasPlus y su `.DL` | Tabla de resultados y puntos que no cuadran |
 | Cargas | Libro de Excel (`.xlsx`, `.xlsm`, `.xls`) con la sobrecarga y las hojas «Espesor …» y «Carga …» | Capítulo de cargas y cruce de cada losa con su listado |
 | Verificaciones | Formularios, tablas pegadas de Excel o JSON | Chequeos con su cláusula y veredicto |
+| Edificios de ETABS | El Excel que exporta ETABS y el libro con las hojas de espectro, cortante basal y Art. 38 | Un capítulo por bloque: sismo, modelo, análisis y diseño |
 | Memoria | Lo anterior y los textos del documento | Word con portada, hoja de control, índice, capítulos y anexo |
 | Proyecto | Todo lo anterior | Un solo archivo `.cdcrd` |
 
@@ -21,11 +22,40 @@ incrustan al compilar desde `datos/machine/`, que sigue siendo la única fuente.
 
 ## Qué falta
 
-- Resultados de ETABS y de SAFE. Si los datos los traen, la aplicación se detiene y lo dice;
-  para esas memorias use `calculo/memoria-diseno`. El núcleo ya lee las hojas de espectro, cuasi
-  permanente y Art. 38 (`nucleo/src/hojas`) y los resultados de ETABS (`nucleo/src/etabs`), pero
-  falta llevarlos a la memoria.
+- Las fundaciones de SAFE. Si los datos las traen, la aplicación se detiene y lo dice; para esas
+  memorias use `calculo/memoria-diseno`.
+- Cargar los edificios de ETABS desde la ventana. Hoy entran con un `fuentes.json`.
 - El motor de elementos finitos de EstructurasRD.
+
+### Edificios de ETABS
+
+En `fuentes.json`, cada edificio es un elemento de `bloques`:
+
+```json
+{
+  "bloques": [
+    {
+      "nombre": "Bloque A",
+      "etabs_xlsx": "etabs/bloque_a.xlsx",
+      "espectro": "hojas/bloque_a.xlsx",
+      "art38": "hojas/bloque_a_art38.xlsx"
+    }
+  ],
+  "bloques_json": ["leidos/bloque_b.json"]
+}
+```
+
+- `etabs_xlsx`, obligatorio: el libro de tablas exportado por ETABS. La clave `etabs`, con la ruta
+  del `.EDB`, es la del motor en Python: puede ir al lado, pero esta aplicación no abre modelos.
+- `espectro`: libro con la hoja de parámetros sísmicos, la tabla de período y aceleración, y la de
+  cortante basal cuasiestático. `art38`: libro con las hojas «Art.38(1)» y «Art.38(2)». Son
+  opcionales; el capítulo dice lo que falta y lo lleva a las observaciones.
+- `bloques_json`: bloques ya leídos, con el formato de `data.json`.
+- Las rutas son relativas al manifiesto. No puede haber dos bloques con el mismo nombre.
+
+La memoria busca los casos por estos nombres: Dead, Live, LiveT, Ex, Ey, Qx y QY. Si faltan los del
+sismo, avisa. La vista del modelo se pone en `memoria.json`:
+`"vistas_bloque": {"Bloque A": "vista_a.png"}`.
 
 ### Qué exportar de ETABS
 
@@ -72,6 +102,11 @@ Lo que el modelo no alcanza queda INCOMPLETO, no CUMPLE:
 - Empareja la carga muerta de entrepiso y techo por el espesor de losa, no por el orden.
 - Si un nivel no tiene sus hojas en el libro, la ventana lo avisa y sigue; con un `fuentes.json`
   se detiene, como el Python.
+
+- En los edificios, lo que ETABS no da sale como «—» y no como 0, y una tabla sin filas se cambia por
+  una frase. Faltar una hoja de cálculo no detiene la memoria. Llegan a las observaciones las
+  columnas con P-M-M > 1.00 y los mensajes de diseño de columnas y nudos. El espectro es una gráfica
+  de Word, con sus datos. La lista completa está en `pruebas/paridad_bloques.py`.
 
 ## Uso
 
@@ -154,11 +189,12 @@ La consola sola no necesita WinLibs: `cargo build --release -p cdcrd --no-defaul
 ```powershell
 cargo test
 python pruebas/paridad_memoria.py target/release/cdcrd.exe
+python pruebas/paridad_bloques.py target/release/cdcrd.exe
 python pruebas/paridad_verificaciones.py
 python pruebas/paridad_hojas.py
 python pruebas/paridad_etabs.py
 ```
 
-Los guiones comparan esta aplicación con los motores en Python; `paridad_memoria.py` y
-`paridad_hojas.py` necesitan las dependencias de `calculo/memoria-diseno`. Los resultados son de apoyo: los revisa y firma el
+Los guiones comparan esta aplicación con los motores en Python; `paridad_memoria.py`,
+`paridad_bloques.py` y `paridad_hojas.py` necesitan las dependencias de `calculo/memoria-diseno`. Los resultados son de apoyo: los revisa y firma el
 ingeniero responsable.

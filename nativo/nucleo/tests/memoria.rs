@@ -118,13 +118,13 @@ fn lo_que_no_cuadra_llega_al_documento() {
 #[test]
 fn no_emite_un_documento_al_que_le_falta_un_capitulo() {
     let datos = Datos {
-        bloques: vec![json!({"nombre": "Bloque A"})],
+        fundaciones: Some(json!({"modelo": "Zapatas"})),
         ..demo()
     };
     let e = generar(&Memoria::default(), &datos, &[])
         .unwrap_err()
         .to_string();
-    assert!(e.contains("bloques de ETABS"), "{e}");
+    assert!(e.contains("fundaciones"), "{e}");
 }
 
 #[test]

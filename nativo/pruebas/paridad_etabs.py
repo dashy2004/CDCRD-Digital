@@ -51,6 +51,16 @@ def esperado(tablas, archivo, codigo):
     return json.loads(json.dumps(e, allow_nan=False))
 
 
+def sin_ausentes(e):
+    """Lo leído sin la cuenta de elementos a los que ETABS no da un dato, que el Python no lleva."""
+    e = copy.deepcopy(e)
+    pilas = (e.get("muros") or {}).get("pilas") or {}
+    for grupo in [*e["col"].values(), *e["beam"].values(), *pilas.values()]:
+        grupo.pop("sin_valor", None)
+        grupo.pop("sin_av", None)
+    return e
+
+
 def primera_diferencia(a, b, sitio=""):
     if isinstance(a, dict) and isinstance(b, dict):
         if list(a) != list(b):
@@ -103,7 +113,7 @@ def diferencia(python, partes, rust):
         return "se esperaba un error con %s: %s" % (faltan, mensaje or "lo leyó") if faltan else None
     if "error" in rust:
         return "Rust da un error: " + rust["error"]
-    return primera_diferencia(python, rust["ok"])
+    return primera_diferencia(python, sin_ausentes(rust["ok"]))
 
 
 def main():

@@ -1,13 +1,17 @@
 //! Memoria de cálculo en Word a partir de los datos leídos y de lo editable.
 
+mod bloque;
 mod capitulos;
 mod cargas;
 mod frente;
+mod numeros;
+mod observaciones;
 mod piezas;
 mod verificaciones;
 
 use std::path::{Path, PathBuf};
 
+use crate::bloques;
 use crate::config::Memoria;
 use crate::datos::{tiene_contenido, Datos};
 use crate::docx::{Documento, Pagina};
@@ -31,6 +35,9 @@ struct Generador<'a> {
     carpetas_imagenes: &'a [PathBuf],
     doc: Documento,
     capitulo: String,
+    /// Número de la sección abierta y subsecciones que lleva.
+    seccion: String,
+    subsecciones: u32,
     tablas: u32,
     figuras: u32,
     observaciones: Vec<String>,
@@ -55,12 +62,15 @@ pub fn generar(entrada: Entrada) -> Resultado<Generada> {
         carpetas_imagenes,
     } = entrada;
     rechazar_lo_pendiente(cfg, datos)?;
+    bloques::comprobar(&datos.bloques)?;
     let mut g = Generador {
         cfg,
         datos,
         carpetas_imagenes,
         doc: Documento::nuevo(),
         capitulo: String::new(),
+        seccion: String::new(),
+        subsecciones: 0,
         tablas: 0,
         figuras: 0,
         observaciones: Vec::new(),
@@ -77,6 +87,10 @@ pub fn generar(entrada: Entrada) -> Resultado<Generada> {
     if !datos.niveles.is_empty() {
         ultimo += 1;
         g.capitulo_losas(ultimo);
+    }
+    for bloque in &datos.bloques {
+        ultimo += 1;
+        g.capitulo_de_bloque(ultimo, bloque)?;
     }
     if g.capitulo_fundaciones(ultimo + 1) {
         ultimo += 1;
@@ -100,7 +114,6 @@ fn rechazar_lo_pendiente(cfg: &Memoria, datos: &Datos) -> Resultado<()> {
         .get("checklist_mivhed")
         .is_some_and(tiene_contenido);
     let pendientes: Vec<&str> = [
-        (!datos.bloques.is_empty(), "bloques de ETABS"),
         (datos.fundaciones.is_some(), "fundaciones"),
         (datos.referencia_pdf, "referencia en PDF"),
         (cruce, "el cruce con el checklist del MIVHED"),

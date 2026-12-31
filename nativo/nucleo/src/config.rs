@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -22,6 +23,8 @@ pub struct Memoria {
     pub proyecto: Vec<Par>,
     pub materiales: Vec<Par>,
     pub normas: Vec<String>,
+    /// Imagen que abre el capítulo de cada bloque, por el nombre del bloque.
+    pub vistas_bloque: IndexMap<String, String>,
     pub fundaciones: Fundaciones,
     pub anexo_figuras: Vec<Figura>,
     pub observaciones_extra: Vec<String>,
@@ -175,6 +178,7 @@ impl Default for Memoria {
             proyecto: Vec::new(),
             materiales: Vec::new(),
             normas: Vec::new(),
+            vistas_bloque: IndexMap::new(),
             fundaciones: Fundaciones::default(),
             anexo_figuras: Vec::new(),
             observaciones_extra: Vec::new(),
@@ -193,6 +197,7 @@ impl Memoria {
         let rutas = [&mut self.portada.imagen, &mut self.portada.logo]
             .into_iter()
             .chain(self.firmas.iter_mut().map(|x| &mut x.imagen))
+            .chain(self.vistas_bloque.values_mut())
             .chain(figuras.map(|x| &mut x.ruta));
         for ruta in rutas.filter(|r| !r.is_empty()) {
             *ruta = f(ruta);

@@ -128,7 +128,7 @@ fn rechaza_lo_que_falta_o_no_sabe_leer() {
     };
     let fuentes = Fuentes {
         niveles: vec![falta],
-        cargas: None,
+        ..Fuentes::default()
     };
     let e = Lectura::nueva(&fuentes, &Lectura::default());
     let e = e.unwrap_err().to_string();
@@ -140,7 +140,10 @@ fn rechaza_lo_que_falta_o_no_sabe_leer() {
     std::fs::write(&man, r#"{"niveles": [], "bloques": [{"etabs": "a.EDB"}]}"#).unwrap();
     let e = armar(&man).unwrap_err().to_string();
     std::fs::remove_dir_all(&carpeta).unwrap();
-    assert!(e.contains("ETABS"), "{e}");
+    assert!(
+        e.contains("Export to Excel") && e.contains("etabs_xlsx"),
+        "{e}"
+    );
 }
 
 const DATOS: &str = "PRUEBA\n2 0.210 4.200 0\n1 60 1.550 0.250 4.000 7.800 0.020\n2 52 1.470 0.250 7.200 7.800 0.020\n1\n1 2 S\n0\n";

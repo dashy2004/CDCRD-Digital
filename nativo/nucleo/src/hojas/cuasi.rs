@@ -82,9 +82,15 @@ fn escalado(hoja: &Hoja, rotulo: &str) -> Option<Value> {
     }
 }
 
+const ROTULOS: [&str; 2] = ["CORTANTE BASAL", "Carga Total de Edificio"];
+
+pub(super) fn tiene_cuasi(libro: &Libro) -> bool {
+    hoja_con(libro, &ROTULOS).is_ok()
+}
+
 /// Cargas, períodos y cortantes de la hoja que rotula el cortante basal.
 pub fn cuasi_de(libro: &Libro) -> Resultado<Value> {
-    let h = hoja_con(libro, &["CORTANTE BASAL", "Carga Total de Edificio"])?;
+    let h = hoja_con(libro, &ROTULOS)?;
     let (campos, filas_de_escalado) = CAMPOS.split_at(CAMPOS.len() - 2);
     let mut salida = Map::new();
     for &(clave, rotulo, tipo) in campos {

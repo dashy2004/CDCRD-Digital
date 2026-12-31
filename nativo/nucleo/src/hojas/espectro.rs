@@ -64,9 +64,15 @@ fn nota(hoja: &Hoja) -> Option<Celda> {
         .map(|s| Celda::from(recortar(s)))
 }
 
+const ROTULOS: [&str; 4] = ["SDS", "SD1", "Fa =", "Fv ="];
+
+pub(super) fn tiene_espectro(libro: &Libro) -> bool {
+    hoja_con(libro, &ROTULOS).is_ok()
+}
+
 /// Parámetros sísmicos de la hoja que rotula SDS, SD1, Fa y Fv.
 pub fn espectro_de(libro: &Libro) -> Resultado<Value> {
-    let h = hoja_con(libro, &["SDS", "SD1", "Fa =", "Fv ="])?;
+    let h = hoja_con(libro, &ROTULOS)?;
     for rotulo in OBLIGATORIAS {
         if numero(h, rotulo).is_none() {
             return Err(error(format!(

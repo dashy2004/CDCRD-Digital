@@ -1,10 +1,12 @@
-//! Escritor mínimo de Word (`.docx`): párrafos, tablas, imágenes, encabezado y pie.
+//! Escritor mínimo de Word (`.docx`): párrafos, tablas, imágenes, gráficas, encabezado y pie.
 
 mod elementos;
+mod grafico;
 mod paquete;
 mod partes;
 
 pub use elementos::{Alineacion, Borde, Celda, Fila, Parrafo, Tabla, Trazo, Vertical};
+pub use grafico::Grafico;
 pub use paquete::{Documento, Pagina};
 
 /// Colores y fuentes de la memoria.
@@ -19,6 +21,10 @@ pub mod estilo {
     pub const FONDO_ENCABEZADO: &str = "EAF2F3";
     pub const LINEA: &str = "C9D3D6";
     pub const RESERVA: &str = "9AA7AD";
+    pub const REJILLA: &str = "E1E7E9";
+    /// Fondo de las filas de una tabla que hay que revisar.
+    pub const FONDO_AVISO: &str = "FBE9E7";
+    pub const ALERTA: &str = "B42318";
 }
 
 pub(crate) fn twips_de_cm(cm: f64) -> i64 {

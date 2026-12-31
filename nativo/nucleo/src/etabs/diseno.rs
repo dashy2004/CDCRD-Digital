@@ -7,18 +7,52 @@ use super::mensajes::mensajes_de;
 use super::tablas::{Fila, Tablas};
 
 const LARGO_MENSAJE: usize = 110;
-const EXCEDE: &str = "Beam/Column capacity ratio exceeds limit";
+/// Mensaje de un nudo cuya relación viga/columna excede el límite.
+pub(crate) const EXCEDE: &str = "Beam/Column capacity ratio exceeds limit";
+
+/// Una tabla de diseño: cómo se llaman sus elementos en los mensajes y los datos cuya
+/// ausencia se anota.
+struct Origen {
+    tabla: &'static str,
+    etiqueta: &'static str,
+    datos: &'static [&'static str],
+}
+
+const DE_COLUMNAS: Origen = Origen {
+    tabla: COLUMNAS,
+    etiqueta: "col",
+    datos: &["PMMRatio", "As"],
+};
+const DE_VIGAS: Origen = Origen {
+    tabla: VIGAS,
+    etiqueta: "viga",
+    datos: &["AsTop", "AsBot", "VRebar"],
+};
+/// La memoria ya toma por ausente una relación en cero.
+const DE_NUDOS: Origen = Origen {
+    tabla: NUDOS,
+    etiqueta: "nudo",
+    datos: &[],
+};
 
 struct Elemento<T> {
     nivel: String,
     seccion: String,
     con_mensaje: bool,
+    /// Claves que ninguna de sus filas trae.
+    sin_valor: Vec<&'static str>,
     envolvente: T,
 }
 
 impl<T> Elemento<T> {
     fn nivel_y_seccion(&self) -> String {
         format!("{}|{}", self.nivel, self.seccion)
+    }
+
+    fn contar_ausentes(&self, cuenta: &mut Mapa<usize>) {
+        for clave in &self.sin_valor {
+            *cuenta.entry((*clave).to_owned()).or_default() += 1;
+        }
     }
 }
 
@@ -46,9 +80,9 @@ struct Nudo {
 
 pub(super) fn completar(e: Etabs, t: &Tablas) -> Etabs {
     let mut msgs = Mapa::new();
-    let columnas = por_elemento(t, COLUMNAS, "col", &mut msgs, sumar_columna);
-    let vigas = por_elemento(t, VIGAS, "viga", &mut msgs, sumar_viga);
-    let nudos = por_elemento(t, NUDOS, "nudo", &mut msgs, sumar_nudo);
+    let columnas = por_elemento(t, &DE_COLUMNAS, &mut msgs, sumar_columna);
+    let vigas = por_elemento(t, &DE_VIGAS, &mut msgs, sumar_viga);
+    let nudos = por_elemento(t, &DE_NUDOS, &mut msgs, sumar_nudo);
     Etabs {
         col: agrupar_columnas(&columnas),
         beam: agrupar_vigas(&vigas),
@@ -64,26 +98,29 @@ pub(super) fn completar(e: Etabs, t: &Tablas) -> Etabs {
 /// Reúne las estaciones de cada elemento y cuenta sus mensajes.
 fn por_elemento<T: Default>(
     t: &Tablas,
-    tabla: &str,
-    etiqueta: &str,
+    origen: &Origen,
     msgs: &mut Mapa<usize>,
     sumar: fn(&mut T, &Fila),
 ) -> Mapa<Elemento<T>> {
     let mut elementos: Mapa<Elemento<T>> = Mapa::new();
-    for (nombre, f) in t.arrastrando(tabla, "UniqueName") {
+    for (nombre, f) in t.arrastrando(origen.tabla, "UniqueName") {
         let e = elementos
             .entry(nombre.to_owned())
             .or_insert_with(|| Elemento {
                 nivel: f.texto("Story").to_owned(),
                 seccion: f.texto("DesignSect").to_owned(),
                 con_mensaje: false,
+                sin_valor: origen.datos.to_vec(),
                 envolvente: T::default(),
             });
         for m in mensajes_de(&f) {
             let corto: String = m.chars().take(LARGO_MENSAJE).collect();
-            *msgs.entry(format!("{etiqueta}: {corto}")).or_default() += 1;
+            *msgs
+                .entry(format!("{}: {corto}", origen.etiqueta))
+                .or_default() += 1;
             e.con_mensaje = true;
         }
+        e.sin_valor.retain(|clave| f.numero(clave).is_none());
         sumar(&mut e.envolvente, &f);
     }
     elementos
@@ -128,6 +165,7 @@ fn agrupar_columnas(columnas: &Mapa<Elemento<Columna>>) -> Mapa<Columnas> {
         g.area_acero = g.area_acero.max(c.acero);
         g.acero_minimo = g.acero_minimo.max(c.minimo);
         g.warn += usize::from(e.con_mensaje);
+        e.contar_ausentes(&mut g.sin_valor);
     }
     grupos
 }
@@ -141,6 +179,7 @@ fn agrupar_vigas(vigas: &Mapa<Elemento<Viga>>) -> Mapa<Vigas> {
         g.inferior = g.inferior.max(e.envolvente.inferior);
         g.cortante = g.cortante.max(e.envolvente.cortante);
         g.err += usize::from(e.con_mensaje);
+        e.contar_ausentes(&mut g.sin_valor);
     }
     grupos
 }

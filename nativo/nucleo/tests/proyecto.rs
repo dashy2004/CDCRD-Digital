@@ -38,7 +38,7 @@ fn proyecto(carpeta: &Path) -> Contenido {
                 txt: Some(txt),
                 ..FuenteNivel::default()
             }],
-            cargas: None,
+            ..Fuentes::default()
         },
         memoria,
         verificaciones: vec![Verificacion {
@@ -96,7 +96,7 @@ fn guardar_la_lectura_de_respaldo_no_repite_el_aviso() {
     let otra = Contenido {
         lectura: Lectura {
             niveles: primera.niveles.clone(),
-            cargas: None,
+            ..Lectura::default()
         },
         ..p
     };
@@ -113,7 +113,7 @@ fn rechaza_lo_que_no_entiende() {
         (r#"{"portada": {}}"#, "no es un proyecto"),
         (r#"{"formato": "cdcrd-proyecto"}"#, "más nueva"),
         (
-            r#"{"formato": "cdcrd-proyecto", "version": 3}"#,
+            r#"{"formato": "cdcrd-proyecto", "version": 4}"#,
             "más nueva",
         ),
         (
