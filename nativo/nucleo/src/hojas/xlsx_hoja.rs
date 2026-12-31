@@ -121,6 +121,7 @@ pub(super) struct Contexto {
     pub cadenas: Vec<String>,
     pub formatos: Formatos,
     pub desde_1904: bool,
+    pub errores_como_texto: bool,
 }
 
 /// Columna (desde 1) de una referencia como `BC12`.
@@ -215,7 +216,12 @@ fn fila_de(
             Some(r) => columna_de(r).ok_or_else(|| format!("celda no válida: «{r}»"))?,
             None => columna + 1,
         };
-        celdas.push((columna, sin_error_de_celda(valor)));
+        let valor = if ctx.errores_como_texto {
+            valor
+        } else {
+            sin_error_de_celda(valor)
+        };
+        celdas.push((columna, valor));
     }
     let ancho = celdas.last().map_or(0, |(c, _)| *c);
     presupuesto.celdas(ancho)?;

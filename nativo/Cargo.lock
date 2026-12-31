@@ -575,6 +575,7 @@ version = "0.1.0"
 dependencies = [
  "calamine",
  "cfb",
+ "indexmap",
  "quick-xml 0.42.0",
  "regex-lite",
  "serde",
@@ -1407,6 +1408,8 @@ checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
  "hashbrown",
+ "serde",
+ "serde_core",
 ]
 
 [[package]]

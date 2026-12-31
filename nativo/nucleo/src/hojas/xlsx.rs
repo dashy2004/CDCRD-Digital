@@ -8,15 +8,11 @@ use std::path::Path;
 use zip::result::ZipError;
 use zip::ZipArchive;
 
-use super::limites::{Presupuesto, HOJAS};
+use super::limites::{Opciones, Presupuesto, HOJAS};
 use super::xlsx_hoja::{leer_hoja, texto_enriquecido, Contexto, Formatos, PRINCIPAL};
 use super::xml::{recorrer, Nodo};
 use super::Libro;
 
-/// Tamaño máximo, ya descomprimida, de una parte del archivo.
-const PARTE_MAXIMA: u64 = 32 * 1024 * 1024;
-/// Entre todas las partes que se descomprimen.
-const TOTAL_MAXIMO: u64 = 64 * 1024 * 1024;
 /// Atributos, en total, de una lista (hojas, relaciones, tipos de contenido).
 const ATRIBUTOS_DE_LISTA: usize = 200_000;
 const CADENAS_MAXIMAS: usize = 1_000_000;
@@ -32,6 +28,8 @@ const TIPO_CADENAS: &str =
 
 struct Paquete {
     zip: ZipArchive<BufReader<File>>,
+    /// Bytes, como máximo, de una parte ya descomprimida.
+    por_parte: u64,
     /// Bytes que aún se pueden descomprimir.
     restante: u64,
 }
@@ -39,7 +37,7 @@ struct Paquete {
 impl Paquete {
     /// `None` si el archivo no trae esa parte.
     fn parte(&mut self, nombre: &str) -> Result<Option<String>, String> {
-        let tope = PARTE_MAXIMA.min(self.restante);
+        let tope = self.por_parte.min(self.restante);
         let entrada = match self.zip.by_name(nombre) {
             Ok(e) => e,
             Err(ZipError::FileNotFound) => return Ok(None),
@@ -178,13 +176,14 @@ fn hojas(paquete: &mut Paquete, libro: &str, xml: &str) -> Result<Vec<(String, S
     Ok(lista)
 }
 
-pub(super) fn leer(ruta: &Path) -> Result<Libro, String> {
+pub(super) fn leer(ruta: &Path, opciones: Opciones) -> Result<Libro, String> {
     let archivo = File::open(ruta).map_err(|e| e.to_string())?;
     let zip = ZipArchive::new(BufReader::new(archivo))
         .map_err(|e| format!("no es un libro de Excel válido: {e}"))?;
     let mut paquete = Paquete {
         zip,
-        restante: TOTAL_MAXIMO,
+        por_parte: opciones.parte,
+        restante: opciones.total,
     };
     let (ruta_libro, ruta_cadenas) = rutas_principales(&mut paquete)?;
     let cadenas = textos_compartidos(&mut paquete, ruta_cadenas.as_deref())?;
@@ -204,9 +203,10 @@ pub(super) fn leer(ruta: &Path) -> Result<Libro, String> {
         cadenas,
         formatos,
         desde_1904,
+        errores_como_texto: opciones.errores_como_texto,
     };
     let mut libro = Libro::default();
-    let mut presupuesto = Presupuesto::default();
+    let mut presupuesto = Presupuesto::from(opciones);
     for (nombre, ruta_hoja) in hojas(&mut paquete, &ruta_libro, &xml_libro)? {
         let xml = paquete.obligatoria(&ruta_hoja)?;
         let hoja = leer_hoja(&xml, &contexto, &mut presupuesto)

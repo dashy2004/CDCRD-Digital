@@ -33,8 +33,10 @@ use std::path::Path;
 use serde_json::{json, Value};
 
 use crate::{ErrorNucleo, Resultado};
+use limites::Opciones;
 
 pub use art38::art38_de;
+pub(crate) use celda::{real_como_texto, recortar};
 pub use celda::{Celda, Hoja};
 pub use cuasi::cuasi_de;
 pub use espectro::{espectro_de, tabla_espectro_de};
@@ -82,19 +84,38 @@ fn error(mensaje: impl Into<String>) -> ErrorNucleo {
 
 /// Carga todas las hojas de un `.xls`, `.xlsx` o `.xlsm`.
 pub fn abrir(ruta: &Path) -> Resultado<Libro> {
+    abrir_con(ruta, Opciones::LIBRO)
+}
+
+/// Como `abrir`, para las tablas que exporta un programa de análisis: las de un edificio alto
+/// tienen decenas de miles de filas, y una celda con error no puede pasar por vacía.
+pub(crate) fn abrir_exportacion(ruta: &Path) -> Resultado<Libro> {
+    if extension_de(ruta) == ".xls" {
+        return Err(ErrorNucleo::formato(
+            ruta,
+            "un .xls corta las tablas en 65 536 filas; use el .xlsx que escribe el programa",
+        ));
+    }
+    abrir_con(ruta, Opciones::EXPORTACION)
+}
+
+fn extension_de(ruta: &Path) -> String {
+    ruta.extension()
+        .map(|e| format!(".{}", e.to_string_lossy().to_lowercase()))
+        .unwrap_or_default()
+}
+
+fn abrir_con(ruta: &Path, opciones: Opciones) -> Resultado<Libro> {
     if !ruta.is_file() {
         return Err(error(format!(
             "no existe la hoja de cálculo: {}",
             ruta.display()
         )));
     }
-    let extension = ruta
-        .extension()
-        .map(|e| format!(".{}", e.to_string_lossy().to_lowercase()))
-        .unwrap_or_default();
+    let extension = extension_de(ruta);
     let leido = match extension.as_str() {
         ".xls" => xls::leer(ruta),
-        ".xlsx" | ".xlsm" => xlsx::leer(ruta),
+        ".xlsx" | ".xlsm" => xlsx::leer(ruta, opciones),
         _ => {
             return Err(error(format!(
                 "formato de hoja de cálculo no admitido: {extension}"

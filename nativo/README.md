@@ -23,8 +23,30 @@ incrustan al compilar desde `datos/machine/`, que sigue siendo la única fuente.
 
 - Resultados de ETABS y de SAFE. Si los datos los traen, la aplicación se detiene y lo dice;
   para esas memorias use `calculo/memoria-diseno`. El núcleo ya lee las hojas de espectro, cuasi
-  permanente y Art. 38 (`nucleo/src/hojas`), pero falta llevarlas a la memoria.
+  permanente y Art. 38 (`nucleo/src/hojas`) y los resultados de ETABS (`nucleo/src/etabs`), pero
+  falta llevarlos a la memoria.
 - El motor de elementos finitos de EstructurasRD.
+
+### Qué exportar de ETABS
+
+El lector usa el libro `.xlsx` que escribe ETABS, sin tener ETABS instalado. Con el modelo
+analizado y diseñado (los muros también: su diseño no se guarda en el modelo), en
+*Display > Show Tables* marque las tablas, seleccione todos los casos, combinaciones y modos, y
+use *Export to Excel*. Sirve cualquier sistema de unidades: el lector toma las de cada columna.
+
+| Tablas | Si faltan |
+|---|---|
+| Story Definitions, Base Reactions, Story Drifts, Story Forces, Modal Participating Mass Ratios | No se lee el libro |
+| Program Control; Material Properties: General y Concrete Data; Frame y Area Section Property Definitions - Summary; Frame y Area Assignments - Section Properties; Load Pattern Definitions y su Auto Seismic - User Coefficient; Shell Uniform Load Sets; Mass Source Definition; Load Case Definitions - Summary; Load Combination Definitions; Mass Summary by Story; Concrete Column, Beam y Joint Design Summary | Se avisa y ese dato queda vacío |
+| Con muros: Pier Label Definitions, Area Assignments - Pier Labels, Shear Wall Pier Design Summary, Shear Wall Design Preferences, Shear Wall Design Load Combination Data | Se avisa; sin el resumen, los muros quedan «sin diseño» |
+| Project Information | El modelo toma el nombre del libro |
+
+Un texto donde va un número, una unidad desconocida, una fila de resultados cortada o una tabla
+repetida son errores que dicen la tabla y la fila o columna. Para ver lo leído:
+`cargo run -p cdcrd-nucleo --example leer_etabs -- libro.xlsx`.
+
+Falta probarlo con un libro exportado por ETABS: el formato se tomó de uno de SAFE, y los nombres
+de las columnas, de ETABS 23.3.0.
 
 ## Límites conocidos de la zapata
 
@@ -134,8 +156,9 @@ cargo test
 python pruebas/paridad_memoria.py target/release/cdcrd.exe
 python pruebas/paridad_verificaciones.py
 python pruebas/paridad_hojas.py
+python pruebas/paridad_etabs.py
 ```
 
-Los tres guiones comparan esta aplicación con los motores en Python; el primero y el último
-necesitan las dependencias de `calculo/memoria-diseno`. Los resultados son de apoyo: los revisa y firma el
+Los guiones comparan esta aplicación con los motores en Python; `paridad_memoria.py` y
+`paridad_hojas.py` necesitan las dependencias de `calculo/memoria-diseno`. Los resultados son de apoyo: los revisa y firma el
 ingeniero responsable.

@@ -92,13 +92,13 @@ pub(super) fn es_espacio(c: char) -> bool {
     c.is_whitespace() || ('\x1c'..='\x1f').contains(&c)
 }
 
-pub(super) fn recortar(s: &str) -> &str {
+pub(crate) fn recortar(s: &str) -> &str {
     s.trim_matches(es_espacio)
 }
 
 /// `str()` de un decimal en Python: las cifras más cortas que lo identifican, con «.0» si es
 /// entero y notación científica fuera de 1e-4 a 1e16.
-pub(super) fn real_como_texto(x: f64) -> String {
+pub(crate) fn real_como_texto(x: f64) -> String {
     let cientifica = format!("{x:e}");
     let Some((cifras, exponente)) = cientifica.split_once('e') else {
         return cientifica; // infinito o no numérico
