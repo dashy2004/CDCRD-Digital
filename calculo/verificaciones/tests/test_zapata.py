@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import verificacion_zapata as zp
 
-BASE = {"zapata": {"B": 3.0, "L": 3.0, "h": 0.50, "recubrimiento": 0.075, "db": 0.020,
+BASE = {"zapata": {"B": 3.0, "L": 3.0, "h": 0.50, "recubrimiento": 0.075, "db": 0.020, "capa_inferior": "X",
                    "As_provisto_X_mm2": 2700, "As_provisto_Y_mm2": 2700},
         "columna": {"cx": 0.40, "cy": 0.40}, "materiales": {"fc": 25.0, "fy": 420.0},
         "suelo": {"sigma_adm": 200.0}, "cargas": {"P_serv": 1300.0, "Pu": 1800.0}}
@@ -52,8 +52,9 @@ class CortanteUnaDireccion(unittest.TestCase):
 
     def test_revisa_las_dos_direcciones(self):
         # Zapata alargada: el voladizo largo esta en Y, que antes no se revisaba.
+        # Las barras en Y van sobre las de X: d = 0.415 - 0.020 = 0.395 m.
         larga = con(B=1.5, L=5.0)
-        self.assertAlmostEqual(cortante(larga, "Y")["demanda"], 1800 / 7.5 * 1.5 * (2.3 - 0.415), places=3)
+        self.assertAlmostEqual(cortante(larga, "Y")["demanda"], 1800 / 7.5 * 1.5 * (2.3 - 0.395), places=3)
         self.assertEqual(cortante(larga, "Y")["estado"], "NO CUMPLE")
         self.assertEqual(cortante(larga, "X")["estado"], "CUMPLE")
 
@@ -70,12 +71,12 @@ class CortanteUnaDireccion(unittest.TestCase):
         self.assertEqual(cortante(chica, "X")["estado"], "INCOMPLETO")
 
     def test_acero_nulo_o_negativo_no_da_resistencia(self):
-        for area in (0, -5):
-            self.assertEqual(cortante(con(As_provisto_X_mm2=area), "X")["estado"], "INCOMPLETO")
+        self.assertEqual(cortante(con(As_provisto_X_mm2=0), "X")["estado"], "INCOMPLETO")
+        self.assertEqual(zp.verificar(con(As_provisto_X_mm2=-5))["resumen"]["estado"], "INCOMPLETO")
 
     def test_geometria_imposible_queda_incompleta(self):
         for malo in ({"h": 0.05}, {"L": -3.0}):
-            self.assertEqual(cortante(con(**malo), "X")["estado"], "INCOMPLETO")
+            self.assertEqual(zp.verificar(con(**malo))["resumen"]["estado"], "INCOMPLETO")
 
     def test_avisa_que_no_usa_los_momentos_ultimos(self):
         momento = deepcopy(BASE)

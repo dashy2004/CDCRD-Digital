@@ -16,6 +16,16 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
   Tabla 25 (c) del Volumen I, Título 5 (5.6.9.15, p. 352-353 del PDF), que depende del acero, y
   revisa las dos direcciones; antes solo una. **Conviene repetir las zapatas revisadas con la
   versión 0.2.0 o anterior.** El chequeo pasa a llamarse «Cortante en una direccion X» e «Y».
+- `verificacion_zapata.py` ya no da CUMPLE cuando el modelo no alcanza; responde INCOMPLETO y dice
+  por qué. **Conviene repetir también estas zapatas:**
+  - Columna de borde o esquina: el perímetro de punzonamiento usa tres o dos lados, no cuatro. Las de
+    borde piden `columna.borde_perpendicular_a`, y las dos, el momento de servicio en el centro.
+  - Posición de columna desconocida: antes se tomaba como interior.
+  - Momentos últimos distintos de cero: antes se ignoraban sin avisar.
+  - Signos o magnitudes imposibles, o datos en otras unidades (mm, kg/cm²). Las cargas en toneladas no se detectan.
+- El peralte de cada dirección es el de su capa de acero y el del punzonamiento, el promedio. Con
+  `zapata.capa_inferior` se declara cuál va debajo; sin ella se usa el menor en las dos.
+  Las zapatas que cumplían por muy poco pueden dejar de cumplir.
 
 ## [0.2.0] - 2026-12-24
 
