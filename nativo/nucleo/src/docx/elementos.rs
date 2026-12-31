@@ -32,6 +32,7 @@ pub struct Trazo<'a> {
     color: &'a str,
     cursiva: bool,
     negrita: bool,
+    subindice: bool,
 }
 
 impl<'a> Trazo<'a> {
@@ -43,7 +44,14 @@ impl<'a> Trazo<'a> {
             color,
             cursiva: false,
             negrita: false,
+            subindice: false,
         }
+    }
+
+    /// Más pequeño y por debajo del renglón, como el subíndice de un símbolo.
+    pub fn subindice(mut self) -> Self {
+        self.subindice = true;
+        self
     }
 
     pub fn cursiva(mut self) -> Self {
@@ -60,8 +68,13 @@ impl<'a> Trazo<'a> {
         let f = escapar(self.fuente);
         let b = if self.negrita { "<w:b/>" } else { "" };
         let i = if self.cursiva { "<w:i/>" } else { "" };
+        let abajo = if self.subindice {
+            r#"<w:vertAlign w:val="subscript"/>"#
+        } else {
+            ""
+        };
         format!(
-            r#"<w:rPr><w:rFonts w:ascii="{f}" w:hAnsi="{f}" w:eastAsia="{f}" w:cs="{f}"/>{b}{i}<w:color w:val="{}"/><w:sz w:val="{}"/></w:rPr>"#,
+            r#"<w:rPr><w:rFonts w:ascii="{f}" w:hAnsi="{f}" w:eastAsia="{f}" w:cs="{f}"/>{b}{i}<w:color w:val="{}"/><w:sz w:val="{}"/>{abajo}</w:rPr>"#,
             self.color,
             (self.puntos * 2.0).round() as i64
         )
@@ -116,6 +129,7 @@ pub struct Parrafo {
     con_siguiente: bool,
     pagina_nueva: bool,
     borde: Option<Borde>,
+    fondo: Option<&'static str>,
     tabulacion_cm: Option<f64>,
     contenido: String,
 }
@@ -169,8 +183,25 @@ impl Parrafo {
         self
     }
 
+    /// Color de fondo de todo el párrafo.
+    pub fn fondo(mut self, color: &'static str) -> Self {
+        self.fondo = Some(color);
+        self
+    }
+
     pub fn tabulacion_derecha(mut self, cm: f64) -> Self {
         self.tabulacion_cm = Some(cm);
+        self
+    }
+
+    /// Entrada, que no se ve, para el índice de la lista `lista` (campo TC de Word).
+    pub fn entrada_de_lista(mut self, lista: char, texto: &str) -> Self {
+        let texto = texto.replace('\\', "\\\\").replace('"', "\\\"");
+        let _ = write!(
+            self.contenido,
+            r#"<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TC "{}" \f {lista} \l 1 </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>"#,
+            escapar(&texto)
+        );
         self
     }
 
@@ -278,6 +309,9 @@ impl Parrafo {
         }
         if let Some(b) = &self.borde {
             let _ = write!(p, "<w:pBdr>{}</w:pBdr>", b.xml());
+        }
+        if let Some(f) = self.fondo {
+            let _ = write!(p, r#"<w:shd w:val="clear" w:color="auto" w:fill="{f}"/>"#);
         }
         if let Some(cm) = self.tabulacion_cm {
             let _ = write!(

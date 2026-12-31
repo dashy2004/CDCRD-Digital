@@ -88,7 +88,8 @@ impl Generador<'_> {
             ]
         });
         let bloques = self.datos.bloques.iter().flat_map(origen);
-        let filas: Vec<Vec<String>> = cargas.into_iter().chain(niveles).chain(bloques).collect();
+        let filas = cargas.into_iter().chain(niveles).chain(bloques);
+        let filas: Vec<Vec<String>> = filas.chain(self.origen_de_los_propios()).collect();
         if filas.is_empty() {
             return;
         }
@@ -231,7 +232,7 @@ impl Generador<'_> {
         }
     }
 
-    fn espacio_reservado(&mut self, titulo: &str, alto_cm: f64) {
+    pub(super) fn espacio_reservado(&mut self, titulo: &str, alto_cm: f64) {
         let insertar = format!("Insertar: {titulo}");
         let p = Parrafo::nuevo()
             .alinear(Centro)

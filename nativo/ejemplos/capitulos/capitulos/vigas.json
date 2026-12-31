@@ -1,0 +1,140 @@
+{
+  "titulo": "Flexión en las vigas",
+  "contenido": [
+    {"parrafo": "Las vigas resisten el momento con el acero en tracción y el hormigón en compresión. Este capítulo da las reglas del Código, las aplica a la viga {{v.id}} y repite la comprobación en todas las vigas. **Los datos son inventados**: el capítulo sirve de plantilla."},
+
+    {"seccion": "Reglas del Código"},
+    {"parrafo": "La resistencia de diseño debe ser al menos el momento último (Volumen I, Título 5: 5.9.14.1):"},
+    {"ecuacion": "\\phi M_n \\geq M_u", "numero": true, "clave": "ec-flexion"},
+    {"parrafo": "La resistencia nominal se obtiene del equilibrio de la sección (5.6.3.1). La compresión del hormigón se toma como un bloque rectangular de esfuerzo $0.85 f'_c$ y altura $a = \\beta_1 c$ (5.6.4.4.1), y el acero trabaja a su fluencia (5.4.1.6). Al igualar la compresión con la tracción:"},
+    {"ecuacion": "a = \\frac{A_s f_y}{0.85 f'_c b} \\qquad M_n = A_s f_y \\left(d - \\frac{a}{2}\\right)", "numero": true, "clave": "ec-mn"},
+    {"parrafo": "Para hormigones de 17 a 28 MPa, $\\beta_1 = 0.85$ (Tabla 23). La figura siguiente muestra el bloque y las dos fuerzas."},
+    {"figura": {"ruta": "img/viga.png", "titulo": "Sección de la viga, bloque de compresión y par resistente", "ancho_cm": 11.0, "fuente": "Elaboración propia.", "clave": "viga"}},
+    {"parrafo": "Una viga debe ser controlada por tracción (5.9.11): con el hormigón en su deformación última de 0.003 (5.6.4.1), la del acero debe llegar al menos a la de fluencia más 0.003. En ese caso $\\phi = 0.90$ (Tabla 21):"},
+    {"ecuacion": "\\varepsilon_t = 0.003\\,\\frac{d - c}{c} \\geq \\varepsilon_{ty} + 0.003 \\qquad \\varepsilon_{ty} = \\frac{f_y}{E_s}", "numero": true, "clave": "ec-et"},
+    {"parrafo": "El acero no puede ser menos que el mayor de estos dos valores (5.9.15.1), con las resistencias en MPa:"},
+    {"ecuacion": "A_{s,\\text{mín}} = \\max\\left(\\frac{0.25\\sqrt{f'_c}}{f_y}\\,b_w d,\\ \\frac{1.4}{f_y}\\,b_w d\\right)", "numero": true, "clave": "ec-minimo"},
+
+    {"seccion": "Ejemplos desarrollados"},
+    {"subseccion": "Deformación del acero"},
+    {"ejemplo": {
+      "titulo": "deformación del acero de la viga {{v.id}}",
+      "clausula": "5.9.11 y Tabla 21",
+      "clave": "traccion",
+      "datos": [
+        ["Ancho, $b$", "{{v.b_mm|0}}", "mm"],
+        ["Altura útil, $d$", "{{v.d_mm|0}}", "mm"],
+        ["Acero, {{v.barras}}", "{{v.As_mm2|0}}", "mm²"],
+        ["Hormigón, $f'_c$", "{{v.fc_MPa|0}}", "MPa"],
+        ["Acero, $f_y$", "{{v.fy_MPa|0}}", "MPa"],
+        ["Módulo del acero, $E_s$", "{{v.Es_MPa|0}}", "MPa"]
+      ],
+      "pasos": [
+        {"texto": "Altura del bloque de compresión, con [[ec-mn]].",
+         "formula": "a = \\frac{A_s f_y}{0.85 f'_c b}",
+         "sustitucion": "a = \\frac{ {{v.As_mm2|0}} \\times {{v.fy_MPa|0}} }{0.85 \\times {{v.fc_MPa|0}} \\times {{v.b_mm|0}} }",
+         "resultado": "{{v.a_mm|1}}", "unidad": "mm"},
+        {"texto": "Profundidad del eje neutro, con $\\beta_1 = {{v.beta1|2}}$.",
+         "formula": "c = \\frac{a}{\\beta_1}",
+         "sustitucion": "c = \\frac{ {{v.a_mm|1}} }{ {{v.beta1|2}} }",
+         "resultado": "{{v.c_mm|1}}", "unidad": "mm"},
+        {"texto": "Deformación del acero, con [[ec-et]].",
+         "formula": "\\varepsilon_t = 0.003\\,\\frac{d - c}{c}",
+         "sustitucion": "\\varepsilon_t = 0.003 \\times \\frac{ {{v.d_mm|0}} - {{v.c_mm|1}} }{ {{v.c_mm|1}} }",
+         "resultado": "{{v.et|4}}"},
+        {"texto": "Deformación que hace falta.",
+         "formula": "\\varepsilon_{ty} + 0.003 = \\frac{f_y}{E_s} + 0.003",
+         "sustitucion": "\\frac{ {{v.fy_MPa|0}} }{ {{v.Es_MPa|0}} } + 0.003",
+         "resultado": "{{v.et_limite|4}}"}
+      ],
+      "comprobacion": {
+        "nombre": "Sección controlada por tracción, $\\varepsilon_t \\geq \\varepsilon_{ty} + 0.003$",
+        "valor": "{{v.et|4}}", "operador": ">=", "limite": "{{v.et_limite|4}}"
+      }
+    }},
+    {"subseccion": "Resistencia a flexión"},
+    {"parrafo": "Con el resultado de [[ej:traccion]], el factor de reducción es $\\phi = {{v.phi|2}}$."},
+    {"ejemplo": {
+      "titulo": "momento resistente de la viga {{v.id}}",
+      "clausula": "5.6.7 y 5.9.14.1",
+      "clave": "flexion",
+      "datos": [
+        ["Altura útil, $d$", "{{v.d_mm|0}}", "mm"],
+        ["Bloque de compresión, $a$", "{{v.a_mm|1}}", "mm"],
+        ["Acero, $A_s$", "{{v.As_mm2|0}}", "mm²"],
+        ["Acero, $f_y$", "{{v.fy_MPa|0}}", "MPa"],
+        ["Factor de reducción, $\\phi$", "{{v.phi|2}}", ""],
+        ["Momento último, $M_u$", "{{v.Mu_kNm|1}}", "kN·m"]
+      ],
+      "pasos": [
+        {"texto": "Resistencia nominal, con [[ec-mn]]. Se divide entre 10⁶ para pasar de N·mm a kN·m.",
+         "formula": "M_n = A_s f_y \\left(d - \\frac{a}{2}\\right)",
+         "sustitucion": "M_n = {{v.As_mm2|0}} \\times {{v.fy_MPa|0}} \\times \\left({{v.d_mm|0}} - \\frac{ {{v.a_mm|1}} }{2}\\right) \\times \\frac{1}{10^6}",
+         "resultado": "{{v.Mn_kNm|1}}", "unidad": "kN·m"},
+        {"texto": "Resistencia de diseño.",
+         "formula": "\\phi M_n",
+         "sustitucion": "{{v.phi|2}} \\times {{v.Mn_kNm|1}}",
+         "resultado": "{{v.phiMn_kNm|1}}", "unidad": "kN·m"}
+      ],
+      "comprobacion": {
+        "nombre": "Momento último contra resistencia de diseño, $M_u \\leq \\phi M_n$",
+        "valor": "{{v.Mu_kNm|1}}", "operador": "<=", "limite": "{{v.phiMn_kNm|1}}", "unidad": "kN·m"
+      },
+      "comparar_con": {
+        "nombre": "Uso, $M_u / \\phi M_n$, contra el del programa de diseño",
+        "valor": "{{v.uso_del_programa}}", "tolerancia": 0.01
+      }
+    }},
+    {"subseccion": "Acero mínimo"},
+    {"ejemplo": {
+      "titulo": "acero mínimo de la viga {{v.id}}",
+      "clausula": "5.9.15.1",
+      "clave": "minimo",
+      "datos": [
+        ["Ancho del alma, $b_w$", "{{v.b_mm|0}}", "mm"],
+        ["Altura útil, $d$", "{{v.d_mm|0}}", "mm"],
+        ["Hormigón, $f'_c$", "{{v.fc_MPa|0}}", "MPa"],
+        ["Acero, $f_y$", "{{v.fy_MPa|0}}", "MPa"]
+      ],
+      "pasos": [
+        {"texto": "Primer valor de [[ec-minimo]].",
+         "formula": "\\frac{0.25\\sqrt{f'_c}}{f_y}\\,b_w d",
+         "sustitucion": "\\frac{0.25 \\times \\sqrt{ {{v.fc_MPa|0}} }}{ {{v.fy_MPa|0}} } \\times {{v.b_mm|0}} \\times {{v.d_mm|0}}",
+         "resultado": "{{v.As_min_a_mm2|1}}", "unidad": "mm²"},
+        {"texto": "Segundo valor.",
+         "formula": "\\frac{1.4}{f_y}\\,b_w d",
+         "sustitucion": "\\frac{1.4}{ {{v.fy_MPa|0}} } \\times {{v.b_mm|0}} \\times {{v.d_mm|0}}",
+         "resultado": "{{v.As_min_b_mm2|1}}", "unidad": "mm²"},
+        {"texto": "Rige el mayor.",
+         "sustitucion": "A_{s,\\text{mín}} = \\max\\left({{v.As_min_a_mm2|1}},\\ {{v.As_min_b_mm2|1}}\\right)",
+         "resultado": "{{v.As_min_mm2|1}}", "unidad": "mm²"}
+      ],
+      "comprobacion": {
+        "nombre": "Acero colocado contra el mínimo, $A_s \\geq A_{s,\\text{mín}}$",
+        "valor": "{{v.As_mm2|0}}", "operador": ">=", "limite": "{{v.As_min_mm2|0}}", "unidad": "mm²"
+      }
+    }},
+
+    {"seccion": "Todas las vigas"},
+    {"parrafo": "[[tab:vigas]] repite en cada viga la comprobación de [[ej:flexion]]. Las filas resaltadas no pasan y piden más acero o más sección."},
+    {"tabla": {
+      "titulo": "Flexión de las vigas",
+      "clave": "vigas",
+      "datos": "vt",
+      "columnas": [
+        ["viga", "Viga"],
+        ["b_mm", "$b$ (mm)", 0],
+        ["h_mm", "$h$ (mm)", 0],
+        ["d_mm", "$d$ (mm)", 0],
+        ["As_mm2", "As (mm²)", 0],
+        ["Mu_kNm", "Mu (kN·m)", 1],
+        ["phiMn_kNm", "φMn (kN·m)", 1],
+        ["uso", "Uso", 3],
+        {"titulo": "Estado", "comprobacion": {"valor": "Mu_kNm", "operador": "<=", "limite": "phiMn_kNm"}}
+      ],
+      "anchos": [1.4, 1.5, 1.5, 1.5, 1.8, 2.1, 2.3, 1.5, 2.4],
+      "resaltar": {"columna": "Uso", "mayor_que": 1.0},
+      "nota": "Uso: momento último entre resistencia de diseño, con las barras que tiene cada viga."
+    }}
+  ]
+}

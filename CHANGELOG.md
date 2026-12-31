@@ -28,6 +28,12 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
   gravedad se suman por papel y lo que queda sin papel o sin comprobar se avisa. Un número que falta
   en el libro es un error o sale como «—», nunca como 0, y se avisa si la exportación quedó a
   medias. Por ahora, desde la consola.
+- Capítulos propios en la memoria: texto, ecuaciones nativas de Word escritas en un subconjunto de
+  LaTeX, figuras, tablas completas con anexo automático y ejemplos desarrollados, con los números
+  tomados de archivos JSON o CSV. El veredicto de cada comprobación lo da el programa, y los
+  errores de contenido se dicen todos juntos. Entrega académica con portada de asignatura, sin
+  firmas ni hoja de control. Contrato en `nativo/docs/capitulos-propios.md` y plantilla en
+  `nativo/ejemplos/capitulos/`.
 - El libro de cargas de Excel entra en la memoria con su capítulo y se cruza con cada listado:
   luces, espesores y cargas que no cuadran quedan en las observaciones.
 - `cdcrd comparar`: qué objetos faltan, son nuevos o cambian entre dos versiones de un DXF, con

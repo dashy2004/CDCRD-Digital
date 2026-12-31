@@ -1,0 +1,97 @@
+{
+  "titulo": "Cortante en los muros",
+  "lugar": "despues_de_edificio",
+  "estado": "provisional",
+  "contenido": [
+    {"parrafo": "Los muros resisten en su plano el cortante del sismo. Este capítulo da la regla del Código, la aplica paso a paso al muro {{m.id}} en el piso {{m.piso}} y repite la comprobación en todos los muros. **Los datos son inventados**: el capítulo sirve de plantilla."},
+
+    {"seccion": "Regla del Código"},
+    {"parrafo": "En cada sección, la resistencia de diseño debe ser al menos el cortante último (Volumen I, Título 5: 5.11.11.5 y 5.6.2):"},
+    {"ecuacion": "\\phi V_n \\geq V_u", "numero": true, "clave": "ec-diseno"},
+    {"parrafo": "La resistencia nominal en el plano suma lo que aporta el hormigón y lo que aporta el refuerzo horizontal (5.11.12.6.3, ecuación 39 del Código):"},
+    {"ecuacion": "V_n = \\left(\\alpha_c \\lambda \\sqrt{f'_c} + \\rho_t f_{yt}\\right) A_{cv}", "numero": true, "clave": "ec-vn"},
+    {"parrafo": "En [[ec-vn]], $A_{cv}$ es el área del alma, $\\rho_t$ la cuantía del refuerzo horizontal, $\\lambda$ vale 1.0 para el hormigón de peso normal y $\\alpha_c$ depende de la esbeltez del muro:"},
+    {"lista": [
+      "$\\alpha_c = 0.25$ si $h_w/\\ell_w \\leq 1.5$;",
+      "$\\alpha_c = 0.17$ si $h_w/\\ell_w \\geq 2.0$;",
+      "entre los dos se interpola en línea recta."
+    ]},
+    {"parrafo": "La resistencia nominal tiene un tope en cualquier sección horizontal (5.11.12.6.2):"},
+    {"ecuacion": "V_n \\leq 0.66 \\sqrt{f'_c}\\,A_{cv}", "numero": true, "clave": "ec-tope"},
+    {"parrafo": "El factor de reducción para cortante es $\\phi = 0.75$ (Tabla 20 del capítulo 5.5). Las resistencias van en MPa y el área en mm²; la fuerza resulta en N."},
+    {"figura": {"ruta": "img/muro.png", "titulo": "Muro en su plano: cortante, largo, altura y área del alma", "ancho_cm": 6.0, "fuente": "Elaboración propia.", "clave": "muro"}},
+
+    {"seccion": "Ejemplo desarrollado"},
+    {"parrafo": "[[fig:muro]] muestra las medidas que entran en la cuenta. El ejemplo aplica [[ec-vn]] y [[ec-tope]] con los datos del archivo datos/muro.json."},
+    {"ejemplo": {
+      "titulo": "cortante del muro {{m.id}} en el piso {{m.piso}}",
+      "clausula": "5.11.12.6.2 y 5.11.12.6.3",
+      "clave": "muro",
+      "datos": [
+        ["Largo, $\\ell_w$", "{{m.lw_m|2}}", "m"],
+        ["Espesor, $h$", "{{m.h_m|2}}", "m"],
+        ["Altura total, $h_w$", "{{m.hw_m|1}}", "m"],
+        ["Hormigón, $f'_c$", "{{m.fc_MPa|0}}", "MPa"],
+        ["Acero horizontal, $f_{yt}$", "{{m.fyt_MPa|0}}", "MPa"],
+        ["Cuantía horizontal, $\\rho_t$", "{{m.rho_t|4}}", ""],
+        ["Peso normal, $\\lambda$", "{{m.lambda|1}}", ""],
+        ["Cortante último, $V_u$", "{{m.Vu_kN|1}}", "kN"]
+      ],
+      "pasos": [
+        {"texto": "Esbeltez del muro, de la que depende $\\alpha_c$. A este valor le corresponde $\\alpha_c = {{m.alfa_c|2}}$.",
+         "formula": "\\frac{h_w}{\\ell_w}",
+         "sustitucion": "\\frac{ {{m.hw_m|1}} }{ {{m.lw_m|2}} }",
+         "resultado": "{{m.hw_lw|1}}"},
+        {"texto": "Área del alma.",
+         "formula": "A_{cv} = h\\,\\ell_w",
+         "sustitucion": "A_{cv} = {{m.h_mm|0}} \\times {{m.lw_mm|0}}",
+         "resultado": "{{m.Acv_mm2|0}}", "unidad": "mm²"},
+        {"texto": "Resistencia nominal con [[ec-vn]]. Se divide entre 1,000 para pasar de N a kN.",
+         "formula": "V_n = \\left(\\alpha_c \\lambda \\sqrt{f'_c} + \\rho_t f_{yt}\\right) A_{cv}",
+         "sustitucion": "V_n = \\left({{m.alfa_c|2}} \\times {{m.lambda|1}} \\times \\sqrt{ {{m.fc_MPa|0}} } + {{m.rho_t|4}} \\times {{m.fyt_MPa|0}}\\right) \\times \\frac{ {{m.Acv_mm2|0}} }{1,000}",
+         "resultado": "{{m.Vn_kN|1}}", "unidad": "kN"},
+        {"texto": "Tope de [[ec-tope]].",
+         "formula": "V_{n,\\text{máx}} = 0.66 \\sqrt{f'_c}\\,A_{cv}",
+         "sustitucion": "V_{n,\\text{máx}} = 0.66 \\times \\sqrt{ {{m.fc_MPa|0}} } \\times \\frac{ {{m.Acv_mm2|0}} }{1,000}",
+         "resultado": "{{m.Vn_max_kN|1}}", "unidad": "kN"},
+        {"texto": "Resistencia de diseño, con el menor de los dos valores anteriores.",
+         "formula": "\\phi V_n = \\phi \\min\\left(V_n, V_{n,\\text{máx}}\\right)",
+         "sustitucion": "\\phi V_n = {{m.phi|2}} \\times \\min\\left({{m.Vn_kN|1}},\\ {{m.Vn_max_kN|1}}\\right)",
+         "resultado": "{{m.phiVn_kN|1}}", "unidad": "kN"}
+      ],
+      "comprobacion": {
+        "nombre": "Cortante último contra resistencia de diseño, $V_u \\leq \\phi V_n$",
+        "valor": "{{m.Vu_kN|1}}", "operador": "<=", "limite": "{{m.phiVn_kN|1}}", "unidad": "kN"
+      },
+      "comparar_con": {
+        "nombre": "Uso, $V_u / \\phi V_n$, contra el del programa de diseño",
+        "valor": "{{m.uso_del_programa}}", "tolerancia": 0.01
+      }
+    }},
+
+    {"seccion": "Todos los muros"},
+    {"parrafo": "[[tab:muros]] repite la comprobación de [[ej:muro]] en cada muro y en cada piso. Las filas resaltadas son las que no pasan: en ellas hay que subir la cuantía horizontal o el espesor."},
+    {"tabla": {
+      "titulo": "Cortante de los muros, piso por piso",
+      "clave": "muros",
+      "datos": "mt",
+      "columnas": [
+        ["muro", "Muro"],
+        ["piso", "Piso", 0],
+        ["lw_m", "$\\ell_w$ (m)", 2],
+        ["h_m", "$h$ (m)", 2],
+        ["rho_t", "$\\rho_t$", 4],
+        ["Vu_kN", "Vu (kN)", 1],
+        ["phiVn_kN", "φVn (kN)", 1],
+        ["uso", "Uso", 3],
+        {"titulo": "Estado", "comprobacion": {"valor": "Vu_kN", "operador": "<=", "limite": "phiVn_kN"}}
+      ],
+      "anchos": [1.5, 1.2, 1.6, 1.6, 1.6, 2.0, 2.2, 1.6, 2.4],
+      "resaltar": {"columna": "Uso", "mayor_que": 1.0},
+      "nota": "Uso: cortante último entre resistencia de diseño. La resistencia sale de [[ec-vn]] con el tope de [[ec-tope]].",
+      "anexo": "auto",
+      "letra": 8
+    }},
+    {"aviso": "Plantilla con datos inventados. En una memoria real estos archivos salen del programa de análisis, y el documento se rehace con un solo comando cuando cambian."}
+  ]
+}

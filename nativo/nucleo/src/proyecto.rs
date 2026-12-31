@@ -19,9 +19,10 @@ use crate::{ErrorNucleo, Resultado};
 
 pub const EXTENSION: &str = "cdcrd";
 const FORMATO: &str = "cdcrd-proyecto";
-/// La 2 trajo el libro de cargas; la 3, los bloques de ETABS; la 4, los nombres de sus casos; y
-/// la 5, el factor de un caso y los papeles de viento y torsión accidental.
-const VERSION: u32 = 5;
+/// La 2 trajo el libro de cargas; la 3, los bloques de ETABS; la 4, los nombres de sus casos; la 5,
+/// el factor de un caso y los papeles de viento y torsión accidental; y la 6, los capítulos propios
+/// y la entrega académica.
+const VERSION: u32 = 6;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Contenido {
@@ -152,9 +153,13 @@ impl Contenido {
 
     /// La menor versión que entiende lo que lleva: así lo abren también las aplicaciones viejas.
     fn version(&self) -> u32 {
+        let m = &self.memoria;
         let bloques = &self.fuentes.bloques;
-        if bloques.iter().any(|b| b.casos.es_ampliado()) {
+        if !m.capitulos.is_empty() || !m.tipo_entrega.is_empty() {
+            // Una aplicación anterior los callaría: mejor que pida actualizarse.
             VERSION
+        } else if bloques.iter().any(|b| b.casos.es_ampliado()) {
+            5
         } else if bloques.iter().any(|b| !b.casos.es_vacio()) {
             4
         } else if !bloques.is_empty() {

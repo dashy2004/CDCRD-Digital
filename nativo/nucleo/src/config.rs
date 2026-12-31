@@ -1,5 +1,7 @@
 //! Lo editable de la memoria (`memoria.json`): portada, responsable, control, firmas y textos.
 
+mod propios;
+
 use std::path::Path;
 
 use indexmap::IndexMap;
@@ -8,6 +10,11 @@ use serde_json::{Map, Value};
 
 use crate::datos::leer_json;
 use crate::{ErrorNucleo, Resultado};
+
+use propios::por_defecto;
+pub use propios::{
+    Academica, FormatoDeDatos, FormatoDeNumeros, FuenteDeDatos, Indices, Integrante,
+};
 
 /// Claves que este programa no usa; se conservan para no perderlas al volver a guardar.
 type Otros = Map<String, Value>;
@@ -29,6 +36,26 @@ pub struct Memoria {
     pub anexo_figuras: Vec<Figura>,
     pub observaciones_extra: Vec<String>,
     pub observaciones_omitir: Vec<String>,
+    /// «academica» cambia la portada y quita la hoja de control; vacío, la entrega profesional.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub tipo_entrega: String,
+    #[serde(skip_serializing_if = "por_defecto")]
+    pub academica: Academica,
+    /// Archivos de los capítulos propios, en el orden en que se escriben.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub capitulos: Vec<String>,
+    /// Archivos de datos de esos capítulos, por el nombre con que se citan en `{{nombre.…}}`.
+    #[serde(skip_serializing_if = "IndexMap::is_empty")]
+    pub datos_capitulos: IndexMap<String, FuenteDeDatos>,
+    #[serde(skip_serializing_if = "por_defecto")]
+    pub formato_datos: FormatoDeDatos,
+    #[serde(skip_serializing_if = "por_defecto")]
+    pub formato_numeros: FormatoDeNumeros,
+    /// Símbolos, como «S_DS», cuyo subíndice se escribe como tal en los capítulos propios.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub simbolos: Vec<String>,
+    #[serde(skip_serializing_if = "por_defecto")]
+    pub indices: Indices,
     #[serde(flatten)]
     pub otros: Otros,
 }
@@ -37,6 +64,9 @@ pub struct Memoria {
 #[serde(default)]
 pub struct Portada {
     pub titulo: String,
+    /// El título para el encabezado de las páginas, si el completo es largo.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub titulo_corto: String,
     pub subtitulo: String,
     pub documento: String,
     pub alcance: String,
@@ -118,7 +148,7 @@ impl From<Vec<Value>> for Par {
     }
 }
 
-fn como_texto(v: &Value) -> String {
+pub(crate) fn como_texto(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
         Value::Null => String::new(),
@@ -130,6 +160,7 @@ impl Default for Portada {
     fn default() -> Self {
         Self {
             titulo: "Nombre del proyecto".into(),
+            titulo_corto: String::new(),
             subtitulo: String::new(),
             documento: "MEMORIA DE CÁLCULOS ESTRUCTURALES".into(),
             alcance: String::new(),
@@ -183,13 +214,22 @@ impl Default for Memoria {
             anexo_figuras: Vec::new(),
             observaciones_extra: Vec::new(),
             observaciones_omitir: Vec::new(),
+            tipo_entrega: String::new(),
+            academica: Academica::default(),
+            capitulos: Vec::new(),
+            datos_capitulos: IndexMap::new(),
+            formato_datos: FormatoDeDatos::default(),
+            formato_numeros: FormatoDeNumeros::default(),
+            simbolos: Vec::new(),
+            indices: Indices::default(),
             otros: Otros::new(),
         }
     }
 }
 
 impl Memoria {
-    /// La misma memoria con las rutas de sus imágenes cambiadas por `f`; las vacías se dejan.
+    /// La misma memoria con las rutas de sus imágenes, de sus capítulos propios y de los datos
+    /// de estos cambiadas por `f`; las vacías se dejan.
     #[must_use]
     pub fn con_imagenes(mut self, f: impl Fn(&str) -> String) -> Self {
         let figuras = self.anexo_figuras.iter_mut();
@@ -198,7 +238,9 @@ impl Memoria {
             .into_iter()
             .chain(self.firmas.iter_mut().map(|x| &mut x.imagen))
             .chain(self.vistas_bloque.values_mut())
-            .chain(figuras.map(|x| &mut x.ruta));
+            .chain(figuras.map(|x| &mut x.ruta))
+            .chain(self.capitulos.iter_mut())
+            .chain(self.datos_capitulos.values_mut().map(|x| &mut x.ruta));
         for ruta in rutas.filter(|r| !r.is_empty()) {
             *ruta = f(ruta);
         }
@@ -216,6 +258,17 @@ impl Memoria {
                 imagen.to_owned()
             }
         })
+    }
+
+    /// Si la entrega es académica: portada de asignatura, sin hoja de control ni firmas.
+    pub fn es_academica(&self) -> Resultado<bool> {
+        match self.tipo_entrega.trim().to_lowercase().as_str() {
+            "" | "profesional" => Ok(false),
+            "academica" | "académica" => Ok(true),
+            otra => Err(ErrorNucleo::Entrada(format!(
+                "memoria.json: no existe el tipo de entrega «{otra}»; los hay: profesional y academica"
+            ))),
+        }
     }
 
     pub fn leer(ruta: &Path) -> Resultado<Self> {

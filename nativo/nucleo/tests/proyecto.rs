@@ -104,6 +104,50 @@ fn guardar_la_lectura_de_respaldo_no_repite_el_aviso() {
 }
 
 #[test]
+fn conserva_los_capitulos_propios_y_sus_rutas() {
+    let t = Temporal::nueva("capitulos");
+    let capitulo = t.0.join("capitulos").join("muros.json");
+    let datos = t.0.join("datos.json");
+    std::fs::create_dir_all(t.0.join("capitulos")).unwrap();
+    std::fs::write(&capitulo, "{}").unwrap();
+    std::fs::write(&datos, "{}").unwrap();
+    let memoria = Memoria::desde_json(serde_json::json!({
+        "tipo_entrega": "academica",
+        "academica": {"asignatura": "Hormigón II", "integrantes": [["Ana", "20-0001"]]},
+        "capitulos": [capitulo.to_string_lossy()],
+        "datos_capitulos": {"m": {"ruta": datos.to_string_lossy(), "decimal": ","}},
+        "simbolos": ["V_u"]
+    }))
+    .unwrap();
+    let p = Contenido {
+        memoria,
+        ..Contenido::default()
+    };
+    let ruta = t.0.join("edificio.cdcrd");
+    p.guardar(&ruta).unwrap();
+    // En el archivo las rutas van relativas, y una aplicación anterior no lo abre a medias.
+    let texto = std::fs::read_to_string(&ruta).unwrap();
+    assert!(texto.contains(r#""capitulos/muros.json""#), "{texto}");
+    assert!(texto.contains(r#""ruta": "datos.json""#), "{texto}");
+    assert!(texto.contains(r#""version": 6"#), "{texto}");
+    let abierto = Contenido::abrir(&ruta).unwrap();
+    let m = &abierto.memoria;
+    assert!(Path::new(&m.capitulos[0]).is_absolute() && Path::new(&m.capitulos[0]).is_file());
+    assert!(Path::new(&m.datos_capitulos["m"].ruta).is_file());
+    assert_eq!(m.datos_capitulos["m"].decimal, ",");
+    assert_eq!(m.academica.integrantes[0].1, "20-0001");
+    assert_eq!(
+        (m.tipo_entrega.as_str(), m.simbolos.as_slice()),
+        ("academica", &["V_u".to_owned()][..])
+    );
+    // Sin capítulos propios, el proyecto sigue guardándose con la versión de siempre.
+    Contenido::default().guardar(&ruta).unwrap();
+    assert!(std::fs::read_to_string(&ruta)
+        .unwrap()
+        .contains(r#""version": 1"#));
+}
+
+#[test]
 fn rechaza_lo_que_no_entiende() {
     let t = Temporal::nueva("rechaza");
     let ruta = t.0.join("x.cdcrd");
@@ -113,7 +157,7 @@ fn rechaza_lo_que_no_entiende() {
         (r#"{"portada": {}}"#, "no es un proyecto"),
         (r#"{"formato": "cdcrd-proyecto"}"#, "más nueva"),
         (
-            r#"{"formato": "cdcrd-proyecto", "version": 6}"#,
+            r#"{"formato": "cdcrd-proyecto", "version": 7}"#,
             "más nueva",
         ),
         (

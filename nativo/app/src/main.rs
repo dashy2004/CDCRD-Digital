@@ -24,6 +24,9 @@ cdcrd — cálculo y memoria de CDCRD-Digital, sin internet y sin IA
       Genera el Word. Si memoria.json no existe, lo crea para que se edite.
   cdcrd memoria <proyecto.cdcrd> <memoria.docx> [--imagenes <carpeta>]
       Genera el Word de un proyecto guardado desde la ventana, con sus verificaciones.
+  cdcrd memoria <memoria.json> <memoria.docx> [--imagenes <carpeta>]
+      Genera el Word de una memoria que solo lleva capítulos propios («capitulos»), sin losas ni
+      edificios. Si el contenido tiene errores, los dice todos y no escribe el documento.
   cdcrd verificar <verificación> <entrada.json> [-o <salida.json>]
       Comprueba contra el CDCRD. Termina con 0 si CUMPLE o no aplica, y con 1 en los demás casos.
   cdcrd verificaciones
@@ -177,6 +180,9 @@ fn generar_memoria(entrada: &Path, salida: &Path, o: &Opciones) -> Resultado<Exi
     {
         return generar_del_proyecto(entrada, salida, o);
     }
+    if solo_capitulos_propios(&leer_json(entrada)?) {
+        return generar_de_la_memoria(entrada, salida, o);
+    }
     let datos = datos_de(entrada)?;
     let editable = o
         .memoria
@@ -199,6 +205,41 @@ fn generar_memoria(entrada: &Path, salida: &Path, o: &Opciones) -> Resultado<Exi
         Entrada {
             cfg: &cfg,
             datos: &datos,
+            verificaciones: &[],
+            carpetas_imagenes: &carpetas,
+        },
+        salida,
+    )
+}
+
+/// Un `memoria.json` dado como entrada: declara capítulos propios y ninguna fuente de datos del
+/// programa.
+fn solo_capitulos_propios(v: &Value) -> bool {
+    let con_algo = |clave: &str| v.get(clave).is_some_and(|x| !x.is_null());
+    let fuentes = [
+        "niveles",
+        "bloques",
+        "bloques_json",
+        "cargas",
+        "fundaciones",
+    ];
+    con_algo("capitulos") && !fuentes.iter().any(|f| con_algo(f))
+}
+
+/// La memoria de un `memoria.json` que solo lleva capítulos propios.
+fn generar_de_la_memoria(ruta: &Path, salida: &Path, o: &Opciones) -> Resultado<ExitCode> {
+    if o.memoria.is_some() {
+        return Err(ErrorNucleo::Entrada(
+            "la entrada ya es el memoria.json; quite --memoria".into(),
+        ));
+    }
+    let cfg = Memoria::leer(ruta)?;
+    let junto = ruta.parent().map(Path::to_path_buf);
+    let carpetas: Vec<PathBuf> = o.imagenes.clone().into_iter().chain(junto).collect();
+    escribir_memoria(
+        Entrada {
+            cfg: &cfg,
+            datos: &Datos::default(),
             verificaciones: &[],
             carpetas_imagenes: &carpetas,
         },
@@ -316,6 +357,30 @@ mod pruebas {
         std::fs::remove_file(&ruta).unwrap();
         assert_eq!(leidos.unwrap().bloques[0].nombre, "A");
         assert!(manifiesto.unwrap_err().to_string().contains("etabs_xlsx"));
+    }
+
+    #[test]
+    fn reconoce_un_memoria_json_que_solo_lleva_capitulos_propios() {
+        use serde_json::json;
+        assert!(solo_capitulos_propios(
+            &json!({"capitulos": ["a.json"], "portada": {}})
+        ));
+        assert!(solo_capitulos_propios(
+            &json!({"capitulos": ["a.json"], "niveles": null})
+        ));
+        assert!(!solo_capitulos_propios(
+            &json!({"capitulos": ["a.json"], "niveles": []})
+        ));
+        assert!(!solo_capitulos_propios(
+            &json!({"niveles": [{"txt": "a.TXT"}]})
+        ));
+        assert!(!solo_capitulos_propios(&json!({"portada": {}})));
+        let o = Opciones {
+            memoria: Some("m.json".into()),
+            ..Opciones::default()
+        };
+        let e = generar_de_la_memoria(Path::new("m.json"), Path::new("m.docx"), &o);
+        assert!(e.unwrap_err().to_string().contains("quite --memoria"));
     }
 
     #[test]

@@ -33,6 +33,20 @@ pub struct Documento {
     graficos: Vec<Grafico>,
     titulos: Vec<(u8, String)>,
     posicion_indice: Option<usize>,
+    /// Listas de rótulos pedidas: dónde van, su letra y el título que las encabeza.
+    listas: Vec<(usize, char, String)>,
+    /// Rótulos anotados, con la letra de su lista.
+    rotulos: Vec<(char, String)>,
+}
+
+/// Marcas que encierran una remisión hasta que se conoce su número. Son de uso privado en
+/// Unicode: no aparecen en un texto corriente.
+const ABRE_REMISION: char = '\u{E000}';
+const CIERRA_REMISION: char = '\u{E001}';
+
+/// Texto que ocupa el sitio de una remisión a `clave` hasta que `Documento::resolver` lo cambia.
+pub fn remision(clave: &str) -> String {
+    format!("{ABRE_REMISION}{clave}{CIERRA_REMISION}")
 }
 
 impl Documento {
@@ -62,6 +76,57 @@ impl Documento {
     /// Reserva el sitio del índice; se llena al guardar, cuando ya se conocen los títulos.
     pub fn indice(&mut self) {
         self.posicion_indice = Some(self.cuerpo.len());
+    }
+
+    /// Reserva el sitio de la lista de los rótulos anotados con esa letra. `titulo` es el XML
+    /// del párrafo que la encabeza; si al final no hay ninguno, no se escribe nada.
+    pub fn lista_de_rotulos(&mut self, lista: char, titulo: &Parrafo) {
+        self.listas.push((self.cuerpo.len(), lista, titulo.xml()));
+    }
+
+    /// Anota un rótulo para la lista de su letra.
+    pub fn anotar_rotulo(&mut self, lista: char, texto: &str) {
+        self.rotulos.push((lista, texto.to_owned()));
+    }
+
+    /// Cambia cada remisión por lo que diga `numero`. Falla si alguna no tiene destino.
+    pub fn resolver(&mut self, numero: impl Fn(&str) -> Option<String>) -> Resultado<()> {
+        let mut nuevo = String::with_capacity(self.cuerpo.len());
+        let mut resto = self.cuerpo.as_str();
+        // Cuánto se ha corrido el texto hasta cada punto del cuerpo original.
+        let mut corrimientos: Vec<(usize, isize)> = Vec::new();
+        let (mut leido, mut corrido) = (0_usize, 0_isize);
+        while let Some(abre) = resto.find(ABRE_REMISION) {
+            let dentro = &resto[abre + ABRE_REMISION.len_utf8()..];
+            let Some(largo) = dentro.find(CIERRA_REMISION) else {
+                break;
+            };
+            let clave = &dentro[..largo];
+            let texto = numero(clave).ok_or_else(|| {
+                ErrorNucleo::Entrada(format!("la remisión [[{clave}]] no tiene destino"))
+            })?;
+            let ocupaba = ABRE_REMISION.len_utf8() + largo + CIERRA_REMISION.len_utf8();
+            nuevo.push_str(&resto[..abre]);
+            nuevo.push_str(&escapar(&texto));
+            leido += abre + ocupaba;
+            corrido += escapar(&texto).len() as isize - ocupaba as isize;
+            corrimientos.push((leido, corrido));
+            resto = &resto[abre + ocupaba..];
+        }
+        nuevo.push_str(resto);
+        let mover = |posicion: usize| {
+            let antes = corrimientos
+                .iter()
+                .rev()
+                .find(|(hasta, _)| *hasta <= posicion);
+            posicion.saturating_add_signed(antes.map_or(0, |c| c.1))
+        };
+        self.posicion_indice = self.posicion_indice.map(mover);
+        for lista in &mut self.listas {
+            lista.0 = mover(lista.0);
+        }
+        self.cuerpo = nuevo;
+        Ok(())
     }
 
     /// Registra una imagen y devuelve su relación y su número.
@@ -126,17 +191,40 @@ impl Documento {
         Ok(partes)
     }
 
+    /// El cuerpo con el índice y las listas de rótulos en los sitios reservados.
+    fn cuerpo_con_indices(&self) -> String {
+        let indice = self.posicion_indice.map(|p| (p, self.indice_xml()));
+        let listas = self.listas.iter().map(|(p, letra, titulo)| {
+            let entradas: Vec<(u8, &str)> = self
+                .rotulos
+                .iter()
+                .filter(|r| r.0 == *letra)
+                .map(|r| (1, r.1.as_str()))
+                .collect();
+            let xml = if entradas.is_empty() {
+                String::new()
+            } else {
+                titulo.clone() + &campo_de_indice(&format!(r"TOC \h \z \f {letra}"), &entradas)
+            };
+            (*p, xml)
+        });
+        let mut insertos: Vec<(usize, String)> = indice.into_iter().chain(listas).collect();
+        // Estable: en un mismo sitio, el índice va antes que las listas.
+        insertos.sort_by_key(|i| i.0);
+        let (mut cuerpo, mut escrito) = (String::with_capacity(self.cuerpo.len()), 0);
+        for (posicion, xml) in insertos {
+            cuerpo.push_str(&self.cuerpo[escrito..posicion]);
+            cuerpo.push_str(&xml);
+            escrito = posicion;
+        }
+        cuerpo + &self.cuerpo[escrito..]
+    }
+
     fn documento(&self) -> String {
-        let corte = self.posicion_indice.unwrap_or(0);
-        let (antes, despues) = self.cuerpo.split_at(corte);
-        let indice = if self.posicion_indice.is_some() {
-            self.indice_xml()
-        } else {
-            String::new()
-        };
+        let cuerpo = self.cuerpo_con_indices();
         let c = twips_de_cm;
         format!(
-            r#"{DECLARACION}<w:document {ESPACIOS}><w:body>{antes}{indice}{despues}<w:sectPr><w:headerReference w:type="default" r:id="rIdEnc"/><w:headerReference w:type="first" r:id="rIdEncPortada"/><w:footerReference w:type="default" r:id="rIdPie"/><w:footerReference w:type="first" r:id="rIdPiePortada"/><w:pgSz w:w="{}" w:h="{}"/><w:pgMar w:top="{}" w:right="{}" w:bottom="{}" w:left="{}" w:header="{}" w:footer="{}" w:gutter="0"/><w:titlePg/></w:sectPr></w:body></w:document>"#,
+            r#"{DECLARACION}<w:document {ESPACIOS}><w:body>{cuerpo}<w:sectPr><w:headerReference w:type="default" r:id="rIdEnc"/><w:headerReference w:type="first" r:id="rIdEncPortada"/><w:footerReference w:type="default" r:id="rIdPie"/><w:footerReference w:type="first" r:id="rIdPiePortada"/><w:pgSz w:w="{}" w:h="{}"/><w:pgMar w:top="{}" w:right="{}" w:bottom="{}" w:left="{}" w:header="{}" w:footer="{}" w:gutter="0"/><w:titlePg/></w:sectPr></w:body></w:document>"#,
             c(21.59),
             c(27.94),
             c(2.6),
@@ -150,18 +238,9 @@ impl Documento {
 
     /// Índice con los títulos ya escritos; Word añade las páginas al actualizar el campo.
     fn indice_xml(&self) -> String {
-        let entradas: Vec<&(u8, String)> = self.titulos.iter().filter(|(n, _)| *n <= 2).collect();
-        let abre = r#"<w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText xml:space="preserve">TOC \o "1-2" \h \z \u</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>"#;
-        let mut xml = String::new();
-        for (i, (nivel, texto)) in entradas.iter().enumerate() {
-            let inicio = if i == 0 { abre } else { "" };
-            xml.push_str(&format!(
-                r#"<w:p><w:pPr><w:pStyle w:val="TOC{nivel}"/></w:pPr>{inicio}<w:r><w:t xml:space="preserve">{}</w:t></w:r></w:p>"#,
-                escapar(texto)
-            ));
-        }
-        let inicio = if entradas.is_empty() { abre } else { "" };
-        xml + &format!(r#"<w:p>{inicio}<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>"#)
+        let titulos = self.titulos.iter().filter(|(n, _)| *n <= 2);
+        let entradas: Vec<(u8, &str)> = titulos.map(|(n, t)| (*n, t.as_str())).collect();
+        campo_de_indice(r#"TOC \o "1-2" \h \z \u"#, &entradas)
     }
 
     fn relaciones(&self) -> String {
@@ -191,6 +270,28 @@ impl Documento {
         }
         relaciones_xml(&r)
     }
+}
+
+/// Un campo de índice con sus entradas ya escritas: nivel y texto de cada una. Word añade las
+/// páginas al actualizarlo.
+fn campo_de_indice(instruccion: &str, entradas: &[(u8, &str)]) -> String {
+    let abre = format!(
+        r#"<w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText xml:space="preserve">{instruccion}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>"#
+    );
+    let mut xml = String::new();
+    for (i, (nivel, texto)) in entradas.iter().enumerate() {
+        let inicio = if i == 0 { abre.as_str() } else { "" };
+        xml.push_str(&format!(
+            r#"<w:p><w:pPr><w:pStyle w:val="TOC{nivel}"/></w:pPr>{inicio}<w:r><w:t xml:space="preserve">{}</w:t></w:r></w:p>"#,
+            escapar(texto)
+        ));
+    }
+    let inicio = if entradas.is_empty() {
+        abre.as_str()
+    } else {
+        ""
+    };
+    xml + &format!(r#"<w:p>{inicio}<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>"#)
 }
 
 /// Lejos de la numeración de las imágenes: Word no admite dos dibujos con el mismo número.
