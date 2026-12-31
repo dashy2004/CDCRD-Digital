@@ -14,9 +14,11 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
 - `nativo/`: aplicación de escritorio en Rust, con ventana y consola, que trabaja sin internet,
   sin Python y sin asistente de IA. Lee los listados de losas, corre seis verificaciones contra
   el CDCRD y escribe la memoria de cálculo en Word. Los límites normativos salen de
-  `datos/machine/`. Aún no lleva a la memoria las cargas de Excel ni los resultados de ETABS y SAFE.
+  `datos/machine/`. Aún no lleva a la memoria los resultados de ETABS y SAFE.
 - Lectores de las hojas de cargas, espesores, espectro, cuasi permanente y Art. 38 en `.xlsx`,
-  `.xlsm` y `.xls`, sin Excel instalado. Están en el núcleo, todavía sin conectar a la ventana.
+  `.xlsm` y `.xls`, sin Excel instalado. Los tres últimos están en el núcleo, sin conectar todavía.
+- El libro de cargas de Excel entra en la memoria con su capítulo y se cruza con cada listado:
+  luces, espesores y cargas que no cuadran quedan en las observaciones.
 - Un proyecto se guarda en un solo archivo `.cdcrd`, con sus losas, verificaciones y textos. Las
   verificaciones se llenan en formularios o se pegan de Excel, y entran como capítulo en la memoria.
 - Instalador para Windows (`nativo/instalador/`): por usuario, sin administrador, asocia `.cdcrd`

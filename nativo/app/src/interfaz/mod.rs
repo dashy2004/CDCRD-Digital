@@ -112,7 +112,7 @@ impl Aplicacion {
 
     fn hay_cambios(&self) -> bool {
         let pendiente = self.memoria.nombre.as_ref().is_some_and(|(i, t)| {
-            let actual = self.proyecto.niveles.get(*i);
+            let actual = self.proyecto.fuentes.niveles.get(*i);
             actual.is_some_and(|n| n.nombre != t.trim())
         });
         pendiente || self.proyecto.sin_guardar()

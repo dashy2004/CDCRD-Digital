@@ -10,6 +10,7 @@ el documento.
 | Parte | Entrada | Salida |
 |---|---|---|
 | Losas | Listados `.TXT` de Losas.exe o LosasPlus y su `.DL` | Tabla de resultados y puntos que no cuadran |
+| Cargas | Libro de Excel (`.xlsx`, `.xlsm`, `.xls`) con la sobrecarga y las hojas «Espesor …» y «Carga …» | Capítulo de cargas y cruce de cada losa con su listado |
 | Verificaciones | Formularios, tablas pegadas de Excel o JSON | Chequeos con su cláusula y veredicto |
 | Memoria | Lo anterior y los textos del documento | Word con portada, hoja de control, índice, capítulos y anexo |
 | Proyecto | Todo lo anterior | Un solo archivo `.cdcrd` |
@@ -20,9 +21,9 @@ incrustan al compilar desde `datos/machine/`, que sigue siendo la única fuente.
 
 ## Qué falta
 
-- Cargas desde Excel y resultados de ETABS y de SAFE. Si los datos los traen, la aplicación
-  se detiene y lo dice; para esas memorias use `calculo/memoria-diseno`. El núcleo ya sabe leer
-  los libros `.xlsx`, `.xlsm` y `.xls` (`nucleo/src/hojas`), pero falta llevarlos a la memoria.
+- Resultados de ETABS y de SAFE. Si los datos los traen, la aplicación se detiene y lo dice;
+  para esas memorias use `calculo/memoria-diseno`. El núcleo ya lee las hojas de espectro, cuasi
+  permanente y Art. 38 (`nucleo/src/hojas`), pero falta llevarlas a la memoria.
 - El motor de elementos finitos de EstructurasRD.
 
 ## Límites conocidos de la zapata
@@ -43,6 +44,12 @@ Lo que el modelo no alcanza queda INCOMPLETO, no CUMPLE:
 - Avisa si el `.DL` y el listado traen valores distintos, si faltan o se repiten bordes y si una
   losa tiene armadura pero no momentos.
 - Transcribe los tres decimales del listado; el Python redondea a dos.
+- Con libro de cargas, la tabla de losas sigue usando las luces, el espesor y la carga del
+  listado, que son los de sus momentos. Avisa si el libro trae otra carga u otro espesor, si falta una losa
+  en la hoja de cargas, si un espesor es menor que el calculado y si una qu del resumen no sale de 1.2·qd + 1.6·ql.
+- Empareja la carga muerta de entrepiso y techo por el espesor de losa, no por el orden.
+- Si un nivel no tiene sus hojas en el libro, la ventana lo avisa y sigue; con un `fuentes.json`
+  se detiene, como el Python.
 
 ## Uso
 
@@ -55,6 +62,10 @@ lectura de cada listado: abre aunque los `.TXT` no viajen con él, y lo avisa.
 
 Un número con coma («1,8») no se acepta: el campo queda en rojo y la verificación no se calcula
 hasta corregirlo. Si un dato tiene valor por omisión, el campo y la memoria dicen cuál se usa.
+
+El libro de cargas se suelta igual que los listados. Cada nivel toma las hojas que se llaman como
+él («Espesor N1» y «Carga N1» para el nivel N1); si no coinciden, se eligen en la lista de la
+izquierda, bajo «Libro de cargas».
 
 `cdcrd.exe` hace lo mismo desde la consola:
 

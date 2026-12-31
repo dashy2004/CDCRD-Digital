@@ -92,19 +92,57 @@ pub struct Apoyo {
     pub barra: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Del `.DL` o de la hoja «Espesor …» del libro de cargas, que además trae el cálculo.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Espesor {
     #[serde(rename = "Lx")]
     pub lx: String,
     #[serde(rename = "Ly")]
     pub ly: String,
     pub cond: String,
+    /// Espesor adoptado, en m.
     pub h: String,
+    #[serde(rename = "K", default, skip_serializing_if = "Option::is_none")]
+    pub k: Option<String>,
+    #[serde(rename = "Ln", default, skip_serializing_if = "Option::is_none")]
+    pub ln: Option<String>,
+    /// Espesor calculado, en m.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hcalc: Option<String>,
+    /// Los dos espesores de la hoja sin redondear, calculado y adoptado, en m. Solo están en la
+    /// lectura del libro: no pasan a `data.json`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exactos: Option<[Option<f64>; 2]>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Del `.DL`, solo `qu`; de la hoja «Carga …» del libro de cargas, todo.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Carga {
     pub qu: String,
+    #[serde(flatten, default, skip_serializing_if = "Option::is_none")]
+    pub detalle: Option<DetalleDeCarga>,
+}
+
+/// Cargas en ton/m²; `qmamp_ton`, en ton.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DetalleDeCarga {
+    #[serde(rename = "Lx")]
+    pub lx: String,
+    #[serde(rename = "Ly")]
+    pub ly: String,
+    pub h: String,
+    pub area: String,
+    pub qmamp_ton: String,
+    pub qmamp: String,
+    pub qd: String,
+    pub ql: String,
+}
+
+/// Hojas del libro de cargas de las que salieron `esp` y `carga`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Hojas {
+    pub espesor: String,
+    pub carga: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -119,6 +157,8 @@ pub struct Nivel {
     pub ay: PorLosa<Armadura>,
     pub apx: Vec<Apoyo>,
     pub apy: Vec<Apoyo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hojas: Option<Hojas>,
     pub meta: Meta,
     pub sin_leer: Vec<String>,
     pub avisos: Vec<String>,

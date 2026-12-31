@@ -1,7 +1,8 @@
 """Contrasta la aplicación en Rust con el motor en Python sobre los mismos listados de losas.
 
 1. Datos: el data.json de ambos, con listados sanos y con otros dañados con semilla fija.
-2. Documento: tablas celda por celda, títulos y párrafos del Word.
+2. Libro de cargas: el data.json de ambos, con hojas que cuadran y otras alteradas con semilla fija.
+3. Documento: tablas celda por celda, títulos y párrafos del Word, sin libro de cargas y con él.
 
 Uso: python paridad_memoria.py <ruta de cdcrd.exe>
 Necesita las dependencias de calculo/memoria-diseno. Sale con 1 si hay diferencias.
@@ -22,6 +23,7 @@ sys.path.insert(0, str(MOTOR))
 import armar_datos  # noqa: E402
 
 CASOS_DANADOS = 60
+CASOS_CON_LIBRO = 40
 
 
 def correr(*orden):
@@ -34,7 +36,8 @@ def correr(*orden):
 # Comprobaciones que el motor en Python no hace.
 AVISOS_NUEVOS = ("bordes que no coinciden", "bordes entre losas", "bordes repetidos", "valores distintos en el listado",
                  "pero sin fila de momentos legible", "no trae la armadura sobre los apoyos", "f'c (kg/cm²)", "fy (ton/cm²)",
-                 "a.DL no se pudieron leer")
+                 "a.DL no se pudieron leer", "tienen una carga última distinta", "tienen un espesor distinto",
+                 "un espesor menor que el calculado", "la hoja de cargas «")
 
 
 def comparables(rust, python):
@@ -97,6 +100,75 @@ def comparar_datos(cdcrd, carpeta):
     return fallos
 
 
+def bloque(titulo, terminacion, viva, espesores):
+    qd = 0.1 + terminacion
+    filas = [[None, "Cuantificación de Sobre Carga"], [None, titulo]]
+    filas += [[None, "Losa de %d" % round(h * 100), h, 2.4, h * 2.4, h * 2.4 + qd] for h in espesores]
+    filas += [[None, "Pesos Propios"], [None, "Mosaicos", 0.03, 2.3, terminacion], [None, "Carga Viva"],
+              [None, "Uso de " + titulo, None, "ql =", viva], [None, "Descripción", "qd", "ql", "qu"]]
+    filas += [[None, "h = %.2f" % h, h * 2.4 + qd, viva, 1.2 * (h * 2.4 + qd) + 1.6 * viva] for h in espesores]
+    return filas + [[]]
+
+
+def escribir_libro(ruta, losas, azar=None):
+    """Libro de cargas de las losas del listado. Con `azar`, alterado."""
+    import openpyxl
+
+    losas = [[int(k), float(m["Lx"]), float(m["Ly"]), float(m["H"]) / 100, float(m["q"])] for k, m in losas.items()]
+    bloques = [bloque("ENTREPISO", 0.069, 0.25, (0.12, 0.15, 0.25)), bloque("Techo plano", 0.144, 0.1, (0.12, 0.15, 0.25))]
+    declaradas = [len(losas), len(losas)]
+    otras = losas
+    if azar:
+        for _ in range(azar.randint(1, 20)):
+            azar.choice(losas)[azar.randint(1, 4)] *= azar.choice((0.5, 0.999, 1.004, 1.3))
+        otras = [x for x in losas if azar.random() > 0.1]
+        losas = [x for x in losas if azar.random() > azar.choice((0, 0.1, 0.7))] + [[90 + i, 3.0, 4.0, 0.2, 1.0]
+                                                                                   for i in range(azar.randint(0, 2))]
+        declaradas = [azar.choice((None, len(losas), 27)), azar.choice((None, len(otras), 27))]
+        bloques = bloques[:azar.choice((1, 2, 2))] + bloques[:azar.choice((0, 0, 1))]
+    espesor = [["Cant. de Losas:", declaradas[0]], ["LOSA", "Lx", "Ly", "Cond.", "K", "Ln", "h [cm]"]]
+    espesor += [[i, lx, ly, "2D" if ly < 2 * lx else "1D", 10, lx, h - 0.02, "Usar h =", h] for i, lx, ly, h, _ in losas]
+    carga = [["Cant. de Losas:", declaradas[1]],
+             ["LOSA", "Lx (m)", "Ly (m)", "Espesor (m)", "Area (m2)", "Q mamp (Ton)", "Qmap (Ton/m2)", "Q muerta (Ton/m2)",
+              "Q viva (Ton/m2)", "Q ultima (Ton/m2)"]]
+    carga += [[i, lx, ly, h, lx * ly, 1.5, 0.1, (q - 0.4) / 1.2, 0.25, q] for i, lx, ly, h, q in otras]
+    sobrecarga = [[None, "Proyecto:", "Torre inventada"], [None, "Fecha:", "01/02/2026"]] + sum(bloques, [])
+    libro = openpyxl.Workbook()
+    libro.remove(libro.active)
+    for nombre, filas in (("Cargas", sobrecarga), ("Espesor DEMO", espesor), ("Carga Demo", carga)):
+        hoja = libro.create_sheet(nombre)
+        for fila in filas:
+            hoja.append(fila)
+    libro.save(ruta)
+
+
+def manifiesto_con_libro(carpeta, azar=None):
+    man = json.loads((EJEMPLO / "fuentes.json").read_text(encoding="utf-8"))
+    for nivel in man["niveles"]:
+        nivel["txt"], nivel["dl"] = str(EJEMPLO / nivel["txt"]), str(EJEMPLO / nivel["dl"])
+    escribir_libro(carpeta / "cargas.xlsx", armar_datos.armar(str(EJEMPLO / "fuentes.json"))["niveles"][0]["mom"], azar)
+    man["cargas"] = {"libro": "cargas.xlsx"}
+    ruta = carpeta / "con_libro.json"
+    ruta.write_text(json.dumps(man), encoding="utf-8")
+    return ruta
+
+
+def comparar_libros(cdcrd, carpeta):
+    fallos, azar = 0, random.Random(2026)
+    for caso in range(CASOS_CON_LIBRO + 1):
+        man = manifiesto_con_libro(carpeta, azar if caso else None)
+        correr(cdcrd, "datos", man, carpeta / "rust.json")
+        rust, python = comparables(json.loads((carpeta / "rust.json").read_text(encoding="utf-8")), armar_datos.armar(str(man)))
+        if rust != python:
+            fallos += 1
+            print("LIBRO, caso %d:" % caso)
+            for k in sorted(set(rust) | set(python)):
+                if rust.get(k) != python.get(k):
+                    print("   %s\n     rust   %.600s\n     python %.600s" % (k, rust.get(k), python.get(k)))
+    print("Libro de cargas: %d casos, %d con diferencias" % (CASOS_CON_LIBRO + 1, fallos))
+    return fallos
+
+
 def contenido(ruta):
     from docx import Document
     d = Document(str(ruta))
@@ -111,7 +183,8 @@ def contenido(ruta):
 
 def misma_celda(rust, python):
     """La aplicación transcribe los tres decimales del listado; el Python redondea a dos."""
-    if rust == python or (rust, python) == ("DAs (cm²/m)", "As (cm²/m)"):
+    # También dice de qué libro salen las cargas, que el Python deja en blanco.
+    if rust == python or (rust, python) in (("DAs (cm²/m)", "As (cm²/m)"), ("cargas.xlsx", "—")):
         return True
     try:
         return abs(float(rust) - float(python)) <= 0.00501 and len(rust) == len(python) + 1
@@ -124,9 +197,9 @@ def misma_tabla(rust, python):
         misma_celda(x, y) for a, b in zip(rust, python) for x, y in zip(a, b))
 
 
-def comparar_documento(cdcrd, carpeta):
+def comparar_documento(cdcrd, carpeta, fuentes):
     data, cfg = carpeta / "data.json", carpeta / "memoria.json"
-    correr(cdcrd, "datos", EJEMPLO / "fuentes.json", data)
+    correr(cdcrd, "datos", fuentes, data)
     cfg.write_text((EJEMPLO / "memoria.plantilla.json").read_text(encoding="utf-8"), encoding="utf-8")
     correr(cdcrd, "memoria", data, carpeta / "rust.docx", "--memoria", cfg)
     correr(sys.executable, MOTOR / "generar.py", data, "", carpeta / "python.docx", carpeta / "tmp", carpeta, cfg)
@@ -136,8 +209,11 @@ def comparar_documento(cdcrd, carpeta):
         fallos += 1
         print("TÍTULOS\n   rust   %s\n   python %s" % (hr, hp))
     pr = [p.split(" DAs: acero sobre el apoyo")[0] for p in pr]
-    for linea in difflib.ndiff(pp, pr):
-        if linea[0] in "+-":
+    distintas = [linea for linea in difflib.ndiff(pp, pr) if linea[0] in "+-"]
+    # Las observaciones pueden salir en otro orden; el resto de los párrafos, no.
+    movidas = {x[2:] for x in distintas if x[0] == "+"} & {x[2:] for x in distintas if x[0] == "-"}
+    for linea in distintas:
+        if linea[2:] not in movidas or not linea[2:].startswith(("Cargas: ", "No se encontró la imagen")):
             fallos += 1
             print("PÁRRAFO %s %s" % ("solo en rust  " if linea[0] == "+" else "solo en python", linea[2:]))
     if len(tr) != len(tp):
@@ -158,5 +234,8 @@ if __name__ == "__main__":
         raise SystemExit(__doc__)
     ejecutable = Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory() as tmp:
-        total = comparar_datos(ejecutable, Path(tmp)) + comparar_documento(ejecutable, Path(tmp))
+        tmp = Path(tmp)
+        total = comparar_datos(ejecutable, tmp) + comparar_libros(ejecutable, tmp)
+        for fuentes in (EJEMPLO / "fuentes.json", manifiesto_con_libro(tmp)):
+            total += comparar_documento(ejecutable, tmp, fuentes)
     sys.exit(1 if total else 0)

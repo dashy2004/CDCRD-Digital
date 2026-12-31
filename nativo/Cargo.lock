@@ -565,6 +565,7 @@ dependencies = [
  "egui_kittest",
  "rfd",
  "serde_json",
+ "zip 2.6.1",
 ]
 
 [[package]]

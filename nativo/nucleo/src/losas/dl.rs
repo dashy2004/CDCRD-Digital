@@ -140,6 +140,7 @@ pub fn completar(mut nv: Nivel, d: &DatosLosas, archivo: &str) -> Nivel {
                 *k,
                 Carga {
                     qu: format!("{:.2}", f.q),
+                    ..Carga::default()
                 },
             )
         })
@@ -164,6 +165,7 @@ fn espesor_de(f: &FilaDatos) -> Espesor {
         ly: format!("{:.2}", f.ly),
         cond: "—".to_owned(),
         h: format!("{:.2}", f.h),
+        ..Espesor::default()
     }
 }
 

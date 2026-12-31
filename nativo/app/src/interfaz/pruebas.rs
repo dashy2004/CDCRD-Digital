@@ -1,6 +1,10 @@
 //! Pruebas de uso: pulsan, teclean y pegan en la ventana sin mostrarla.
 //! Lo que abre un diálogo del sistema (abrir, guardar, confirmar) no se puede probar así.
 
+#[allow(dead_code)]
+#[path = "../../../nucleo/tests/hojas_comun/libros.rs"]
+pub mod libros;
+
 use std::path::{Path, PathBuf};
 
 use cdcrd_nucleo::datos::FuenteNivel;
@@ -113,7 +117,7 @@ fn el_nombre_a_medio_escribir_cuenta_como_cambio_y_se_guarda() {
     assert!(v.state().titulo.starts_with("• "));
     assert!(v.state_mut().guardar(false));
     std::fs::remove_file(&ruta).unwrap();
-    assert_eq!(v.state().proyecto.niveles[0].nombre, "Techo");
+    assert_eq!(v.state().proyecto.fuentes.niveles[0].nombre, "Techo");
     assert!(!v.state().hay_cambios());
 }
 
@@ -201,12 +205,12 @@ fn quitar_un_nivel_no_pierde_el_nombre_que_se_escribia_en_otro() {
     ] {
         let mut v = ventana(&[]);
         let app = v.state_mut();
-        app.proyecto.niveles = ["a", "b", "c"].map(nivel).to_vec();
-        app.proyecto.datos = Contenido {
-            niveles: app.proyecto.niveles.clone(),
+        app.proyecto.fuentes.niveles = ["a", "b", "c"].map(nivel).to_vec();
+        app.proyecto.lectura = Contenido {
+            fuentes: app.proyecto.fuentes.clone(),
             ..Contenido::default()
         }
-        .datos()
+        .leer()
         .unwrap();
         v.run();
         v.get_all_by_role(Role::TextInput)
@@ -218,16 +222,40 @@ fn quitar_un_nivel_no_pierde_el_nombre_que_se_escribia_en_otro() {
         v.run();
         v.get_all_by_label("Quitar").nth(quita).unwrap().click();
         v.run();
-        let niveles = &v.state().proyecto.niveles;
+        let niveles = &v.state().proyecto.fuentes.niveles;
         let nombres: Vec<_> = niveles.iter().map(|n| n.nombre.as_str()).collect();
         assert_eq!(nombres, quedan, "{escribe} y {quita}");
     }
+}
+
+#[test]
+fn se_eligen_en_la_ventana_las_hojas_del_libro() {
+    let mut v = ventana(&[listado()]);
+    let libro = std::env::temp_dir().join(format!("cdcrd-ventana-{}.xlsx", std::process::id()));
+    let leido = v.state().proyecto.lectura.niveles[0].clone();
+    libros::libro_del_nivel(&libro, "N1", &leido);
+    v.state_mut().abrir(std::slice::from_ref(&libro));
+    std::fs::remove_file(&libro).unwrap();
+    v.run();
+    assert!(v.query_by_label("Cambiar libro…").is_some());
+    v.get_by_role(Role::ComboBox).click();
+    v.run();
+    pulsar(&mut v, "Espesor N1 · Carga N1");
+    let hojas = |v: &Ventana| {
+        v.state().proyecto.datos.as_ref().unwrap().niveles[0]
+            .hojas
+            .clone()
+    };
+    assert_eq!(hojas(&v).unwrap().carga, "Carga N1");
+    pulsar(&mut v, "Quitar libro");
+    assert!(hojas(&v).is_none());
+    assert!(v.query_by_label("Agregar libro…").is_some());
 }
 
 fn nivel(nombre: &str) -> FuenteNivel {
     FuenteNivel {
         nombre: nombre.into(),
         txt: Some(listado()),
-        dl: None,
+        ..FuenteNivel::default()
     }
 }

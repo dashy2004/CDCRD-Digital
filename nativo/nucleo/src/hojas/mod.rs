@@ -39,7 +39,9 @@ pub use celda::{Celda, Hoja};
 pub use cuasi::cuasi_de;
 pub use espectro::{espectro_de, tabla_espectro_de};
 pub use fecha::Fecha;
+pub(crate) use niveles::espesores_exactos_de;
 pub use niveles::{cargas_de, diferencias_de_luces, espesores_de, hoja_del_nivel};
+pub(crate) use rotulos::normalizar;
 pub use sobrecarga::{encabezado_de, sobrecarga_de};
 
 /// Las hojas de un libro, en su orden.

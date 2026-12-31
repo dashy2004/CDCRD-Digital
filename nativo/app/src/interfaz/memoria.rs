@@ -2,11 +2,15 @@
 
 use std::path::PathBuf;
 
+use cdcrd_nucleo::cargas::LibroDeCargas;
+use cdcrd_nucleo::datos::FuenteNivel;
 use cdcrd_nucleo::losas::Nivel;
 use eframe::egui::{
-    self, Button, CentralPanel, Color32, Panel, RichText, ScrollArea, Sense, TextEdit, Ui, Vec2,
+    self, Button, CentralPanel, Color32, ComboBox, Panel, RichText, ScrollArea, Sense, TextEdit,
+    Ui, Vec2,
 };
 
+use super::proyecto::{Hojas, LIBROS};
 use super::tabla::{self, Columna};
 use super::{estilo, marco, Aplicacion, Turno};
 
@@ -23,6 +27,8 @@ enum Orden {
     Abrir(Vec<PathBuf>),
     Quitar(usize),
     Renombrar,
+    QuitarLibro,
+    UsarHojas(usize, Hojas),
     Generar(PathBuf),
 }
 
@@ -99,6 +105,8 @@ impl Aplicacion {
                     ui.push_id(self.memoria.turno, |ui| {
                         self.lista_de_niveles(ui, &mut orden);
                         ui.add_space(14.0);
+                        self.libro_de_cargas(ui, &mut orden);
+                        ui.add_space(14.0);
                         self.campos(ui);
                     });
                 });
@@ -113,7 +121,7 @@ impl Aplicacion {
 
     fn lista_de_niveles(&mut self, ui: &mut Ui, orden: &mut Option<Orden>) {
         titulo(ui, "Niveles de losas");
-        for (i, n) in self.proyecto.niveles.iter().enumerate() {
+        for (i, n) in self.proyecto.fuentes.niveles.iter().enumerate() {
             ui.horizontal(|ui| {
                 let elegido = self.memoria.elegido == i;
                 let mut texto = match &self.memoria.nombre {
@@ -147,6 +155,36 @@ impl Aplicacion {
         }
         if ui.button("Agregar listados…").clicked() {
             *orden = elegir_archivos().map(Orden::Abrir).or(orden.take());
+        }
+    }
+
+    fn libro_de_cargas(&self, ui: &mut Ui, orden: &mut Option<Orden>) {
+        titulo(ui, "Libro de cargas");
+        let Some(ruta) = &self.proyecto.fuentes.cargas else {
+            ui.label(
+                RichText::new("Excel con la sobrecarga y las hojas «Espesor …» y «Carga …».")
+                    .size(12.0)
+                    .color(estilo::GRIS),
+            );
+            if ui.button("Agregar libro…").clicked() {
+                *orden = elegir_libro().map(Orden::Abrir).or(orden.take());
+            }
+            return;
+        };
+        let nombre = ruta.file_name().unwrap_or_default().to_string_lossy();
+        ui.label(nombre).on_hover_text(ruta.display().to_string());
+        ui.horizontal(|ui| {
+            if ui.button("Cambiar libro…").clicked() {
+                *orden = elegir_libro().map(Orden::Abrir).or(orden.take());
+            }
+            if ui.button("Quitar libro").clicked() {
+                *orden = Some(Orden::QuitarLibro);
+            }
+        });
+        let niveles = &self.proyecto.fuentes.niveles;
+        let i = self.memoria.elegido.min(niveles.len().saturating_sub(1));
+        if let (Some(libro), Some(nivel)) = (self.proyecto.libro(), niveles.get(i)) {
+            hojas_del_nivel(ui, libro, nivel, |h| *orden = Some(Orden::UsarHojas(i, h)));
         }
     }
 
@@ -185,7 +223,7 @@ impl Aplicacion {
             .min_size(egui::vec2(ui.available_width(), 36.0));
         let r = ui
             .add_enabled(hay_datos, boton)
-            .on_disabled_hover_text("Agregue un listado de Losas.exe o una verificación");
+            .on_disabled_hover_text("Agregue un listado, un libro de cargas o una verificación");
         if r.clicked() {
             *orden = self.elegir_salida().map(Orden::Generar);
         }
@@ -222,13 +260,22 @@ impl Aplicacion {
             .elegido
             .min(datos.niveles.len().saturating_sub(1));
         let Some(nivel) = datos.niveles.get(elegido) else {
+            // Solo hay libro de cargas.
+            avisos(ui, &datos.avisos, None);
+            invitacion(ui, orden);
             return;
         };
         encabezado_del_nivel(ui, nivel);
         avisos(
             ui,
             &datos.avisos,
-            datos.niveles.iter().all(|n| !n.esp.is_empty()),
+            Some(
+                self.proyecto
+                    .lectura
+                    .niveles
+                    .iter()
+                    .all(|n| !n.esp.is_empty()),
+            ),
         );
         ui.add_space(8.0);
         let ids: Vec<u32> = nivel.mom.keys().copied().collect();
@@ -253,6 +300,18 @@ impl Aplicacion {
             }
             Orden::Renombrar => {
                 self.aplicar_nombre();
+            }
+            Orden::QuitarLibro => {
+                if self.aplicar_nombre() {
+                    let r = self.proyecto.quitar_libro();
+                    self.informar(r, |()| None);
+                }
+            }
+            Orden::UsarHojas(i, hojas) => {
+                if self.aplicar_nombre() {
+                    let r = self.proyecto.usar_hojas(i, &hojas);
+                    self.informar(r, |()| None);
+                }
             }
             Orden::Generar(ruta) => {
                 if !self.aplicar_nombre() {
@@ -289,9 +348,70 @@ fn resumen(ruta: &std::path::Path, observaciones: usize, fuera: usize) -> String
 
 fn elegir_archivos() -> Option<Vec<PathBuf>> {
     rfd::FileDialog::new()
-        .set_title("Listados de Losas.exe o memoria guardada")
-        .add_filter("Listados y memorias", &["txt", "dl", "json"])
+        .set_title("Listados de Losas.exe, libro de cargas o memoria guardada")
+        .add_filter(
+            "Listados, libros y memorias",
+            &["txt", "dl", "json", "xlsx", "xlsm", "xls"],
+        )
         .pick_files()
+}
+
+fn elegir_libro() -> Option<Vec<PathBuf>> {
+    rfd::FileDialog::new()
+        .set_title("Libro de cargas y espesores")
+        .add_filter("Libro de Excel", &LIBROS)
+        .pick_file()
+        .map(|r| vec![r])
+}
+
+/// De qué hojas del libro salen las cargas y los espesores del nivel, y cómo cambiarlas.
+fn hojas_del_nivel(
+    ui: &mut Ui,
+    libro: &LibroDeCargas,
+    nivel: &FuenteNivel,
+    elegir: impl FnOnce(Hojas),
+) {
+    let usadas = libro.hojas_del(&nivel.nombre, Some(nivel));
+    let texto = match &usadas {
+        _ if nivel.sin_hojas => "Sin hojas en el libro".to_owned(),
+        Ok((e, c)) => format!("{} · {}", e.nombre, c.nombre),
+        Err(_) => "Elija las hojas del nivel".to_owned(),
+    };
+    let rotulo = format!("Hojas de «{}»", nivel.nombre);
+    let etiqueta = ui.label(RichText::new(rotulo).size(12.0).color(estilo::GRIS));
+    let mut elegidas = None;
+    ComboBox::from_id_salt("hojas-del-nivel")
+        .width(ui.available_width())
+        .truncate()
+        .selected_text(texto)
+        .show_ui(ui, |ui| {
+            if libro.hojas_del(&nivel.nombre, None).is_ok()
+                && ui
+                    .selectable_label(false, "Las que se llaman como el nivel")
+                    .clicked()
+            {
+                elegidas = Some(Hojas::PorNombre);
+            }
+            for n in libro.niveles() {
+                if ui
+                    .selectable_label(false, format!("Espesor {n} · Carga {n}"))
+                    .clicked()
+                {
+                    elegidas = Some(Hojas::De(n));
+                }
+            }
+            if ui
+                .selectable_label(nivel.sin_hojas, "Sin hojas en el libro")
+                .clicked()
+            {
+                elegidas = Some(Hojas::Ninguna);
+            }
+        })
+        .response
+        .labelled_by(etiqueta.id);
+    if let Some(h) = elegidas {
+        elegir(h);
+    }
 }
 
 fn titulo(ui: &mut Ui, texto: &str) {
@@ -315,7 +435,8 @@ fn invitacion(ui: &mut Ui, orden: &mut Option<Orden>) {
         ui.label(RichText::new("Suelte aquí los listados de Losas.exe").size(20.0));
         ui.label(
             RichText::new(
-                "El .TXT de cada nivel. Su archivo .DL se toma solo si está en la misma carpeta.",
+                "El .TXT de cada nivel. Su archivo .DL se toma solo si está en la misma carpeta. \
+                 También el libro de Excel con las cargas.",
             )
             .color(estilo::GRIS),
         );
@@ -341,8 +462,12 @@ fn encabezado_del_nivel(ui: &mut Ui, n: &Nivel) {
     ui.label(RichText::new(texto).color(estilo::GRIS));
 }
 
-fn avisos(ui: &mut Ui, avisos: &[String], contrastado: bool) {
+/// `contrastado`: si todos los niveles traen su `.DL`; `None` si no hay niveles.
+fn avisos(ui: &mut Ui, avisos: &[String], contrastado: Option<bool>) {
     if avisos.is_empty() {
+        let Some(contrastado) = contrastado else {
+            return;
+        };
         let (texto, color) = if contrastado {
             ("El listado y su archivo de datos coinciden.", estilo::BIEN)
         } else {

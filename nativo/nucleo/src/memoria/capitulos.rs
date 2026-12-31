@@ -62,19 +62,26 @@ impl Generador<'_> {
             "Cada capítulo indica la herramienta y el archivo de los que proviene. Los valores se transcriben tal como \
              los entrega cada programa; las conversiones de unidades se señalan en cada tabla.",
         );
-        let filas: Vec<Vec<String>> = self
-            .datos
-            .niveles
-            .iter()
-            .map(|nv| {
-                let archivo = nv.meta.archivo.as_deref().unwrap_or(&nv.fuente);
-                vec![
-                    format!("Losas — nivel {}", nv.nombre),
-                    herramienta(&nv.meta),
-                    archivo.to_owned(),
-                ]
-            })
-            .collect();
+        let cargas = (!self.datos.sobrecarga.is_empty()).then(|| {
+            let meta = self.datos.cargas_meta.as_ref();
+            let archivo = meta.and_then(|m| m.archivo.as_deref());
+            [
+                "Cargas y espesores de losas",
+                "Hoja de cálculo (Excel)",
+                archivo.unwrap_or(FALTA),
+            ]
+            .map(str::to_owned)
+            .to_vec()
+        });
+        let niveles = self.datos.niveles.iter().map(|nv| {
+            let archivo = nv.meta.archivo.as_deref().unwrap_or(&nv.fuente);
+            vec![
+                format!("Losas — nivel {}", nv.nombre),
+                herramienta(&nv.meta),
+                archivo.to_owned(),
+            ]
+        });
+        let filas: Vec<Vec<String>> = cargas.into_iter().chain(niveles).collect();
         if filas.is_empty() {
             return;
         }
@@ -99,6 +106,13 @@ impl Generador<'_> {
             "Las losas se diseñan con {} por el método de Pieper-Martens.",
             programas.join(" y ")
         ));
+        let mut espesores = self.datos.niveles.iter().flat_map(|nv| nv.esp.values());
+        if espesores.any(|e| e.hcalc.is_some()) {
+            self.parrafo(
+                "El espesor mínimo se verifica según ACI 318-08, artículo 9.5.2.1 para losas en una dirección y \
+                 9.5.3.3 para losas en dos direcciones.",
+            );
+        }
         self.parrafo(
             "Para cada nivel se presenta una tabla con la geometría, la carga última, los momentos y la armadura de \
              vano de cada losa y, a continuación, la armadura negativa sobre los apoyos. Los momentos están en ton·m/m \

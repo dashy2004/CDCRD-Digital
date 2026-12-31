@@ -11,7 +11,7 @@ use crate::Resultado;
 /// Columnas que se miran a la derecha de un rótulo.
 const ALCANCE_DERECHA: usize = 4;
 
-pub(super) fn normalizar(texto: &str) -> String {
+pub(crate) fn normalizar(texto: &str) -> String {
     let sin_tildes: String = texto
         .nfkd()
         .filter(|c| canonical_combining_class(*c) == 0)

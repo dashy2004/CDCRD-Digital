@@ -1,5 +1,8 @@
 //! Ayudas de las pruebas de hojas: hojas escritas como JSON y libros `.xlsx` mínimos.
 
+#[allow(dead_code)]
+pub mod libros;
+
 use std::io::Write;
 use std::path::PathBuf;
 

@@ -98,6 +98,16 @@ fn declaradas(hoja: &Hoja, nombre: &str) -> Resultado<Value> {
 
 /// Hoja «Espesor …»: una fila por losa con luces, condición y espesor calculado y adoptado.
 pub fn espesores_de(hoja: &Hoja, nombre: &str) -> Resultado<Value> {
+    leer_espesores(hoja, nombre, None)
+}
+
+/// Como `espesores_de`, con `exactos` en cada losa: el espesor calculado y el adoptado sin
+/// redondear al centímetro, en m.
+pub(crate) fn espesores_exactos_de(hoja: &Hoja, nombre: &str) -> Resultado<Value> {
+    leer_espesores(hoja, nombre, Some("exactos"))
+}
+
+fn leer_espesores(hoja: &Hoja, nombre: &str, exactos: Option<&str>) -> Resultado<Value> {
     let enc = Encabezado::buscar(hoja, nombre)?;
     let c_id = enc.losa();
     let (c_cond, c_k, c_ln) = (
@@ -137,15 +147,16 @@ pub fn espesores_de(hoja: &Hoja, nombre: &str) -> Resultado<Value> {
             _ => RAYA.to_owned(),
         };
         let ln = opcional(c_ln)?.map_or_else(|| RAYA.to_owned(), dos);
-        losas.insert(
-            id_de_losa(&fila[c_id]),
-            json!({
-                "Lx": dos(&fila[c_lx]), "Ly": dos(&fila[c_ly]),
-                "cond": cond, "K": k, "Ln": ln,
-                "hcalc": dos(&fila[c_h]),
-                "h": adoptado.map_or_else(|| RAYA.to_owned(), dos),
-            }),
-        );
+        let mut losa = json!({
+            "Lx": dos(&fila[c_lx]), "Ly": dos(&fila[c_ly]),
+            "cond": cond, "K": k, "Ln": ln,
+            "hcalc": dos(&fila[c_h]),
+            "h": adoptado.map_or_else(|| RAYA.to_owned(), dos),
+        });
+        if let Some(clave) = exactos {
+            losa[clave] = json!([fila[c_h].numero(), adoptado.and_then(Celda::numero)]);
+        }
+        losas.insert(id_de_losa(&fila[c_id]), losa);
     }
     if losas.is_empty() {
         return Err(error(format!(

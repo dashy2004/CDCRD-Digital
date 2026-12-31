@@ -2,6 +2,7 @@
 //!
 //! No usa la red, ni ETABS, ni un asistente de IA. Las mismas entradas dan la misma salida.
 
+pub mod cargas;
 pub mod config;
 pub mod datos;
 pub mod docx;

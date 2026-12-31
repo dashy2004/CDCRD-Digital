@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use cdcrd_nucleo::datos::{armar, armar_niveles, Datos, FuenteNivel};
+use cdcrd_nucleo::datos::{armar, Datos, FuenteNivel, Fuentes, Lectura};
 use cdcrd_nucleo::losas::{completar, interpretar_dl, interpretar_txt, nivel};
 
 fn ejemplo(archivo: &str) -> PathBuf {
@@ -124,11 +124,15 @@ fn rechaza_lo_que_falta_o_no_sabe_leer() {
     let falta = FuenteNivel {
         nombre: "N1".into(),
         txt: Some("no-existe.TXT".into()),
-        dl: None,
+        ..FuenteNivel::default()
     };
-    let e = armar_niveles(&[falta]).unwrap_err().to_string();
+    let fuentes = Fuentes {
+        niveles: vec![falta],
+        cargas: None,
+    };
+    let e = Lectura::nueva(&fuentes, &Lectura::default());
+    let e = e.unwrap_err().to_string();
     assert!(e.contains("no existe el listado"), "{e}");
-    assert!(armar_niveles(&[]).is_err());
 
     let carpeta = std::env::temp_dir().join(format!("cdcrd-man-{}", std::process::id()));
     std::fs::create_dir_all(&carpeta).unwrap();

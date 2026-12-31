@@ -1,6 +1,7 @@
 //! Memoria de cálculo en Word a partir de los datos leídos y de lo editable.
 
 mod capitulos;
+mod cargas;
 mod frente;
 mod piezas;
 mod verificaciones;
@@ -70,6 +71,9 @@ pub fn generar(entrada: Entrada) -> Resultado<Generada> {
     g.indice();
     g.capitulo_proyecto(1);
     let mut ultimo = 1;
+    if g.capitulo_cargas(ultimo + 1) {
+        ultimo += 1;
+    }
     if !datos.niveles.is_empty() {
         ultimo += 1;
         g.capitulo_losas(ultimo);
@@ -96,7 +100,6 @@ fn rechazar_lo_pendiente(cfg: &Memoria, datos: &Datos) -> Resultado<()> {
         .get("checklist_mivhed")
         .is_some_and(tiene_contenido);
     let pendientes: Vec<&str> = [
-        (!datos.sobrecarga.is_empty(), "cargas"),
         (!datos.bloques.is_empty(), "bloques de ETABS"),
         (datos.fundaciones.is_some(), "fundaciones"),
         (datos.referencia_pdf, "referencia en PDF"),

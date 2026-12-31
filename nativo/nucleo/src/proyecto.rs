@@ -8,21 +8,23 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::cargas::{LibroDeCargas, SinHojas};
 use crate::config::Memoria;
-use crate::datos::{armar_con_respaldo, leer_json, Datos, FuenteNivel};
+use crate::datos::{leer_json, Datos, FuenteNivel, Fuentes, Lectura};
 use crate::losas::Nivel;
 use crate::verificaciones::{titulo, Verificacion};
 use crate::{ErrorNucleo, Resultado};
 
 pub const EXTENSION: &str = "cdcrd";
 const FORMATO: &str = "cdcrd-proyecto";
-const VERSION: u32 = 1;
+/// La 2 trae el libro de cargas. Sin él se escribe la 1, que abren todas las versiones.
+const VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Contenido {
-    pub niveles: Vec<FuenteNivel>,
-    /// Lectura de cada nivel, en el mismo orden; sirve de respaldo si falta su listado.
-    pub lecturas: Vec<Nivel>,
+    pub fuentes: Fuentes,
+    /// Lo último leído; sirve de respaldo si falta un archivo.
+    pub lectura: Lectura,
     pub memoria: Memoria,
     pub verificaciones: Vec<Verificacion>,
 }
@@ -35,6 +37,10 @@ struct Archivo {
     niveles: Vec<FuenteNivel>,
     #[serde(default)]
     lecturas: Vec<Nivel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cargas: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lectura_cargas: Option<LibroDeCargas>,
     #[serde(default)]
     memoria: serde_json::Value,
     #[serde(default)]
@@ -66,17 +72,20 @@ impl Contenido {
         };
         let base = carpeta(ruta);
         let completa = |p: PathBuf| base.join(p); // una ruta absoluta sustituye a la base
+        let nivel = |n: FuenteNivel| FuenteNivel {
+            txt: n.txt.map(completa),
+            dl: n.dl.map(completa),
+            ..n
+        };
         Ok(Self {
-            niveles: a
-                .niveles
-                .into_iter()
-                .map(|n| FuenteNivel {
-                    nombre: n.nombre,
-                    txt: n.txt.map(completa),
-                    dl: n.dl.map(completa),
-                })
-                .collect(),
-            lecturas: a.lecturas,
+            fuentes: Fuentes {
+                niveles: a.niveles.into_iter().map(nivel).collect(),
+                cargas: a.cargas.map(completa),
+            },
+            lectura: Lectura {
+                niveles: a.lecturas,
+                cargas: a.lectura_cargas,
+            },
             memoria: memoria.con_imagenes_de(&base),
             verificaciones: a.verificaciones,
         })
@@ -91,17 +100,24 @@ impl Contenido {
         };
         let archivo = Archivo {
             formato: FORMATO.to_owned(),
-            version: VERSION,
+            version: if self.fuentes.cargas.is_some() {
+                VERSION
+            } else {
+                1
+            },
             niveles: self
+                .fuentes
                 .niveles
                 .iter()
                 .map(|n| FuenteNivel {
-                    nombre: n.nombre.clone(),
                     txt: n.txt.as_deref().map(|p| relativa(p, &base)),
                     dl: n.dl.as_deref().map(|p| relativa(p, &base)),
+                    ..n.clone()
                 })
                 .collect(),
-            lecturas: self.lecturas.clone(),
+            lecturas: self.lectura.niveles.clone(),
+            cargas: self.fuentes.cargas.as_deref().map(|p| relativa(p, &base)),
+            lectura_cargas: self.lectura.cargas.clone(),
             memoria: serde_json::to_value(self.memoria.clone().con_imagenes(en_el_archivo))
                 .map_err(|e| ErrorNucleo::formato(ruta, e))?,
             verificaciones: self.verificaciones.clone(),
@@ -118,12 +134,14 @@ impl Contenido {
             })
     }
 
-    /// Lee los listados; `None` si el proyecto no tiene niveles.
+    /// Vuelve a leer las fuentes, con lo guardado como respaldo.
+    pub fn leer(&self) -> Resultado<Lectura> {
+        Lectura::nueva(&self.fuentes, &self.lectura)
+    }
+
+    /// Lee las fuentes y las une; `None` si el proyecto no tiene ninguna.
     pub fn datos(&self) -> Resultado<Option<Datos>> {
-        if self.niveles.is_empty() {
-            return Ok(None);
-        }
-        armar_con_respaldo(&self.niveles, &self.lecturas).map(Some)
+        self.leer()?.datos(&self.fuentes, SinHojas::Avisa)
     }
 }
 

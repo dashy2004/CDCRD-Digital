@@ -3,8 +3,9 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use cdcrd_nucleo::cargas::SinHojas;
 use cdcrd_nucleo::config::Memoria;
-use cdcrd_nucleo::datos::{armar, guardar_json, leer_json, niveles_cambiados, Datos};
+use cdcrd_nucleo::datos::{armar, guardar_json, leer_json, Datos};
 use cdcrd_nucleo::memoria::Entrada;
 use cdcrd_nucleo::proyecto::{Contenido, EXTENSION};
 use cdcrd_nucleo::verificaciones::Verificacion;
@@ -191,12 +192,13 @@ fn generar_del_proyecto(ruta: &Path, salida: &Path, o: &Opciones) -> Resultado<E
         ));
     }
     let p = Contenido::abrir(ruta)?;
-    let datos = p.datos()?.unwrap_or_default();
-    let cambiados = niveles_cambiados(&datos.niveles, &p.lecturas);
-    mostrar(
-        "Listados distintos a los guardados en el proyecto",
-        &cambiados,
-    );
+    let lectura = p.leer()?;
+    if let Some(cambios) = lectura.cambios(&p.lectura) {
+        println!("Desde que se guardó el proyecto cambió {cambios}.");
+    }
+    let datos = lectura
+        .datos(&p.fuentes, SinHojas::Avisa)?
+        .unwrap_or_default();
     let junto = ruta.parent().map(Path::to_path_buf);
     let carpetas: Vec<PathBuf> = o.imagenes.clone().into_iter().chain(junto).collect();
     escribir_memoria(

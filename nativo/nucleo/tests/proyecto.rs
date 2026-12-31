@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use cdcrd_nucleo::config::Memoria;
-use cdcrd_nucleo::datos::FuenteNivel;
+use cdcrd_nucleo::datos::{FuenteNivel, Fuentes, Lectura};
 use cdcrd_nucleo::proyecto::Contenido;
 use cdcrd_nucleo::verificaciones::{ejemplo, Verificacion};
 
@@ -32,11 +32,14 @@ fn proyecto(carpeta: &Path) -> Contenido {
     let mut memoria = Memoria::default();
     memoria.portada.titulo = "Edificio".into();
     let sin_leer = Contenido {
-        niveles: vec![FuenteNivel {
-            nombre: "Entrepiso".into(),
-            txt: Some(txt),
-            dl: None,
-        }],
+        fuentes: Fuentes {
+            niveles: vec![FuenteNivel {
+                nombre: "Entrepiso".into(),
+                txt: Some(txt),
+                ..FuenteNivel::default()
+            }],
+            cargas: None,
+        },
         memoria,
         verificaciones: vec![Verificacion {
             tipo: "zapata".into(),
@@ -46,9 +49,9 @@ fn proyecto(carpeta: &Path) -> Contenido {
         }],
         ..Contenido::default()
     };
-    let lecturas = sin_leer.datos().unwrap().unwrap().niveles;
+    let lectura = sin_leer.leer().unwrap();
     Contenido {
-        lecturas,
+        lectura,
         ..sin_leer
     }
 }
@@ -91,7 +94,10 @@ fn guardar_la_lectura_de_respaldo_no_repite_el_aviso() {
     std::fs::remove_file(t.0.join("losas/N1.TXT")).unwrap();
     let primera = p.datos().unwrap().unwrap();
     let otra = Contenido {
-        lecturas: primera.niveles.clone(),
+        lectura: Lectura {
+            niveles: primera.niveles.clone(),
+            cargas: None,
+        },
         ..p
     };
     assert_eq!(otra.datos().unwrap().unwrap(), primera);
@@ -107,7 +113,7 @@ fn rechaza_lo_que_no_entiende() {
         (r#"{"portada": {}}"#, "no es un proyecto"),
         (r#"{"formato": "cdcrd-proyecto"}"#, "más nueva"),
         (
-            r#"{"formato": "cdcrd-proyecto", "version": 2}"#,
+            r#"{"formato": "cdcrd-proyecto", "version": 3}"#,
             "más nueva",
         ),
         (
@@ -144,8 +150,8 @@ fn con_dl(carpeta: &Path) -> (Contenido, PathBuf, PathBuf) {
     let mut p = proyecto(carpeta);
     let (txt, dl) = (carpeta.join("losas/N1.TXT"), carpeta.join("losas/N1.DL"));
     std::fs::copy(origen, &dl).unwrap();
-    p.niveles[0].dl = Some(dl.clone());
-    p.lecturas = p.datos().unwrap().unwrap().niveles;
+    p.fuentes.niveles[0].dl = Some(dl.clone());
+    p.lectura = p.leer().unwrap();
     (p, txt, dl)
 }
 
@@ -160,7 +166,7 @@ fn cambiar(txt: &Path) {
 fn sin_el_dl_se_lee_el_listado_nuevo() {
     let t = Temporal::nueva("sin-dl");
     let (p, txt, dl) = con_dl(&t.0);
-    assert_eq!(p.lecturas[0].esp.len(), 27);
+    assert_eq!(p.lectura.niveles[0].esp.len(), 27);
     std::fs::remove_file(dl).unwrap();
     // Igual listado: valen los datos del .DL que se guardaron con él.
     let igual = p.datos().unwrap().unwrap();
@@ -205,7 +211,7 @@ fn sin_el_dl_un_encabezado_distinto_ya_es_otro_listado() {
     let t = Temporal::nueva("encabezado");
     let (p, txt, dl) = con_dl(&t.0);
     std::fs::remove_file(dl).unwrap();
-    let fc = p.lecturas[0].meta.fc.clone().unwrap();
+    let fc = p.lectura.niveles[0].meta.fc.clone().unwrap();
     let bytes = std::fs::read(&txt).unwrap();
     let texto: String = bytes.iter().map(|&b| char::from(b)).collect();
     let nuevo = texto.replace(&fc, "355");
