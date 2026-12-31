@@ -41,6 +41,11 @@ Plantilla completa, con datos inventados: [`ejemplos/capitulos/`](../ejemplos/ca
 Las rutas son relativas a `memoria.json`, o al `.cdcrd` si el proyecto se guardó desde la
 ventana. Las figuras se buscan primero junto al archivo del capítulo y luego ahí mismo.
 
+Un archivo se busca solo en el proyecto, nunca en la carpeta desde la que se ejecuta el
+programa: allí podría haber otro con el mismo nombre, de otro proyecto. Para usar uno de fuera
+se escribe su ruta completa o con `..` desde el proyecto. Si no está en el proyecto y sí en esa
+otra carpeta, el error lo dice.
+
 Los textos de `memoria.json` que se imprimen (portada, control, proyecto, materiales, normas,
 observaciones…) pasan por el mismo lector cuando la memoria tiene capítulos propios o datos:
 admiten `{{…}}`, `[[citas]]` y `$…$`. Salen como texto corrido, sin negritas ni subíndices. Las
@@ -104,7 +109,9 @@ Uno por objeto. Un texto suelto en la lista vale como párrafo.
 - `figura`: `ruta` y `titulo` son obligatorios. `ancho_cm`, por defecto 14 y como máximo 17.2.
   `fuente` sale bajo el rótulo y es texto como cualquier otro: puede citar otra figura o llevar
   un dato. Si la imagen falta o no es PNG ni JPEG, queda un espacio reservado y una
-  observación; no detiene la memoria.
+  observación; no detiene la memoria. Tampoco la detiene una imagen con menos de 150 puntos
+  por pulgada al tamaño con que se imprime: queda una observación con lo que mide y los
+  píxeles que harían falta. La imagen va con su rótulo, y el rótulo con su fuente.
 - En `figura`, `tabla` y `ejemplo` la `clave` va dentro del objeto o a su lado.
 - Una clave desconocida en cualquier objeto es un error: suele ser una errata.
 
@@ -241,10 +248,17 @@ Sacada de un archivo, una fila por elemento:
   quedan sin comprobar se resaltan y se cuentan en las observaciones.
 - `resaltar`: una regla o una lista. `columna` es el título, el campo o el número **contado
   desde 0**. Condiciones: `mayor_que`, `mayor_o_igual`, `menor_que`, `menor_o_igual`, `igual_a`.
+  Una condición numérica necesita números: una celda escrita entre comillas (`"1.07"`) es un
+  error, porque no se compararía y la fila quedaría sin resaltar. Una raya (`"—"`) o una celda
+  vacía dicen «no hay» y se saltan.
 - `anchos`: relativos; la tabla ocupa siempre el ancho útil. `alineacion`: `l`, `c` o `r`. Por
   defecto la primera columna va a la izquierda y las demás, centradas.
 - `letra`: tamaño en puntos, de 6 a 11. Por defecto, 8.5.
-- El encabezado se repite en cada página y ninguna fila se parte.
+- El encabezado se repite en cada página y ninguna fila se parte. Una tabla de hasta 6 filas va
+  entera en una página. Una más larga puede seguir en la página siguiente: van juntos el
+  rótulo, el encabezado y las dos primeras filas, y también las dos últimas.
+- En una tabla escrita a mano, una celda que diga «cumple» no detiene la memoria, pero queda
+  como observación: eso no lo comprobó el programa. Para que lo compruebe, use `comprobacion`.
 - `anexo`: `"auto"` (por defecto), `true` o `false`. Con `auto` pasa al anexo la tabla de más de
   120 filas. Es una estimación por filas: unas 40 por página carta con la letra por defecto y
   sin celdas de dos renglones, y tres páginas de margen. Una tabla con letra menor o celdas
@@ -293,8 +307,10 @@ columnas; los pasos numerados; y al final la comprobación y el cotejo, cada uno
 
   Que no coincida no detiene la memoria: sale NO COINCIDE en el ejemplo y pasa a las
   observaciones, igual que un NO CUMPLE.
-- Un ejemplo no puede decir «cumple» en su título, sus datos, sus pasos ni sus nombres: es un
-  error. El veredicto solo lo escribe el programa, y solo si hay `comprobacion`.
+- Un ejemplo no puede decir «cumple» en ninguno de sus textos: título, cláusula, datos con su
+  valor y su unidad, pasos con su resultado y su unidad, y nombres. Es un error. El veredicto
+  solo lo escribe el programa, y solo si hay `comprobacion`.
+- La franja del ejemplo, sus datos y su primer paso no se separan entre páginas.
 
 ## 9. Entrega académica
 
@@ -314,6 +330,9 @@ columnas; los pasos numerados; y al final la comprobación y el cotejo, cada uno
 - La portada conserva título, subtítulo, documento, alcance, imagen (`portada.imagen`), logo
   (`portada.logo`) y fecha. En lugar del responsable y su credencial lleva «Preparado por» con
   los integrantes y su matrícula, el profesor y la línea de institución, facultad y asignatura.
+- La portada cabe en una página. Si el título, el subtítulo o la lista de integrantes son
+  largos, se estrechan los espacios y se reduce la imagen, hasta 3 cm de alto. El alto se
+  estima por la cantidad de letras, no se mide.
 - `profesor` sale como «Profesor: …», salvo que ya traiga su cargo («Asesor: …»).
 - No hay firmas. Tampoco hoja de control, salvo con `"hoja_de_control": true`.
 - El pie de página es `pie` o, si falta, la asignatura y la institución.
@@ -333,8 +352,9 @@ Sin `tipo_entrega`, o con `"profesional"`, la memoria es la de siempre.
 - La tabla «Origen de cada parte de la memoria» lista cada capítulo propio y cada archivo de
   datos.
 - Pasan a «Observaciones para revisión»: los capítulos provisionales, las comprobaciones que
-  dan NO CUMPLE, los cotejos que no coinciden, las tablas con filas que no cumplen y las
-  imágenes que faltan.
+  dan NO CUMPLE, los cotejos que no coinciden, las tablas con filas que no cumplen, las
+  imágenes que faltan o tienen poca resolución, y los párrafos, notas, listas y celdas escritas
+  a mano que dicen que algo cumple.
 
 ## 11. Errores
 
@@ -351,8 +371,8 @@ Error: los capítulos propios tienen 2 errores; la memoria no se generó:
 - No calcula: los números de los pasos vienen de los datos. El programa solo compara
   (`comprobacion`, `comparar_con`, columnas de comprobación). Que la sustitución y el resultado
   correspondan lo garantiza quien genera los datos.
-- No comprueba lo que afirme un párrafo corriente; solo los ejemplos tienen vedado decir que
-  algo cumple.
+- No comprueba lo que afirme un párrafo corriente ni una tabla escrita a mano: si dicen que
+  algo cumple, queda una observación. Solo los ejemplos lo tienen vedado.
 - Las citas son texto, no campos de Word: al mover un bloque se rehace el documento.
 - No hay todavía pantalla para esto en la ventana. Un `.cdcrd` conserva los capítulos y los
   genera; para editarlos se usa el JSON.
@@ -375,6 +395,10 @@ precisiones:
 | Números entre comillas | No se decía. | Valen en `valor`, `limite` y `calculado` de un capítulo (`"0.90"`). En los archivos de datos, no. |
 | Dato vacío en una tabla | Detenía la emisión. | En una columna con decimales sale «—»; en una comprobación, la fila queda «sin comprobar». |
 | Orden de los capítulos | Por `lugar`. | Sin capítulos del programa entre ellos, por `numero`. |
+| Dónde se buscan los archivos | Primero en la carpeta de trabajo. | Solo en el proyecto. De fuera, con ruta completa o `..`. |
+| «Cumple» en un ejemplo | Vedado en título, datos, pasos y nombres. | También en cláusula, valores, resultados y unidades. |
+| Número entre comillas en una celda con `resaltar` numérico | Se saltaba sin aviso. | Es un error, salvo raya o vacío. |
+| Tablas de 7 a 14 filas | Enteras en una página. | Pueden seguir en la página siguiente. |
 
 Añadido sin cambiar nada de lo anterior: `$…$` en el texto, `simbolos`, `formato_numeros`,
 `formato_datos`, `indices`, columnas con `comprobacion`, `vacio`, `letra`, marcas en

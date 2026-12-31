@@ -47,6 +47,10 @@ SOLO_RUST = [
      r".*terminan con error de diseño|.*no es utilizable y no se imprime|No se imprime la tabla de|"
      r".*están en modo «Design»|Columnas en modo de diseño|En [XY], el sismo estático da|"
      r"En [XY], la reacción en la base del sismo estático"),
+    ("revisión de 0cec682: veredictos calculados con los números y elementos sin dato, que el Python no mira",
+     r"El comentario de la hoja del Art\. 38 no coincide|La hoja del Art\. 38 trae en|"
+     r"En E[xy] \([XY]-[XY]\), la hoja de cortante basal comenta|(Columnas|Vigas) sin .* en ETABS, por nivel y sección|"
+     r"Δmáx y Δprom son desplazamientos"),
     ("P-M-M > 1: la nota del resumen promete que se detalla en las observaciones",
      r"Columnas con relación P-M-M por encima de 1\.00"),
     ("combinaciones propias: el Python dice que todas las que no son DCon son de muros",
@@ -69,6 +73,7 @@ SOLO_PYTHON = [
     ("las hojas de espectro y cuasiestático no declaran lo mismo", r"Las hojas de espectro y cuasiestático declaran"),
     ("máximos de nudos sin valor", r"ETABS reporta \d+ nudo.* 0\.000"),
     ("Art. 38 ausente", r"Δmáx y Δprom son.*Máximo del bloque: 0\.0000\."),
+    ("criterio del Art. 38: Rust dice que lo calcula con la mayor relación", r"Δmáx y Δprom son desplazamientos"),
     ("sección de una hoja que falta: Rust no la abre",
      r"(Reducción de la constante de torsión en vigas|Irregularidad torsional \(Art\. 38\))$"),
     ("sección de torsión sin datos: Rust no la escribe", r"Las fuentes leídas para este bloque no incluyen la hoja de reducción"),
@@ -231,9 +236,22 @@ def misma_celda(rust, python, cabecera):
     sin_medida = python in ("0", "0.0") and {"Área (cm²)", "Espesor (cm)"} & set(cabecera)
     sin_masa = python in ("0.00", "0.0") and "Masa (ton·s²/m)" in cabecera
     sin_nudos = python == "0" and "Niveles con masa" in cabecera
-    if rust == python or (rust == "—" and (sin_masa or sin_nudos or sin_medida)):
+    # El Python pone 0.000 donde no hay relación P-M-M y copia el comentario de la hoja en el
+    # escalado y en el Art. 38; Rust pone raya y calcula el veredicto con los números.
+    sin_pmm = python == "0.000" and bool({"Relación P-M-M máx.", "P-M-M máx."} & set(cabecera))
+    calculada = "Comprobación" in cabecera and rust in ("OK", "Escalar", "Ok", "Reducir Rd", "Rediseñar", "—")
+    if rust == python or calculada or (rust == "—" and (sin_masa or sin_nudos or sin_medida or sin_pmm)):
         return True
     return rust == python.replace(" (None)", "") or (python.endswith(HOJAS) and rust.startswith(python[:-len(HOJAS)]))
+
+
+def sin_combinacion_de_nada(rust, python, cabecera):
+    """Sin relación P-M-M, el Python nombra la combinación de un 0.000 y Rust pone raya en las dos."""
+    if "Relación P-M-M máx." not in cabecera or not len(rust) == len(python) == len(cabecera):
+        return python
+    i, j = cabecera.index("Relación P-M-M máx."), cabecera.index("Combinación")
+    vacia = python[i] == "0.000" and rust[i] == rust[j] == "—"
+    return [("—" if vacia and k == j else c) for k, c in enumerate(python)]
 
 
 def sin_niveles_de_mas(rust, python):
@@ -307,6 +325,7 @@ def comparar(cdcrd, carpeta, bloques, cuenta):
         b = sin_niveles_en_blanco(b)
         a = sin_niveles_de_mas(a, b)
         for f, (x, y) in enumerate(zip(a, b)):
+            y = sin_combinacion_de_nada(x, y, b[0])
             if len(a) != len(b) or len(x) != len(y) or not all(misma_celda(*c, b[0]) for c in zip(x, y)):
                 fallos.append("TABLA %d fila %d\n     rust   %.300s\n     python %.300s" % (i, f, x, y))
                 break

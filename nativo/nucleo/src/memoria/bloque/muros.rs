@@ -24,6 +24,11 @@ impl Pila {
     }
 
     fn con_poca_cuantia(&self) -> bool {
+        self.rho_insuficiente > 0 || self.en_la_de_mayor_requerida()
+    }
+
+    /// Si queda corta la estación de mayor cuantía requerida, que es la que muestra la tabla.
+    fn en_la_de_mayor_requerida(&self) -> bool {
         let par = self.rho_req.zip(self.rho_act);
         par.is_some_and(|(requerida, colocada)| requerida > colocada)
     }
@@ -197,7 +202,15 @@ impl Generador<'_> {
         if !cortas.is_empty() {
             let detalle = cortas.iter().map(|(n, p)| {
                 let (requerida, colocada) = (o_falta(p.rho_req, 2), o_falta(p.rho_act, 2));
-                format!("{n} ({requerida} % frente a {colocada} %)")
+                if p.en_la_de_mayor_requerida() {
+                    format!("{n} ({requerida} % frente a {colocada} %)")
+                } else {
+                    format!(
+                        "{n} ({} estación(es) con la colocada por debajo; en la de mayor requerida, {requerida} % \
+                         frente a {colocada} %)",
+                        p.rho_insuficiente
+                    )
+                }
             });
             self.observar(
                 ed,

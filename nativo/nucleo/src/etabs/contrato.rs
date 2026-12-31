@@ -333,6 +333,9 @@ pub struct Pila {
     pub rho_req: Option<f64>,
     pub rho_act: Option<f64>,
     pub rho_nivel: String,
+    /// Estaciones en que la cuantía colocada es menor que la requerida.
+    #[serde(skip_serializing_if = "es_cero")]
+    pub rho_insuficiente: usize,
     /// Refuerzo de cortante (m²/m).
     pub av: f64,
     /// Estaciones en que el cortante excede el máximo.

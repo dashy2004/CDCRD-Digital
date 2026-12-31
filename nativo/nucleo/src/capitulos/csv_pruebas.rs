@@ -139,7 +139,7 @@ fn dice_que_falla_en_la_forma_del_archivo() {
         .unwrap_err()
         .contains("«a» está repetida"));
     let e = sin_declarar("a;b\n1;2\n\n3\n").unwrap_err();
-    assert_eq!(e, "la línea 4 tiene 1 campos y el encabezado, 2");
+    assert_eq!(e, "la línea 4 tiene 1 campo y el encabezado, 2");
     assert!(sin_declarar("a;b\n1;\"2\n")
         .unwrap_err()
         .contains("línea 2 no se cierran"));

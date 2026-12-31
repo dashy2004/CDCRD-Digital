@@ -6,7 +6,7 @@ use indexmap::IndexMap;
 
 use super::csv::{self, Declarado};
 use super::valor::Valor;
-use super::{hallar, nombre_de};
+use super::{hallar, nombre_de, si_esta_fuera};
 use crate::config::{FuenteDeDatos, Memoria};
 use crate::datos::leer_json;
 use crate::texto::decodificar;
@@ -108,8 +108,13 @@ fn fuente(
     } else {
         propio
     };
-    let ruta = hallar(&declarada.ruta, carpetas)
-        .ok_or_else(|| format!("no se encontró el archivo «{}»", declarada.ruta))?;
+    let ruta = hallar(&declarada.ruta, carpetas).ok_or_else(|| {
+        format!(
+            "no se encontró el archivo «{}»{}",
+            declarada.ruta,
+            si_esta_fuera(&declarada.ruta, carpetas)
+        )
+    })?;
     let extension = ruta.extension().and_then(|e| e.to_str()).unwrap_or("");
     match extension.to_lowercase().as_str() {
         "json" => leer_json(&ruta)

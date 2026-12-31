@@ -16,6 +16,16 @@ enum Condicion {
 /// Compara el valor de la celda con el límite.
 type Comparacion = fn(f64, f64) -> bool;
 
+/// Lo que se le dice a quien escribió un número como texto: así no se compara, y callarlo
+/// dejaría sin resaltar una fila que debía estarlo.
+fn consejo_para(texto: &str) -> &'static str {
+    if texto.trim().replace(',', "").parse::<f64>().is_ok() {
+        ": está escrito como texto; quítele las comillas, o escriba \"—\" si no hay valor"
+    } else {
+        ""
+    }
+}
+
 const NUMERICAS: [(&str, Comparacion); 4] = [
     ("mayor_que", |x, limite| x > limite),
     ("mayor_o_igual", |x, limite| x >= limite),
@@ -129,8 +139,9 @@ impl Lector<'_> {
             (Condicion::Numero(compara, limite), Some(x)) => Ok(compara(x, *limite)),
             (Condicion::Numero(..), None) if celda.vacia => Ok(false),
             (Condicion::Numero(..), None) => Err(format!(
-                "«{}» no es un número y la condición lo necesita",
-                celda.texto
+                "«{}» no es un número y la condición lo necesita{}",
+                celda.texto,
+                consejo_para(&celda.texto)
             )),
         }
     }

@@ -37,7 +37,7 @@ fn el_manifiesto_une_el_modelo_con_sus_hojas() {
     assert_eq!(b.tabla_espectro.len(), 4);
     assert_eq!(b.cuasi["total"], 1000.0);
     assert_eq!(b.art38.len(), 2);
-    assert_eq!(b.art38[0].filas[0].rx2, 1.02);
+    assert_eq!(b.art38[0].filas[0].rx2, Some(1.02));
 }
 
 #[test]

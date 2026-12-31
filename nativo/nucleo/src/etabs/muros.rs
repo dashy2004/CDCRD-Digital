@@ -151,6 +151,9 @@ fn sumar_estacion(p: &mut Pila, f: &Fila) {
     }
     // Con refuerzo uniforme ETABS da las cuantías requerida y colocada, no una relación D/C.
     let requerida = f.numero("ReinfPcent");
+    // La estación de mayor requerida no es siempre la que queda corta.
+    let par = requerida.zip(f.numero("CurrPcent"));
+    p.rho_insuficiente += usize::from(par.is_some_and(|(pide, hay)| pide > hay));
     if supera(requerida, p.rho_req) {
         p.rho_req = requerida;
         p.rho_act = f.numero("CurrPcent");

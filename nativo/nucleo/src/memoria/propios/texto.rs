@@ -111,9 +111,10 @@ impl Generador<'_> {
     }
 
     /// El rótulo numerado de una figura o de una tabla, con el formato de su título. Se anota
-    /// en su índice si `memoria.json` lo pidió. `despues` es el espacio que deja debajo el de
-    /// una figura, en puntos.
-    pub(super) fn rotulo_propio(&mut self, clase: Clase, titulo: &[Tramo], despues: f64) {
+    /// en su índice si `memoria.json` lo pidió. El de una tabla nunca se separa de ella; el de
+    /// una figura va tras la imagen y, si es `con_fuente`, tampoco se separa de la fuente que
+    /// le sigue.
+    pub(super) fn rotulo_propio(&mut self, clase: Clase, titulo: &[Tramo], con_fuente: bool) {
         let (lista, numero, p) = if clase == Clase::Tabla {
             self.tablas += 1;
             let p = Parrafo::nuevo()
@@ -125,10 +126,12 @@ impl Generador<'_> {
             (LISTA_DE_TABLAS, numero, p)
         } else {
             self.figuras += 1;
+            let despues = if con_fuente { 1.0 } else { 10.0 };
             let p = Parrafo::nuevo()
                 .alinear(Alineacion::Centro)
                 .espaciar(3.0, despues)
-                .interlineado(1.0);
+                .interlineado(1.0)
+                .con_siguiente(con_fuente);
             let numero = format!("Figura {}.{}", self.capitulo, self.figuras);
             (LISTA_DE_FIGURAS, numero, p)
         };

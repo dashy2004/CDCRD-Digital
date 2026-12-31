@@ -86,9 +86,21 @@ impl Formato {
     }
 }
 
+/// La cuenta con su nombre en singular o en plural: «1 fila», «3 filas».
+pub(crate) fn cuantos(n: usize, uno: &str, varios: &str) -> String {
+    format!("{n} {}", if n == 1 { uno } else { varios })
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn cuenta_en_singular_y_en_plural() {
+        assert_eq!(cuantos(1, "fila", "filas"), "1 fila");
+        assert_eq!(cuantos(2, "fila", "filas"), "2 filas");
+        assert_eq!(cuantos(0, "campo", "campos"), "0 campos");
+    }
 
     fn formato(decimal: &str, miles: &str) -> Result<Formato, String> {
         Formato::de(&FormatoDeNumeros {

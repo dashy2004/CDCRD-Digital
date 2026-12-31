@@ -320,7 +320,7 @@ fn rechaza_las_tablas_mal_armadas() {
         (escrita(json!({"titlo": 1})), "la tabla no tiene «titlo»"),
         (
             escrita(json!({"decimales": [1, 2]})),
-            "«decimales» lleva un valor por columna y la tabla tiene 1",
+            "«decimales» lleva un valor por columna y la tabla tiene 1 columna",
         ),
         (
             escrita(json!({"decimales": [11]})),

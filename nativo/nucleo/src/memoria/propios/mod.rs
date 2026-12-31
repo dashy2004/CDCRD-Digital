@@ -4,11 +4,9 @@ mod ejemplo;
 mod tablas;
 mod texto;
 
-use std::path::PathBuf;
-
 use super::Generador;
 use crate::capitulos::citas::identidad;
-use crate::capitulos::{Bloque, Capitulo, Clase, Figura, Lugar};
+use crate::capitulos::{hallar, Bloque, Capitulo, Clase, Figura, Lugar};
 use crate::docx::{estilo, Alineacion, Borde, Ecuacion, Parrafo, Trazo};
 use crate::imagenes::Imagen;
 use crate::{ErrorNucleo, Resultado};
@@ -17,6 +15,18 @@ use texto::{con_tramos, Letra};
 /// Alto máximo de una figura: más alta no deja sitio a su rótulo en la misma página.
 const ALTO_DE_FIGURA_CM: f64 = 17.0;
 const ALTO_SIN_FIGURA_CM: f64 = 7.0;
+/// Puntos por pulgada por debajo de los cuales una figura impresa se ve borrosa.
+const RESOLUCION_MINIMA: f64 = 150.0;
+const CM_POR_PULGADA: f64 = 2.54;
+
+/// Ancho con que se imprime una imagen a la que se pide `ancho_cm` sin pasar de un alto.
+fn ancho_impreso(imagen: &Imagen, ancho_cm: f64, alto_maximo_cm: f64) -> f64 {
+    if imagen.alto_para(ancho_cm) > alto_maximo_cm {
+        imagen.ancho_para(alto_maximo_cm)
+    } else {
+        ancho_cm
+    }
+}
 /// Lo que separa, al ordenar, a un capítulo sin número del que va delante de él.
 const TRAS_EL_ANTERIOR: f64 = 1e-3;
 const LUGARES: [Lugar; 4] = [
@@ -229,12 +239,14 @@ impl<'a> Generador<'a> {
 
     fn figura_propia(&mut self, c: &Capitulo, f: &Figura) {
         match self.imagen_de_capitulo(c, &f.ruta) {
-            Some(i) => self.imagen_centrada(i, f.ancho_cm, ALTO_DE_FIGURA_CM, &f.titulo),
+            Some(i) => {
+                self.avisar_si_tiene_poca_resolucion(c, f, &i);
+                self.imagen_centrada(i, f.ancho_cm, ALTO_DE_FIGURA_CM, &f.titulo);
+            }
             None => self.espacio_reservado(&f.titulo, ALTO_SIN_FIGURA_CM),
         }
         let con_fuente = !f.fuente.is_empty();
-        let despues = if con_fuente { 1.0 } else { 10.0 };
-        self.rotulo_propio(Clase::Figura, &f.titulo_escrito, despues);
+        self.rotulo_propio(Clase::Figura, &f.titulo_escrito, con_fuente);
         let numero = format!("{}.{}", self.capitulo, self.figuras);
         self.numerar(f.clave.as_deref(), Clase::Figura, &numero);
         if con_fuente {
@@ -250,15 +262,29 @@ impl<'a> Generador<'a> {
         }
     }
 
+    /// Una figura con pocos puntos por pulgada se imprime borrosa: queda como observación, con
+    /// lo que mide, pero no detiene la memoria.
+    fn avisar_si_tiene_poca_resolucion(&mut self, c: &Capitulo, f: &Figura, imagen: &Imagen) {
+        let ancho_cm = ancho_impreso(imagen, f.ancho_cm, ALTO_DE_FIGURA_CM);
+        let resolucion = f64::from(imagen.ancho) * CM_POR_PULGADA / ancho_cm;
+        if resolucion >= RESOLUCION_MINIMA {
+            return;
+        }
+        let hacen_falta = (RESOLUCION_MINIMA * ancho_cm / CM_POR_PULGADA).ceil();
+        self.observaciones.push(format!(
+            "Capítulo «{}»: la figura «{}» ({}) se imprime a {resolucion:.0} puntos por pulgada, con sus {} \
+             píxeles de ancho en {ancho_cm:.1} cm; el mínimo es {RESOLUCION_MINIMA:.0}. Use una imagen de al \
+             menos {hacen_falta:.0} píxeles de ancho o imprímala más pequeña.",
+            c.titulo, f.titulo, f.ruta, imagen.ancho
+        ));
+    }
+
     /// La imagen de una figura: junto al archivo del capítulo o donde las demás. Si no se puede
     /// usar, queda su espacio reservado y una observación.
     fn imagen_de_capitulo(&mut self, c: &Capitulo, nombre: &str) -> Option<Imagen> {
-        let junto = c.carpeta.join(nombre);
-        let demas = self.carpetas_imagenes.iter().map(|x| x.join(nombre));
-        let ruta = [junto, PathBuf::from(nombre)]
-            .into_iter()
-            .chain(demas)
-            .find(|p| p.is_file());
+        // Junto al capítulo o en las carpetas del proyecto; no en el directorio de trabajo.
+        let junto = Some(c.carpeta.join(nombre)).filter(|p| p.is_file());
+        let ruta = junto.or_else(|| hallar(nombre, self.carpetas_imagenes));
         let problema = match ruta.as_deref().map(Imagen::leer) {
             Some(Ok(i)) => return Some(i),
             Some(Err(_)) => "no es PNG ni JPEG",

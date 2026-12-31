@@ -217,6 +217,41 @@ fn el_veredicto_no_se_escribe_a_mano() {
 }
 
 #[test]
+fn tampoco_en_la_clausula_ni_en_un_valor_un_resultado_o_una_unidad() {
+    let errores = errores_de(json!({
+        "titulo": "Muro", "clausula": "5.11, cumple",
+        "datos": [["Estado", "Cumple", "kN"], ["Cortante", 1, "kN, cumple"]],
+        "pasos": [{"texto": "Resistencia.", "resultado": "1.0 (cumple)", "unidad": "kN"},
+                  {"texto": "Otra.", "resultado": "{{m.M3.phiVn|1}}", "unidad": "kN: CUMPLE"}],
+        "comprobacion": {"nombre": "Vu ≤ φVn", "valor": 1, "operador": "<=", "limite": 2,
+                         "unidad": "kN (CUMPLE)"}
+    }));
+    let escritos: Vec<&str> = errores
+        .iter()
+        .filter_map(|e| e.strip_suffix(
+            " dice que cumple; en un ejemplo el veredicto lo escribe el programa con la «comprobacion»: \
+             quítelo del texto",
+        ))
+        .collect();
+    assert_eq!(
+        escritos,
+        [
+            "«Cumple»",
+            "«kN, cumple»",
+            "«1.0 (cumple)»",
+            "«kN: CUMPLE»",
+            "«kN (CUMPLE)»",
+            "«5.11, cumple»"
+        ],
+        "{errores:?}"
+    );
+    // «Incumplimiento» o «cumplir» no son un veredicto, y una unidad corriente tampoco.
+    let limpio = json!({"titulo": "Muro", "clausula": "Requisitos por cumplir, 5.11",
+                        "pasos": [{"texto": "Área.", "resultado": "1.00", "unidad": "m²"}]});
+    assert_eq!(errores_de(limpio), [] as [&str; 0]);
+}
+
+#[test]
 fn rechaza_los_ejemplos_mal_armados() {
     let con_paso = |extra: Value| {
         let mut e = json!({"titulo": "T", "pasos": [{"texto": "a"}]});

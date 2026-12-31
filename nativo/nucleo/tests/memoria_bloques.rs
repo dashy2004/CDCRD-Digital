@@ -74,7 +74,8 @@ fn transcribe_los_valores_en_las_unidades_de_la_memoria() {
             "N2|3|0.920|1|1.050|1|",
             "2|1.0200|1.1100|1.0200|1.1100|Ok|",
             "Carga viva de entrepisos|500.00|0.20|100.00|",
-            "Ex (X-X)|100.00|123.50|OK|1.0000|",
+            // La hoja comenta «OK», pero 100 no llega a 123.5: la comprobación sale de los números.
+            "Ex (X-X)|100.00|123.50|Escalar|1.0000|",
             "Bloque A — espectro, Art. 38, cuasiestático|",
         ],
     );
@@ -137,7 +138,7 @@ fn sin_vigas_ni_hoja_de_torsion_no_hay_seccion_vacia() {
 fn un_nivel_por_revisar_del_art_38_llega_a_las_observaciones() {
     let datos = con(&datos_de("revisar", None), |b| {
         let f = &mut b.art38[1].filas[0];
-        f.ry2 = 1.27;
+        f.ry2 = Some(1.27);
         f.ok = vec!["Ok".into(), "Reducir Rd".into()];
     });
     let g = generar(&datos);

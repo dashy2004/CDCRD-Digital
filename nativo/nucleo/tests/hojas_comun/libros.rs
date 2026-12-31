@@ -16,6 +16,11 @@ pub fn escribir_libro(ruta: &Path, hojas: &[(&str, Value)]) {
         let letra = char::from(b'A' + u8::try_from(c).unwrap());
         match v {
             Value::Null => String::new(),
+            // Un error de fórmula, como lo guarda Excel: `{"error": "#DIV/0!"}`.
+            Value::Object(o) if o.contains_key("error") => format!(
+                r#"<c r="{letra}{r}" t="e"><v>{}</v></c>"#,
+                escapar(o["error"].as_str().unwrap())
+            ),
             Value::String(s) => format!(
                 r#"<c r="{letra}{r}" t="inlineStr"><is><t xml:space="preserve">{}</t></is></c>"#,
                 escapar(s)

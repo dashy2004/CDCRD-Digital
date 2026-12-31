@@ -27,7 +27,9 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
   escala, el viento y la torsión accidental. Se comprueba el tipo de cada caso, las cargas de
   gravedad se suman por papel y lo que queda sin papel o sin comprobar se avisa. Una tabla de
   diseño toda en error o sin revisar no se imprime, y el sismo estático se contrasta con el
-  espectral escalado. Un número que falta
+  espectral escalado. Los veredictos del Art. 38 y del escalado se calculan con los números.
+- Capítulo del modelo de acero desde la lectura de Tekla Structures: resumen, peso por grupo y
+  por perfil, materiales, uniones, láminas y fotos, con las sumas comprobadas. Un número que falta
   en el libro es un error o sale como «—», nunca como 0, y se avisa si la exportación quedó a
   medias. Por ahora, desde la consola.
 - Capítulos propios en la memoria: texto, ecuaciones nativas de Word escritas en un subconjunto de
@@ -42,6 +44,14 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
   comprobación a la que le falta un dato sale «sin comprobar». `omitir_descripcion` deja que la
   descripción del proyecto sea un capítulo propio, y sin capítulos del programa entre medias el
   orden lo da el `numero` de cada capítulo.
+- Presentación de los capítulos propios: la portada académica cabe en una página, un ejemplo no
+  se separa de sus datos ni un rótulo de su tabla o su figura, y una tabla larga puede seguir en
+  la página siguiente con su encabezado. Una figura con menos de 150 puntos por pulgada queda
+  como observación.
+- Los archivos de un proyecto (capítulos, datos e imágenes) se buscan en su carpeta y no en la
+  de trabajo, donde podía ganar otro con el mismo nombre. Un ejemplo no admite «cumple» escrito
+  a mano en ninguno de sus textos; en un párrafo o una tabla escrita a mano queda como
+  observación. Un número entre comillas en una columna que se resalta por su valor es un error.
 - El libro de cargas de Excel entra en la memoria con su capítulo y se cruza con cada listado:
   luces, espesores y cargas que no cuadran quedan en las observaciones.
 - `cdcrd comparar`: qué objetos faltan, son nuevos o cambian entre dos versiones de un DXF, con

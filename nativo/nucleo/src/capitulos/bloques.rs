@@ -207,9 +207,17 @@ fn rotulo(b: &Value) -> String {
     }
 }
 
+/// El texto corriente de un párrafo, una nota, un aviso o una lista. Puede hablar de lo que
+/// cumple, pero eso queda anotado: el programa no lo comprobó.
+fn corriente(l: &mut Lector, escrito: &str) -> Vec<Tramo> {
+    let tramos = l.tramos(escrito);
+    l.avisar_si_afirma_que_cumple(&llano(&tramos));
+    tramos
+}
+
 fn bloque(l: &mut Lector, v: &Value) -> Option<Bloque> {
     let objeto = match v {
-        Value::String(s) => return Some(Bloque::Parrafo(l.tramos(s))),
+        Value::String(s) => return Some(Bloque::Parrafo(corriente(l, s))),
         Value::Object(o) => o,
         otro => {
             l.error(format!(
@@ -261,9 +269,9 @@ fn bloque(l: &mut Lector, v: &Value) -> Option<Bloque> {
             match *clase {
                 "seccion" => Some(Bloque::Seccion(l.tramos(t))),
                 "subseccion" => Some(Bloque::Subseccion(l.tramos(t))),
-                "parrafo" => Some(Bloque::Parrafo(l.tramos(t))),
-                "nota" => Some(Bloque::Nota(l.tramos(t))),
-                "aviso" => Some(Bloque::Aviso(l.tramos(t))),
+                "parrafo" => Some(Bloque::Parrafo(corriente(l, t))),
+                "nota" => Some(Bloque::Nota(corriente(l, t))),
+                "aviso" => Some(Bloque::Aviso(corriente(l, t))),
                 _ => ecuacion(l, objeto, t),
             }
         }
@@ -293,7 +301,7 @@ fn lista(l: &mut Lector, contenido: &Value) -> Option<Bloque> {
     let mut textos = Vec::new();
     for e in elementos {
         match e {
-            Value::String(s) => textos.push(l.tramos(s)),
+            Value::String(s) => textos.push(corriente(l, s)),
             otro => l.error(format!(
                 "cada elemento de la lista es un texto y llegó {otro}"
             )),

@@ -85,10 +85,11 @@ pub struct CasoArt38 {
 #[serde(default)]
 pub struct FilaArt38 {
     pub story: i64,
-    pub rx1: f64,
-    pub rx2: f64,
-    pub ry1: f64,
-    pub ry2: f64,
+    /// `None`: la hoja trae ahí un texto o un error de fórmula.
+    pub rx1: Option<f64>,
+    pub rx2: Option<f64>,
+    pub ry1: Option<f64>,
+    pub ry2: Option<f64>,
     /// Lo que la hoja comenta de cada relación.
     pub ok: Vec<String>,
 }

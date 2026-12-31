@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use super::bloques::{clave_de, con_formato, sobran, texto, titulo_obligado, Objeto};
 use super::citas::llano;
-use super::comprobar::Operador;
+use super::comprobar::{afirma_que_cumple, Operador};
 use super::lector::{Lector, Numero};
 use super::{Clase, Comprobacion, Cotejo, Dato, Ejemplo, Paso, Tramo};
 use crate::docx::Ecuacion;
@@ -16,15 +16,6 @@ const TOLERANCIA: f64 = 0.01;
 const HOLGURA_DE_REDONDEO: f64 = 1e-12;
 /// Por debajo de este valor se escriben tres decimales; desde él, uno.
 const CAMBIO_DE_DECIMALES: f64 = 10.0;
-
-/// El veredicto no se escribe a mano: una frase puede seguir diciendo «cumple» cuando los
-/// datos ya cambiaron.
-fn afirma_que_cumple(texto: &str) -> bool {
-    let palabras = texto.split(|c: char| !c.is_alphanumeric());
-    palabras
-        .map(str::to_lowercase)
-        .any(|p| matches!(p.as_str(), "cumple" | "cumplen"))
-}
 
 /// Decimales con que se escriben dos números que se comparan, si no se dijo otra cosa.
 fn decimales_para(a: f64, b: f64) -> usize {
@@ -71,10 +62,12 @@ impl Lector<'_> {
                 None
             }
         };
+        let clausula = con_formato(self, o, "clausula");
+        self.sin_veredicto(&llano(&clausula));
         Some(Ejemplo {
             titulo,
             titulo_escrito,
-            clausula: con_formato(self, o, "clausula"),
+            clausula,
             clave: clave_de(self, o, Clase::Ejemplo),
             datos,
             pasos,
@@ -83,6 +76,8 @@ impl Lector<'_> {
         })
     }
 
+    /// En un ejemplo ningún texto da el veredicto: ni el título, ni la cláusula, ni un dato,
+    /// ni un paso con su resultado y su unidad, ni lo que acompaña a la comprobación.
     fn sin_veredicto(&mut self, escrito: &str) {
         if afirma_que_cumple(escrito) {
             self.error(format!(
@@ -146,14 +141,16 @@ impl Lector<'_> {
                 Vec::new()
             }
         };
-        let valor = escrito(self, 1);
+        let (valor, unidad) = (escrito(self, 1), escrito(self, 2));
         if llano(&valor).trim().is_empty() {
             self.error(format!("dato {n}: falta el valor"));
         }
+        self.sin_veredicto(&llano(&valor));
+        self.sin_veredicto(&llano(&unidad));
         Some(Dato {
             nombre,
             valor,
-            unidad: escrito(self, 2),
+            unidad,
         })
     }
 
@@ -190,8 +187,10 @@ impl Lector<'_> {
             }
         }
         let unidad = texto(self, p, "unidad").unwrap_or_default();
+        self.sin_veredicto(&unidad);
         match texto(self, p, "resultado") {
             Some(valor) => {
+                self.sin_veredicto(&valor);
                 let ultimo = match renglones.pop() {
                     Some(e) => e.con_resultado(&valor, &unidad),
                     None => Ecuacion::valor(&valor, &unidad),
@@ -252,13 +251,15 @@ impl Lector<'_> {
             self.numero_de(c, "valor", "la comprobación"),
             self.numero_de(c, "limite", "la comprobación"),
         );
+        let unidad = texto(self, c, "unidad").unwrap_or_default();
+        self.sin_veredicto(&unidad);
         let (valor, limite, operador) = (valor?, limite?, operador?);
         let decimales = decimales.unwrap_or_else(|| decimales_para(valor.x, limite.x));
         let escrita = Comprobacion {
             nombre: self.tramos(nombre),
             valor: self.con_decimales(&valor, decimales),
             limite: self.con_decimales(&limite, decimales),
-            unidad: texto(self, c, "unidad").unwrap_or_default(),
+            unidad,
             operador,
             cumple: operador.cumple(valor.x, limite.x),
         };

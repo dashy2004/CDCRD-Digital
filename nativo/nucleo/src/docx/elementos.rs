@@ -465,6 +465,9 @@ impl Fila {
     }
 }
 
+#[cfg(test)]
+mod pruebas;
+
 /// Hasta esta cantidad de filas la tabla se mantiene entera en una página.
 const FILAS_JUNTAS: usize = 14;
 
@@ -474,7 +477,11 @@ pub struct Tabla {
     con_lineas: bool,
     margenes: (u16, u16),
     entera: bool,
+    partible: bool,
 }
+
+/// Filas que una tabla partible mantiene juntas al comienzo: el encabezado y la primera.
+const FILAS_DE_ARRANQUE: usize = 2;
 
 impl Tabla {
     pub fn nueva(filas: Vec<Fila>) -> Self {
@@ -483,7 +490,16 @@ impl Tabla {
             con_lineas: true,
             margenes: (45, 70),
             entera: false,
+            partible: false,
         }
+    }
+
+    /// La tabla puede partirse entre páginas aunque sea corta. Van juntos el encabezado y las
+    /// dos primeras filas, para que el encabezado no quede solo al pie de una página, y las dos
+    /// últimas, para que no pase una sola a la siguiente.
+    pub fn partible(mut self) -> Self {
+        self.partible = true;
+        self
     }
 
     pub fn sin_lineas(mut self) -> Self {
@@ -517,7 +533,9 @@ impl Tabla {
             .collect();
         let (v, h) = self.margenes;
         let n = self.filas.len();
-        let limite = if self.entera || n <= FILAS_JUNTAS {
+        let limite = if self.partible {
+            FILAS_DE_ARRANQUE.min(n - 1)
+        } else if self.entera || n <= FILAS_JUNTAS {
             n - 1
         } else {
             3
@@ -526,7 +544,7 @@ impl Tabla {
             .filas
             .iter()
             .enumerate()
-            .map(|(i, f)| f.xml(i < limite))
+            .map(|(i, f)| f.xml(i < limite || (self.partible && i + 2 == n)))
             .collect();
         format!(
             r#"<w:tbl><w:tblPr><w:tblW w:w="{}" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders>{}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="{v}" w:type="dxa"/><w:left w:w="{h}" w:type="dxa"/><w:bottom w:w="{v}" w:type="dxa"/><w:right w:w="{h}" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>{rejilla}</w:tblGrid>{filas}</w:tbl>"#,

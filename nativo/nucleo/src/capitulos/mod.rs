@@ -4,6 +4,7 @@
 //! Aquí se leen y se comprueban; `memoria::propios` los escribe. Todo lo que está mal en el
 //! contenido se reúne en un solo error, para corregirlo de una vez.
 
+mod archivos;
 mod bloques;
 pub(crate) mod citas;
 mod comprobar;
@@ -27,9 +28,11 @@ use crate::datos::leer_json;
 use crate::docx::Ecuacion;
 use crate::{ErrorNucleo, Resultado};
 
+pub(crate) use archivos::{hallar, si_esta_fuera};
 pub use comprobar::Operador;
 use fuentes::Fuentes;
 use lector::Lector;
+pub(crate) use numeros::cuantos;
 use numeros::Formato;
 
 /// Filas de una tabla que caben en una página carta, con la letra y los márgenes de la
@@ -46,6 +49,9 @@ pub struct Propios {
     pub fuentes: Vec<(String, String)>,
     /// `memoria.json` con sus marcas `{{…}}` ya cambiadas, si llevaba alguna.
     pub memoria: Option<Memoria>,
+    /// Textos escritos a mano que hablan de cumplir: no detienen la memoria y salen en sus
+    /// observaciones.
+    pub avisos: Vec<String>,
     /// Las claves que se pueden citar, cada una con su clase.
     claves: Vec<(Clase, String)>,
 }
@@ -266,13 +272,6 @@ impl Clase {
     }
 }
 
-/// Archivo `nombre`, tal cual o dentro de una de las carpetas, en orden.
-pub(crate) fn hallar(nombre: &str, carpetas: &[PathBuf]) -> Option<PathBuf> {
-    std::iter::once(PathBuf::from(nombre))
-        .chain(carpetas.iter().map(|c| c.join(nombre)))
-        .find(|p| p.is_file())
-}
-
 /// Lee y comprueba los capítulos que declara `memoria.json`. Las rutas relativas se buscan en
 /// las carpetas, en orden. Si algo está mal, el error los dice todos.
 pub fn leer(cfg: &Memoria, carpetas: &[PathBuf]) -> Resultado<Propios> {
@@ -294,9 +293,10 @@ pub fn leer(cfg: &Memoria, carpetas: &[PathBuf]) -> Resultado<Propios> {
     let mut capitulos = Vec::new();
     for nombre in &cfg.capitulos {
         let Some(ruta) = hallar(nombre, carpetas) else {
-            lector
-                .errores
-                .push(format!("no se encontró el capítulo «{nombre}»"));
+            lector.errores.push(format!(
+                "no se encontró el capítulo «{nombre}»{}",
+                si_esta_fuera(nombre, carpetas)
+            ));
             continue;
         };
         let archivo = nombre_de(&ruta);
@@ -317,6 +317,7 @@ pub fn leer(cfg: &Memoria, carpetas: &[PathBuf]) -> Resultado<Propios> {
             capitulos,
             fuentes: fuentes.declaradas(),
             memoria,
+            avisos: std::mem::take(&mut lector.avisos),
             claves: lector.claves(),
         });
     }
@@ -325,12 +326,12 @@ pub fn leer(cfg: &Memoria, carpetas: &[PathBuf]) -> Resultado<Propios> {
         .enumerate()
         .map(|(i, e)| format!("  {}. {e}", i + 1))
         .collect();
-    let cuantos = match errores.len() {
+    let cuenta = match errores.len() {
         1 => "un error".to_owned(),
         n => format!("{n} errores"),
     };
     Err(ErrorNucleo::Entrada(format!(
-        "los capítulos propios tienen {cuantos}; la memoria no se generó:\n{}",
+        "los capítulos propios tienen {cuenta}; la memoria no se generó:\n{}",
         lista.join("\n")
     )))
 }

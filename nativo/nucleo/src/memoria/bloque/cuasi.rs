@@ -1,6 +1,6 @@
 //! Peso sísmico, cortante basal cuasiestático y escalado del análisis espectral.
 
-use super::super::numeros::{fijo, o_falta, Hoja};
+use super::super::numeros::{fijo, o_falta, Hoja, FALTA};
 use super::super::piezas::Columna;
 use super::super::Generador;
 use super::{centradas, geometria, leida_en_la_base, peso_sismico, Edificio, FICHA};
@@ -18,6 +18,7 @@ impl Generador<'_> {
         let detallado = self.peso_sismico(&cu);
         self.ficha_del_cuasiestatico(&cu, detallado);
         self.escalado(&cu);
+        self.contrastar_escalado(ed, &cu);
         self.contrastar_con_el_modelo(ed, &cu);
     }
 
@@ -133,12 +134,13 @@ impl Generador<'_> {
         let filas: Vec<Vec<String>> = DIRECCIONES
             .iter()
             .filter_map(|d| {
-                let (fuerza, comentario, factor) = fila_de_escalado(cu, d.caso)?;
+                let (fuerza, _, factor) = fila_de_escalado(cu, d.caso)?;
+                let comprobacion = cumple_el_minimo(cu, d).map_or(FALTA, comprobacion_de);
                 Some(vec![
                     d.rotulo.to_owned(),
                     fijo(fuerza, 2),
                     cu.fijo(d.minimo, 2),
-                    comentario.to_owned(),
+                    comprobacion.to_owned(),
                     fijo(factor, 4),
                 ])
             })
@@ -157,6 +159,37 @@ impl Generador<'_> {
             9.0,
             "La hoja no trae el escalado del análisis espectral (filas «Ex-x» y «Ey-y»).",
         );
+    }
+
+    /// La comprobación se calcula con los números de la hoja; si su comentario o su factor dicen
+    /// otra cosa, se anota.
+    fn contrastar_escalado(&mut self, ed: &Edificio, cu: &Hoja) {
+        for d in &DIRECCIONES {
+            let Some((fuerza, comentario, factor)) = fila_de_escalado(cu, d.caso) else {
+                continue;
+            };
+            let (Some(cumple), Some(minimo)) = (cumple_el_minimo(cu, d), cu.numero(d.minimo))
+            else {
+                continue;
+            };
+            let dice_ok = comentario.to_lowercase().contains("ok");
+            let necesario = minimo / fuerza;
+            let otro_factor =
+                !cumple && (factor - necesario).abs() > TOLERANCIA_CORTANTE * necesario;
+            if dice_ok == cumple && !otro_factor {
+                continue;
+            }
+            self.observar(ed, format!(
+                "en {}, la hoja de cortante basal comenta «{comentario}» y usa el factor {}; con sus números, el \
+                 cortante dinámico ({} ton) frente al mínimo ({} ton) da «{}»{}.",
+                d.rotulo,
+                fijo(factor, 4),
+                fijo(fuerza, 2),
+                fijo(minimo, 2),
+                comprobacion_de(cumple),
+                if cumple { String::new() } else { format!(", con factor {}", fijo(necesario, 4)) }
+            ));
+        }
     }
 
     /// Anota en qué no coinciden la hoja y el modelo.
@@ -260,6 +293,20 @@ pub(super) fn direcciones_sin_escalado(cuasi: &Campos) -> Vec<&'static str> {
         .zip(["X", "Y"])
         .filter(|(d, _)| fila_de_escalado(&Hoja(cuasi), d.caso).is_none());
     sin_fila.map(|(_, eje)| eje).collect()
+}
+
+/// Si el cortante dinámico de la hoja llega al mínimo; `None` si falta uno de los dos.
+fn cumple_el_minimo(cu: &Hoja, d: &Direccion) -> Option<bool> {
+    let (fuerza, _, _) = fila_de_escalado(cu, d.caso)?;
+    Some(fuerza >= cu.numero(d.minimo)?)
+}
+
+fn comprobacion_de(cumple: bool) -> &'static str {
+    if cumple {
+        "OK"
+    } else {
+        "Escalar"
+    }
 }
 
 /// Cortante, comentario y factor de la fila de escalado de un caso.

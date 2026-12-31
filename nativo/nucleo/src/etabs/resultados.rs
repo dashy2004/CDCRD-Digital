@@ -31,13 +31,26 @@ fn casos_modales(t: &Tablas) -> Vec<String> {
 fn sismo_estatico(t: &Tablas) -> Mapa<SismoEstatico> {
     let mut sismos: Mapa<SismoEstatico> = Mapa::new();
     for f in t.filas(SISMO_AUTO) {
-        let nombre = f.texto("Name").split('(').next().unwrap_or_default();
+        let nombre = sin_variante(f.texto("Name"));
         let s = sismos.entry(nombre.to_owned()).or_default();
         s.c = s.c.or(f.numero("C"));
         s.w = s.w.or(f.numero("WeightUsed"));
         s.v = s.v.or(f.numero("BaseShear"));
     }
     sismos
+}
+
+/// El patrón de una variante: «Qx» de «Qx(1/2)». Otro paréntesis es parte del nombre: «S(X)» y
+/// «S(Y)» son dos patrones.
+fn sin_variante(nombre: &str) -> &str {
+    let cifras = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let partes = nombre.rsplit_once('(').filter(|(base, _)| !base.is_empty());
+    let variante =
+        partes.and_then(|(base, resto)| Some((base, resto.strip_suffix(')')?.split_once('/')?)));
+    match variante {
+        Some((base, (n, de))) if cifras(n) && cifras(de) => base,
+        _ => nombre,
+    }
 }
 
 fn reacciones(t: &Tablas) -> Mapa<Vec<Reaccion>> {

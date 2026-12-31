@@ -3,11 +3,15 @@
 
 use serde_json::Value;
 
+use super::comprobar::afirma_que_cumple;
 use super::fuentes::Fuentes;
 use super::numeros::{Formato, DECIMALES_MAXIMOS};
 use super::simbolos::Simbolo;
 use super::valor::Valor;
 use super::Clase;
+
+/// Letras de un texto que se citan en un aviso.
+const LARGO_DEL_EXTRACTO: usize = 60;
 
 pub(super) struct Lector<'a> {
     fuentes: &'a Fuentes,
@@ -17,6 +21,8 @@ pub(super) struct Lector<'a> {
     /// Archivo, capítulo y bloque que se está leyendo.
     lugar: String,
     pub errores: Vec<String>,
+    /// Lo que no detiene la memoria pero debe revisarse: llega a las observaciones.
+    pub avisos: Vec<String>,
     /// Claves declaradas, con su clase.
     claves: Vec<(Clase, String)>,
     /// Claves citadas con `[[…]]`, con el lugar de la cita.
@@ -72,6 +78,7 @@ impl<'a> Lector<'a> {
             simbolos,
             lugar: String::new(),
             errores: Vec::new(),
+            avisos: Vec::new(),
             claves: Vec::new(),
             citas: Vec::new(),
         }
@@ -87,6 +94,26 @@ impl<'a> Lector<'a> {
         let completo = format!("{}: {mensaje}", self.lugar);
         if !self.errores.contains(&completo) {
             self.errores.push(completo);
+        }
+    }
+
+    /// Un párrafo o una celda escritos a mano pueden hablar de lo que cumple, pero el programa
+    /// no lo comprobó: no detiene la memoria y queda anotado para que se revise.
+    pub fn avisar_si_afirma_que_cumple(&mut self, texto: &str) {
+        if !afirma_que_cumple(texto) {
+            return;
+        }
+        let mut extracto: String = texto.chars().take(LARGO_DEL_EXTRACTO).collect();
+        if texto.chars().count() > LARGO_DEL_EXTRACTO {
+            extracto.push('…');
+        }
+        let aviso = format!(
+            "{}: el texto «{extracto}» dice que cumple y el programa no lo comprobó; revise que siga siendo \
+             cierto.",
+            self.lugar
+        );
+        if !self.avisos.contains(&aviso) {
+            self.avisos.push(aviso);
         }
     }
 

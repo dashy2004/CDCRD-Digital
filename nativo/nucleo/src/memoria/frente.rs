@@ -1,5 +1,6 @@
 //! Páginas iniciales: portada, hoja de control e índice.
 
+use super::academica::Medidas;
 use super::piezas::{espacio, fila_de_titulos, LISTA_DE_FIGURAS, LISTA_DE_TABLAS};
 use super::{o_guion, unir, Generador, ANCHO_CM};
 use crate::config::Firma;
@@ -7,8 +8,6 @@ use crate::docx::{estilo, Alineacion, Borde, Celda, Fila, Parrafo, Tabla, Trazo,
 use crate::imagenes::Imagen;
 
 const ANCHO_PORTADA_CM: f64 = 15.5;
-/// Alto máximo de la imagen de portada: más grande empujaría los datos a otra página.
-const ALTO_PORTADA_CM: f64 = 10.5;
 const ANCHO_LOGO_CM: f64 = 4.6;
 const COLUMNA_LOGO_CM: f64 = 7.0;
 const SEPARACION_FIRMAS_CM: f64 = 0.7;
@@ -17,12 +16,18 @@ const ALTO_FIRMA_CM: f64 = 2.3;
 impl Generador<'_> {
     pub(super) fn portada(&mut self, logo: Option<&Imagen>) {
         let p = &self.cfg.portada;
-        self.doc.parrafo(&espacio(12.0));
+        // La académica lleva más texto: ajusta la imagen y los espacios para caber en una página.
+        let m = if self.academica {
+            Medidas::para(self.cfg, logo.map_or(0.0, |i| i.alto_para(ANCHO_LOGO_CM)))
+        } else {
+            Medidas::FIJAS
+        };
+        self.doc.parrafo(&espacio(m.arriba));
         match self.imagen(&p.imagen) {
-            Some(i) => self.imagen_centrada(i, ANCHO_PORTADA_CM, ALTO_PORTADA_CM, &p.titulo),
-            None => self.doc.parrafo(&espacio(220.0)),
+            Some(i) => self.imagen_centrada(i, ANCHO_PORTADA_CM, m.alto_de_imagen_cm, &p.titulo),
+            None => self.doc.parrafo(&espacio(m.sin_imagen)),
         }
-        self.doc.parrafo(&espacio(26.0));
+        self.doc.parrafo(&espacio(m.tras_la_imagen));
         let centrado = |despues| {
             Parrafo::nuevo()
                 .alinear(Alineacion::Centro)
@@ -45,7 +50,7 @@ impl Generador<'_> {
         );
         let alcance = Trazo::nuevo(&p.alcance, estilo::INTERFAZ, 10.5, estilo::GRIS);
         self.doc.parrafo(&centrado(0.0).trazo(alcance));
-        self.doc.parrafo(&espacio(34.0));
+        self.doc.parrafo(&espacio(m.antes_del_pie));
         self.pie_de_portada(logo);
         self.doc.parrafo(&Parrafo::nuevo().salto_de_pagina());
     }

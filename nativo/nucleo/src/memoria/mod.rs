@@ -9,6 +9,7 @@ mod numeros;
 mod observaciones;
 mod piezas;
 mod propios;
+mod tekla;
 mod verificaciones;
 
 use std::path::{Path, PathBuf};
@@ -87,6 +88,7 @@ pub fn generar(entrada: Entrada) -> Resultado<Generada> {
     let papeles = papeles.collect::<Resultado<Vec<_>>>()?;
     let academica = cfg.es_academica()?;
     let propios = crate::capitulos::leer(cfg, carpetas_imagenes)?;
+    let avisos_de_los_propios = propios.avisos.clone();
     // Con las marcas `{{…}}` de sus textos ya cambiadas por los datos.
     let cfg = propios.memoria.as_ref().unwrap_or(cfg);
     let mut g = Generador {
@@ -100,7 +102,7 @@ pub fn generar(entrada: Entrada) -> Resultado<Generada> {
         subsecciones: 0,
         tablas: 0,
         figuras: 0,
-        observaciones: Vec::new(),
+        observaciones: avisos_de_los_propios,
         abiertos: Vec::new(),
         academica,
         propios: &propios,
@@ -141,6 +143,9 @@ pub fn generar(entrada: Entrada) -> Resultado<Generada> {
             g.capitulo_de_bloque(ultimo, bloque, papeles)?;
         }
         ultimo = g.capitulos_propios(ultimo, Lugar::DespuesDeEdificio)?;
+        if g.capitulo_tekla(ultimo + 1)? {
+            ultimo += 1;
+        }
         if g.capitulo_fundaciones(ultimo + 1) {
             ultimo += 1;
         }
@@ -171,6 +176,7 @@ fn solo_capitulos_propios(cfg: &Memoria, datos: &Datos, verificaciones: &[Verifi
     datos.sobrecarga.is_empty()
         && datos.niveles.is_empty()
         && datos.bloques.is_empty()
+        && cfg.tekla.is_empty()
         && fundaciones.texto.is_empty()
         && fundaciones.figuras.is_empty()
         && !verificaciones.iter().any(|v| v.en_memoria)
@@ -275,10 +281,8 @@ impl Generador<'_> {
         if nombre.is_empty() {
             return None;
         }
-        let directa = PathBuf::from(nombre);
-        let ruta = std::iter::once(directa.clone())
-            .chain(self.carpetas_imagenes.iter().map(|c| c.join(nombre)))
-            .find(|p| p.is_file());
+        // En las carpetas del proyecto, no en el directorio de trabajo.
+        let ruta = crate::capitulos::hallar(nombre, self.carpetas_imagenes);
         let problema = match ruta.as_deref().map(Imagen::leer) {
             Some(Ok(i)) => return Some(i),
             Some(Err(_)) => {

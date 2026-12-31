@@ -267,8 +267,36 @@ def igual(a, b):
     return a == b
 
 
+ILEGIBLE = "nivel del Art. 38 con una relación que no es un número: Rust lo conserva sin valor y el Python lo salta"
+RELACIONES = ("rx1", "rx2", "ry1", "ry2")
+
+
+def sin_ilegibles(v):
+    """`v` sin los niveles del Art. 38 a los que les falta una relación, y cuántos eran."""
+    if isinstance(v, list):
+        partes = [sin_ilegibles(x) for x in v]
+        return [p for p, _ in partes], sum(n for _, n in partes)
+    if not isinstance(v, dict):
+        return v, 0
+    quitados, salida = 0, {}
+    for clave, x in v.items():
+        if clave == "filas" and isinstance(x, list) and all(isinstance(f, dict) for f in x):
+            legibles = [f for f in x if not any(k in f and f[k] is None for k in RELACIONES)]
+            quitados += len(x) - len(legibles)
+            salida[clave] = legibles
+        else:
+            salida[clave], n = sin_ilegibles(x)
+            quitados += n
+    return salida, quitados
+
+
 def diferencia(python, rust, admitidas):
     estado, valor = python
+    if "ok" in rust:
+        legible, quitados = sin_ilegibles(rust["ok"])
+        if quitados:
+            admitidas[ILEGIBLE] += 1
+            rust = {"ok": legible}
     if "error" in rust:
         if estado == "hoja" and rust["error"] == valor or estado == "caida":
             return None

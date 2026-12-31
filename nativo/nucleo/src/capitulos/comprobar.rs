@@ -3,6 +3,15 @@
 pub(crate) const CUMPLE: &str = "CUMPLE";
 pub(crate) const NO_CUMPLE: &str = "NO CUMPLE";
 
+/// Si un texto escrito a mano da un veredicto. No lo decide quien escribe: una frase puede
+/// seguir diciendo «cumple» cuando los datos ya cambiaron.
+pub(super) fn afirma_que_cumple(texto: &str) -> bool {
+    let palabras = texto.split(|c: char| !c.is_alphanumeric());
+    palabras
+        .map(str::to_lowercase)
+        .any(|p| matches!(p.as_str(), "cumple" | "cumplen"))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Operador {
     MenorOIgual,

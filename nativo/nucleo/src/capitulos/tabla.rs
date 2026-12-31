@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use super::bloques::{clave_de, sobran, titulo_obligado, Objeto};
 use super::lector::{partir, Lector, Parte};
+use super::numeros::cuantos;
 use super::valor::Valor;
 use super::{Clase, ColumnaDeTabla, FilaDeTabla, Lado, Tabla, Tramo};
 use super::{FILAS_POR_PAGINA, PAGINAS_EN_EL_CAPITULO};
@@ -55,7 +56,7 @@ pub(super) struct Celda {
     /// Lo mismo, sin formato, para comparar y para los mensajes.
     pub texto: String,
     pub numero: Option<f64>,
-    /// Sin dato, o con un texto puesto a mano: no cuenta para resaltar por un número.
+    /// Sin dato: vacía o con una raya. No cuenta para resaltar por un número.
     pub vacia: bool,
 }
 
@@ -198,8 +199,8 @@ impl Lector<'_> {
             let nombre = (i + 1).to_string();
             let Some(valores) = fila.as_array().filter(|a| a.len() == columnas.len()) else {
                 self.error(format!(
-                    "la fila {nombre} debe ser una lista de {} celdas, como los encabezados",
-                    columnas.len()
+                    "la fila {nombre} debe ser una lista de {}, como los encabezados",
+                    cuantos(columnas.len(), "celda", "celdas")
                 ));
                 continue;
             };
@@ -234,12 +235,18 @@ impl Lector<'_> {
                     }
                     None => Celda::hueco(),
                 },
-                _ => Celda {
-                    tramos: self.tramos(s),
-                    texto: self.sustituir(s),
-                    numero: None,
-                    vacia: true,
-                },
+                _ => {
+                    let texto = self.sustituir(s);
+                    self.avisar_si_afirma_que_cumple(&texto);
+                    Celda {
+                        tramos: self.tramos(s),
+                        // Solo lo que dice «no hay» se salta al resaltar por un número: un
+                        // número entre comillas no pasaría la regla ni se sabría.
+                        vacia: sin_dato(&Valor::Texto(texto.clone())) || texto.trim().is_empty(),
+                        texto,
+                        numero: None,
+                    }
+                }
             },
             // En una columna de números, una celda sin valor es una raya.
             Value::Null if columna.decimales.is_some() => self.celda_de_texto(RAYA, true),

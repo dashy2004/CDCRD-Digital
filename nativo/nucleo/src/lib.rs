@@ -19,6 +19,7 @@ pub mod piezas;
 pub mod proyecto;
 pub mod sitio;
 mod solidos;
+pub mod tekla;
 pub mod texto;
 pub mod verificaciones;
 

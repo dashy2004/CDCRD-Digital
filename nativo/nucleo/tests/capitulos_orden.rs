@@ -4,42 +4,8 @@
 
 mod capitulos_comun;
 
-use std::path::PathBuf;
-
-use capitulos_comun::{capitulos, generar, parte, texto, texto_de};
-use cdcrd_nucleo::config::Memoria;
-use cdcrd_nucleo::datos::Datos;
-use cdcrd_nucleo::memoria::Generada;
-use cdcrd_nucleo::Resultado;
-use serde_json::{json, Value};
-
-/// Carpeta temporal, que se borra sola, con los capítulos y datos que se le escriban.
-struct Proyecto(PathBuf);
-
-impl Proyecto {
-    fn nuevo(nombre: &str) -> Self {
-        let carpeta =
-            std::env::temp_dir().join(format!("cdcrd-orden-{nombre}-{}", std::process::id()));
-        std::fs::create_dir_all(&carpeta).unwrap();
-        Self(carpeta)
-    }
-
-    fn escribir(&self, nombre: &str, contenido: &Value) -> String {
-        std::fs::write(self.0.join(nombre), contenido.to_string()).unwrap();
-        nombre.to_owned()
-    }
-
-    fn generar(&self, memoria: Value) -> Resultado<Generada> {
-        let cfg = Memoria::desde_json(memoria).unwrap();
-        generar(&cfg, &Datos::default(), &self.0)
-    }
-}
-
-impl Drop for Proyecto {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
+use capitulos_comun::{capitulos, parte, texto, texto_de, Proyecto};
+use serde_json::json;
 
 #[test]
 fn todo_texto_visible_interpreta_citas_datos_y_formulas() {
@@ -224,6 +190,6 @@ fn las_filas_sin_comprobar_de_una_tabla_llegan_a_las_observaciones() {
     );
     assert_eq!(
         g.observaciones,
-        ["Capítulo «Vigas», Tabla 2.1 «Uso de las vigas»: 1 de sus 2 filas quedan sin comprobar porque les falta un dato."]
+        ["Capítulo «Vigas», Tabla 2.1 «Uso de las vigas»: 1 de sus 2 filas queda sin comprobar porque le falta un dato."]
     );
 }

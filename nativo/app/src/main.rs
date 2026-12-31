@@ -219,8 +219,8 @@ fn generar_memoria(entrada: &Path, salida: &Path, o: &Opciones) -> Resultado<Exi
     )
 }
 
-/// Un `memoria.json` dado como entrada: declara capítulos propios y ninguna fuente de datos del
-/// programa.
+/// Un `memoria.json` dado como entrada: declara capítulos propios o la lectura de Tekla, y
+/// ninguna otra fuente de datos del programa.
 fn solo_capitulos_propios(v: &Value) -> bool {
     let con_algo = |clave: &str| v.get(clave).is_some_and(|x| !x.is_null());
     let fuentes = [
@@ -230,7 +230,8 @@ fn solo_capitulos_propios(v: &Value) -> bool {
         "cargas",
         "fundaciones",
     ];
-    con_algo("capitulos") && !fuentes.iter().any(|f| con_algo(f))
+    let con_tekla = v["tekla"].as_str().is_some_and(|t| !t.trim().is_empty());
+    (con_algo("capitulos") || con_tekla) && !fuentes.iter().any(|f| con_algo(f))
 }
 
 /// La memoria de un `memoria.json` que solo lleva capítulos propios.
@@ -382,6 +383,11 @@ mod pruebas {
             &json!({"niveles": [{"txt": "a.TXT"}]})
         ));
         assert!(!solo_capitulos_propios(&json!({"portada": {}})));
+        assert!(solo_capitulos_propios(&json!({"tekla": "tekla.json"})));
+        assert!(!solo_capitulos_propios(&json!({"tekla": ""})));
+        assert!(!solo_capitulos_propios(
+            &json!({"tekla": "tekla.json", "bloques": []})
+        ));
         let o = Opciones {
             memoria: Some("m.json".into()),
             ..Opciones::default()

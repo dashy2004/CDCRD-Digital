@@ -84,6 +84,10 @@ Un caso declarado que no está en el modelo es un error que lista los que hay. S
 de costumbre no está, una observación propone los del modelo. Un modelo sin sismo estático es
 normal y no avisa.
 
+El capítulo del modelo de acero sale de la lectura de Tekla (`tekla.json`, contrato
+`tekla-memoria/1`), que se declara en `memoria.json` con `"tekla": "tekla.json"`. Sus fotos van en
+la misma carpeta, con el índice que la lectura nombra. Las sumas se comprueban contra el resumen.
+
 La vista del modelo se pone en `memoria.json`:
 `"vistas_bloque": {"Bloque A": "vista_a.png"}`.
 

@@ -5,6 +5,7 @@
 
 use indexmap::IndexMap;
 
+use super::numeros::cuantos;
 use super::valor::Valor;
 
 /// Cómo vienen escritos los números, si el proyecto lo declara.
@@ -83,8 +84,8 @@ pub(crate) fn leer(texto: &str, declarado: Declarado) -> Result<Valor, String> {
     for (linea, campos) in filas {
         if campos.len() != nombres.len() {
             return Err(format!(
-                "la línea {linea} tiene {} campos y el encabezado, {}",
-                campos.len(),
+                "la línea {linea} tiene {} y el encabezado, {}",
+                cuantos(campos.len(), "campo", "campos"),
                 nombres.len()
             ));
         }

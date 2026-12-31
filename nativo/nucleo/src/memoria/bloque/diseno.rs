@@ -40,9 +40,11 @@ fn con_valor(sin_valor: &Mapa<usize>, clave: &str, elementos: usize) -> bool {
 }
 
 impl Columnas {
-    /// Relación P-M-M máxima del grupo, si ETABS la da.
+    /// Relación P-M-M máxima del grupo, si ETABS la da. Una relación en cero es que no la hay:
+    /// los datos que no llevan la cuenta de ausentes ponen cero donde ETABS no da nada.
     pub(super) fn relacion(&self) -> Option<f64> {
-        con_valor(&self.sin_valor, "PMMRatio", self.n).then_some(self.pmm)
+        let dada = con_valor(&self.sin_valor, "PMMRatio", self.n).then_some(self.pmm);
+        dada.filter(|r| *r > 0.0)
     }
 
     fn acero(&self) -> Option<f64> {
@@ -100,6 +102,16 @@ impl Generador<'_> {
             "Columnas en modo de verificación (armado definido en la sección). Relación P-M-M = demanda / capacidad; \
              debe ser ≤ 1.00.",
         );
+        let sin_relacion = grupos.iter().filter_map(|g| {
+            let c = g.datos;
+            sin_dato(
+                g.nivel,
+                g.seccion,
+                c.sin_valor.get("PMMRatio").copied(),
+                c.n,
+            )
+        });
+        self.avisar_sin_dato(ed, "columnas", "relación P-M-M", sin_relacion.collect());
         let excedidas: Vec<String> = sombreadas
             .iter()
             .map(|i| &grupos[*i])
@@ -151,6 +163,27 @@ impl Generador<'_> {
         self.nota(
             "Envolvente del acero requerido por flexión y cortante en todas las estaciones de las vigas de cada nivel y \
              sección.",
+        );
+        let sin_acero = grupos.iter().filter_map(|g| {
+            let v = g.datos;
+            sin_dato(g.nivel, g.seccion, v.sin_valor.values().copied().max(), v.n)
+        });
+        self.avisar_sin_dato(ed, "vigas", "algún acero requerido", sin_acero.collect());
+    }
+
+    /// Los grupos con elementos a los que ETABS no da un dato: el valor de la tabla es solo de
+    /// los que lo traen.
+    fn avisar_sin_dato(&mut self, ed: &Edificio, que: &str, dato: &str, grupos: Vec<String>) {
+        if grupos.is_empty() {
+            return;
+        }
+        self.observar(
+            ed,
+            format!(
+                "{que} sin {dato} en ETABS, por nivel y sección: {}. El valor de la tabla solo considera las que lo \
+                 traen.",
+                grupos.join(", ")
+            ),
         );
     }
 
@@ -276,6 +309,12 @@ fn fila_de_vigas(ed: &Edificio, g: &Grupo<Vigas>) -> Vec<String> {
         valor("AsBot", v.inferior, ed.u.area_cm2),
         valor("VRebar", v.cortante, ed.u.acero_por_metro),
     ]
+}
+
+/// «N2 C1 (1 de 3)» si a alguno de los elementos del grupo le falta el dato.
+fn sin_dato(nivel: &str, seccion: &str, sin_valor: Option<usize>, n: usize) -> Option<String> {
+    let faltan = sin_valor.filter(|f| *f > 0)?;
+    Some(format!("{nivel} {seccion} ({faltan} de {n})"))
 }
 
 /// ETABS deja en blanco lo que no calcula, y al leerlo queda en cero.

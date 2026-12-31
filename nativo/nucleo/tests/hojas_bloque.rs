@@ -323,3 +323,35 @@ fn xlsx_respeta_tipos_huecos_y_errores_de_celda() {
         [Celda::fecha(45904.0), Celda::fecha(45904.5), Celda::Vacia]
     );
 }
+
+#[test]
+fn art38_conserva_el_nivel_con_una_relacion_que_no_es_un_numero() {
+    let celdas = vec![
+        (1, 0, json!("Story")),
+        (1, 1, json!("Point")),
+        (1, 4, json!("Ratio X-X")),
+        (1, 7, json!("Ratio Y-Y")),
+        (2, 0, json!(2.0)),
+        (2, 1, json!("A")),
+        (2, 4, json!("sin dato")),
+        (2, 5, json!(1.02)),
+        (2, 7, json!(1.10)),
+        (2, 8, json!(1.11)),
+        (2, 9, json!("Ok")),
+        // Sin ninguna relación sigue siendo un nivel: sale sin valores.
+        (3, 0, json!(1.0)),
+        (3, 1, json!("A")),
+        (3, 9, json!("Ok")),
+    ];
+    let casos = art38_de(&libro(vec![("Art.38(1)", hoja(&celdas))])).unwrap();
+    let filas = casos[0]["filas"].as_array().unwrap();
+    assert_eq!(filas.len(), 2);
+    assert_eq!(
+        filas[0],
+        json!({"story": 2, "rx1": null, "rx2": 1.02, "ry1": 1.10, "ry2": 1.11, "ok": ["Ok"]})
+    );
+    assert_eq!(
+        filas[1],
+        json!({"story": 1, "rx1": null, "rx2": null, "ry1": null, "ry2": null, "ok": ["Ok"]})
+    );
+}

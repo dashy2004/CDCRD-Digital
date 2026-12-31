@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::super::numeros::o_falta;
+use super::super::numeros::{o_falta, FALTA};
 use super::super::Generador;
 use super::{centradas, Edificio};
 use crate::bloques::{CasoArt38, FilaArt38};
@@ -33,7 +33,7 @@ impl Generador<'_> {
         let peor = mostrados
             .iter()
             .flat_map(BTreeMap::values)
-            .map(|f| mayor_relacion(f))
+            .filter_map(|f| mayor_relacion(f))
             .reduce(f64::max);
         let columnas = centradas([
             ("Nivel", 1.8),
@@ -51,42 +51,70 @@ impl Generador<'_> {
         );
         self.nota(&format!(
             "Δmáx y Δprom son desplazamientos laterales en las esquinas del nivel, en las mismas unidades; su cociente \
-             no tiene unidades. Criterio de la hoja: relación < 1.2, Ok; entre 1.2 y 1.4, reducir Rd; > 1.4, rediseñar. \
+             no tiene unidades. Criterio: relación < 1.2, Ok; entre 1.2 y 1.4, reducir Rd; > 1.4, rediseñar; se calcula con la mayor del nivel. \
              Se muestra el mayor de los dos pares de esquinas. Máximo del bloque: {}. Los casos 1 y 2 son las dos \
              excentricidades accidentales.",
             o_falta(peor, 4)
         ));
     }
 
-    /// Los niveles que la tabla marca «Revisar», con su mayor relación.
+    /// Los niveles cuyo veredicto no es «Ok», los que no lo tienen y los que la hoja comenta de
+    /// otro modo.
     fn niveles_por_revisar(
         &mut self,
         ed: &Edificio,
         niveles: &BTreeSet<i64>,
         casos: &[BTreeMap<i64, &FilaArt38>],
     ) {
-        let por_revisar: Vec<String> = niveles
-            .iter()
-            .rev()
-            .filter(|n| !conforme(**n, casos))
-            .map(|n| {
-                let relaciones = casos.iter().filter_map(|c| c.get(n));
-                let mayor = relaciones.map(|f| mayor_relacion(f)).reduce(f64::max);
-                format!("{n} (relación {})", o_falta(mayor, 4))
+        let de_arriba_abajo = || niveles.iter().rev().map(|n| (*n, veredicto_de(*n, casos)));
+        let por_revisar: Vec<String> = de_arriba_abajo()
+            .filter_map(|(n, v)| Some((n, v?)))
+            .filter(|(_, v)| v.texto != OK)
+            .map(|(n, v)| format!("{n} (relación {})", o_falta(Some(v.mayor), 4)))
+            .collect();
+        if let Some(en) = en_niveles(por_revisar.len()) {
+            self.observar(
+                ed,
+                format!(
+                    "irregularidad torsional por revisar en {en} {}: la relación llega a {REDUCIR} o más.",
+                    por_revisar.join(", ")
+                ),
+            );
+        }
+        let sin_veredicto: Vec<String> = de_arriba_abajo()
+            .filter(|(_, v)| v.is_none())
+            .map(|(n, _)| n.to_string())
+            .collect();
+        if let Some(en) = en_niveles(sin_veredicto.len()) {
+            self.observar(
+                ed,
+                format!(
+                    "la hoja del Art. 38 trae en {en} {} una relación que no es un número (un texto o un error de \
+                     fórmula): sale como «—» y sin veredicto.",
+                    sin_veredicto.join(", ")
+                ),
+            );
+        }
+        let contradichos: Vec<String> = de_arriba_abajo()
+            .filter_map(|(n, v)| Some((n, v?, lo_que_dice_la_hoja(n, casos)?)))
+            .filter(|(_, v, conforme)| (v.texto == OK) != *conforme)
+            .map(|(n, v, _)| {
+                format!(
+                    "{n} (relación {}, «{}»)",
+                    o_falta(Some(v.mayor), 4),
+                    v.texto
+                )
             })
             .collect();
-        let en = match por_revisar.len() {
-            0 => return,
-            1 => "el nivel",
-            _ => "los niveles",
-        };
-        self.observar(
-            ed,
-            format!(
-                "irregularidad torsional por revisar en {en} {}: la hoja del Art. 38 no lo da todo por conforme.",
-                por_revisar.join(", ")
-            ),
-        );
+        if let Some(en) = en_niveles(contradichos.len()) {
+            self.observar(
+                ed,
+                format!(
+                    "el comentario de la hoja del Art. 38 no coincide con sus números en {en} {}: vale lo calculado.",
+                    contradichos.join(", ")
+                ),
+            );
+        }
     }
 
     fn otros_casos(&mut self, ed: &Edificio) {
@@ -103,7 +131,7 @@ impl Generador<'_> {
         let peor = otros
             .iter()
             .flat_map(|c| &c.filas)
-            .map(mayor_relacion)
+            .filter_map(mayor_relacion)
             .reduce(f64::max);
         self.observar(
             ed,
@@ -118,6 +146,24 @@ impl Generador<'_> {
 
 /// Las dos excentricidades accidentales que lleva la tabla.
 const CASOS: [&str; 2] = ["1", "2"];
+/// Relación desde la que hay que reducir Rd y relación por encima de la cual hay que rediseñar.
+const REDUCIR: f64 = 1.2;
+const REDISENAR: f64 = 1.4;
+const OK: &str = "Ok";
+
+/// El veredicto de un nivel, calculado con su mayor relación.
+struct Veredicto {
+    mayor: f64,
+    texto: &'static str,
+}
+
+fn en_niveles(cuantos: usize) -> Option<&'static str> {
+    match cuantos {
+        0 => None,
+        1 => Some("el nivel"),
+        _ => Some("los niveles"),
+    }
+}
 
 fn filas_del_caso<'a>(casos: &'a [CasoArt38], caso: &str) -> BTreeMap<i64, &'a FilaArt38> {
     let del_caso = casos.iter().filter(|c| c.caso == caso);
@@ -126,30 +172,50 @@ fn filas_del_caso<'a>(casos: &'a [CasoArt38], caso: &str) -> BTreeMap<i64, &'a F
         .collect()
 }
 
-fn mayor_relacion(f: &FilaArt38) -> f64 {
-    f.rx1.max(f.rx2).max(f.ry1).max(f.ry2)
+fn relaciones(f: &FilaArt38) -> [Option<f64>; 4] {
+    [f.rx1, f.rx2, f.ry1, f.ry2]
 }
 
-/// Si la hoja comenta «Ok» en todo lo que dice de un nivel, y dice algo.
-fn conforme(nivel: i64, casos: &[BTreeMap<i64, &FilaArt38>]) -> bool {
+/// La mayor de las relaciones que la hoja da como número.
+fn mayor_relacion(f: &FilaArt38) -> Option<f64> {
+    relaciones(f).into_iter().flatten().reduce(f64::max)
+}
+
+/// `None` si al nivel le falta una relación: con un dato de menos no se da por conforme.
+fn veredicto_de(nivel: i64, casos: &[BTreeMap<i64, &FilaArt38>]) -> Option<Veredicto> {
+    let filas = || casos.iter().filter_map(|c| c.get(&nivel));
+    if filas().any(|f| relaciones(f).contains(&None)) {
+        return None;
+    }
+    let mayor = filas().filter_map(|f| mayor_relacion(f)).reduce(f64::max)?;
+    let texto = if mayor < REDUCIR {
+        OK
+    } else if mayor <= REDISENAR {
+        "Reducir Rd"
+    } else {
+        "Rediseñar"
+    };
+    Some(Veredicto { mayor, texto })
+}
+
+/// Si la hoja comenta «Ok» en todo lo que dice del nivel; `None` si no comenta nada.
+fn lo_que_dice_la_hoja(nivel: i64, casos: &[BTreeMap<i64, &FilaArt38>]) -> Option<bool> {
     let filas = casos.iter().filter_map(|c| c.get(&nivel));
     let mut comentarios = filas.flat_map(|f| &f.ok).peekable();
-    comentarios.peek().is_some() && comentarios.all(|c| c.eq_ignore_ascii_case("ok"))
+    comentarios.peek()?;
+    Some(comentarios.all(|c| c.eq_ignore_ascii_case(OK)))
 }
 
 fn fila_de_art38(nivel: i64, casos: &[BTreeMap<i64, &FilaArt38>]) -> Vec<String> {
     let del_nivel: Vec<Option<&&FilaArt38>> = casos.iter().map(|c| c.get(&nivel)).collect();
+    let mayor = |par: Option<(f64, f64)>| o_falta(par.map(|(a, b)| a.max(b)), 4);
     let relaciones = del_nivel.iter().flat_map(|f| {
         [
-            o_falta(f.map(|f| f.rx1.max(f.rx2)), 4),
-            o_falta(f.map(|f| f.ry1.max(f.ry2)), 4),
+            mayor(f.and_then(|f| f.rx1.zip(f.rx2))),
+            mayor(f.and_then(|f| f.ry1.zip(f.ry2))),
         ]
     });
-    let veredicto = if conforme(nivel, casos) {
-        "Ok"
-    } else {
-        "Revisar"
-    };
+    let veredicto = veredicto_de(nivel, casos).map_or(FALTA, |v| v.texto);
     std::iter::once(nivel.to_string())
         .chain(relaciones)
         .chain([veredicto.to_owned()])

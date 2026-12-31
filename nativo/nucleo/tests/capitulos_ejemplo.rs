@@ -72,7 +72,7 @@ fn el_ejemplo_del_repositorio_sale_completo() {
         [
             "El capítulo «Cortante en los muros» está marcado como provisional.",
             "Capítulo «Cortante en los muros», Tabla A.1 «Cortante de los muros, piso por piso»: 2 de sus 132 filas dan NO CUMPLE.",
-            "Capítulo «Flexión en las vigas», Tabla 3.1 «Flexión de las vigas»: 1 de sus 10 filas dan NO CUMPLE.",
+            "Capítulo «Flexión en las vigas», Tabla 3.1 «Flexión de las vigas»: 1 de sus 10 filas da NO CUMPLE.",
         ]
     );
 }

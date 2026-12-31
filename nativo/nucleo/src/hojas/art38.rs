@@ -80,7 +80,8 @@ fn columnas(hoja: &Hoja, nombre: &str) -> Resultado<Columnas> {
     })
 }
 
-/// La fila de un nivel en el punto A; `None` si es otra cosa o le falta una relación.
+/// La fila de un nivel en el punto A; `None` si es otra cosa. Una relación que no es un número
+/// sale como `null`.
 fn nivel(fila: &[Celda], col: &Columnas, hoja: &str) -> Resultado<Option<Value>> {
     if fila.len() <= col.ry + 1 {
         return Ok(None);
@@ -91,10 +92,9 @@ fn nivel(fila: &[Celda], col: &Columnas, hoja: &str) -> Resultado<Option<Value>>
     if story < 1.0 || norma(en(fila, col.point, hoja)?) != "a" {
         return Ok(None);
     }
-    let relaciones = [col.rx, col.rx + 1, col.ry, col.ry + 1].map(|c| fila[c].numero());
-    let [Some(rx1), Some(rx2), Some(ry1), Some(ry2)] = relaciones else {
-        return Ok(None);
-    };
+    // Un texto o un error de fórmula (`#DIV/0!` llega como celda vacía) dejan la relación sin
+    // valor, pero el nivel sigue: perderlo lo daría por conforme.
+    let [rx1, rx2, ry1, ry2] = [col.rx, col.rx + 1, col.ry, col.ry + 1].map(|c| fila[c].numero());
     if story >= i64::MAX as f64 {
         return Err(error(format!(
             "la hoja «{hoja}» trae un número de nivel fuera de rango"

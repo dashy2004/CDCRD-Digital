@@ -156,3 +156,63 @@ fn un_texto_o_un_campo_que_no_existe_en_una_comprobacion_son_errores() {
     let sin_limite = con(json!({"valor": "Mu", "operador": "<=", "limite": true}));
     assert!(sin_limite[0].contains("cada uno un campo de la fila o un número fijo"));
 }
+
+#[test]
+fn un_numero_entre_comillas_no_se_queda_sin_resaltar_en_silencio() {
+    let con = |celda: Value| {
+        leer(json!({"titulo": "T", "encabezados": ["Muro", "D/C"],
+                    "filas": [["M-1", 0.81], ["M-2", celda]],
+                    "resaltar": {"columna": "D/C", "mayor_que": 1.0}}))
+    };
+    // Escrito como texto no se compara: es un error, y dice cómo arreglarlo.
+    assert_eq!(
+        con(json!("1.07")).1,
+        ["T: resaltar: fila 2, columna «D/C»: «1.07» no es un número y la condición lo necesita: está escrito \
+          como texto; quítele las comillas, o escriba \"—\" si no hay valor"]
+    );
+    assert_eq!(
+        con(json!("alto")).1,
+        ["T: resaltar: fila 2, columna «D/C»: «alto» no es un número y la condición lo necesita"]
+    );
+    // Como número se resalta; una raya o una celda vacía dicen «no hay» y se saltan.
+    let resaltadas = |celda: Value| {
+        let (t, errores) = con(celda);
+        assert_eq!(errores, [] as [&str; 0]);
+        t.unwrap()
+            .filas
+            .iter()
+            .map(|f| f.resaltada)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(resaltadas(json!(1.07)), [false, true]);
+    assert_eq!(resaltadas(json!("—")), [false, false]);
+    assert_eq!(resaltadas(json!(" - ")), [false, false]);
+    assert_eq!(resaltadas(json!("")), [false, false]);
+    // Sin regla numérica, un texto en la celda no molesta a nadie.
+    let (_, errores) = leer(json!({"titulo": "T", "encabezados": ["Muro", "D/C"],
+                                   "filas": [["M-1", "1.07"]],
+                                   "resaltar": {"columna": "D/C", "igual_a": "1.07"}}));
+    assert_eq!(errores, [] as [&str; 0]);
+}
+
+#[test]
+fn una_celda_escrita_a_mano_que_dice_que_cumple_queda_anotada_sin_detener_la_tabla() {
+    let f = fuentes();
+    let mut l = Lector::nuevo(&f, Formato::default(), Vec::new());
+    l.en("T");
+    let tabla = json!({"titulo": "T", "encabezados": ["Viga", "Estado"],
+                       "filas": [["V-1", "CUMPLE"], ["V-2", "Por revisar"]]});
+    assert!(l.tabla(tabla.as_object().unwrap()).is_some());
+    assert_eq!(l.errores, [] as [&str; 0]);
+    assert_eq!(
+        l.avisos,
+        ["T: el texto «CUMPLE» dice que cumple y el programa no lo comprobó; revise que siga siendo cierto."]
+    );
+    // Lo que decide el programa en una columna de comprobación no es un aviso.
+    let mut l = Lector::nuevo(&f, Formato::default(), Vec::new());
+    l.en("T");
+    let tabla = json!({"titulo": "T", "datos": "v", "columnas": [["viga", "Viga"],
+        {"titulo": "Estado", "comprobacion": {"valor": "Mu", "operador": "<=", "limite": 500}}]});
+    assert!(l.tabla(tabla.as_object().unwrap()).is_some());
+    assert_eq!(l.avisos, [] as [&str; 0]);
+}

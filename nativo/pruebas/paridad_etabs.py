@@ -72,6 +72,7 @@ def sin_ausentes(e):
     for grupo in [*e["col"].values(), *e["beam"].values(), *pilas.values()]:
         grupo.pop("sin_valor", None)
         grupo.pop("sin_av", None)
+        grupo.pop("rho_insuficiente", None)
     return e
 
 

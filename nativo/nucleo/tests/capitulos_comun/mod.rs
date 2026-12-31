@@ -8,6 +8,7 @@ use cdcrd_nucleo::config::Memoria;
 use cdcrd_nucleo::datos::Datos;
 use cdcrd_nucleo::memoria::{self, Entrada, Generada};
 use cdcrd_nucleo::Resultado;
+use serde_json::Value;
 use zip::ZipArchive;
 
 pub fn ejemplo() -> PathBuf {
@@ -21,6 +22,34 @@ pub fn generar(cfg: &Memoria, datos: &Datos, carpeta: &Path) -> Resultado<Genera
         verificaciones: &[],
         carpetas_imagenes: &[carpeta.to_path_buf()],
     })
+}
+
+/// Carpeta temporal, que se borra sola, con los capítulos y datos que se le escriban.
+pub struct Proyecto(pub PathBuf);
+
+impl Proyecto {
+    pub fn nuevo(nombre: &str) -> Self {
+        let carpeta =
+            std::env::temp_dir().join(format!("cdcrd-orden-{nombre}-{}", std::process::id()));
+        std::fs::create_dir_all(&carpeta).unwrap();
+        Self(carpeta)
+    }
+
+    pub fn escribir(&self, nombre: &str, contenido: &Value) -> String {
+        std::fs::write(self.0.join(nombre), contenido.to_string()).unwrap();
+        nombre.to_owned()
+    }
+
+    pub fn generar(&self, memoria: Value) -> Resultado<Generada> {
+        let cfg = Memoria::desde_json(memoria).unwrap();
+        generar(&cfg, &Datos::default(), &self.0)
+    }
+}
+
+impl Drop for Proyecto {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 pub fn del_ejemplo() -> Generada {

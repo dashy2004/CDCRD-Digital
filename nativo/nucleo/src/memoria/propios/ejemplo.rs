@@ -19,7 +19,7 @@ impl Generador<'_> {
         self.ejemplos += 1;
         let numero = format!("{}.{}", self.capitulo, self.ejemplos);
         self.numerar(e.clave.as_deref(), Clase::Ejemplo, &numero);
-        self.doc.parrafo(&espacio(4.0));
+        self.doc.parrafo(&espacio(4.0).con_siguiente(true));
         self.cabecera_de_ejemplo(&numero, e);
         self.datos_de_ejemplo(&e.datos);
         for (i, paso) in e.pasos.iter().enumerate() {
@@ -65,7 +65,8 @@ impl Generador<'_> {
         }
         let fila = Fila::nueva(vec![Celda::nueva(p, ANCHO_CM)]).fondo(estilo::FONDO_ENCABEZADO);
         self.doc.tabla(&Tabla::nueva(vec![fila]).margenes(60, 80));
-        self.doc.parrafo(&espacio(4.0));
+        // La cabecera no se queda sola al pie de una página: sigue con sus datos o su primer paso.
+        self.doc.parrafo(&espacio(4.0).con_siguiente(true));
     }
 
     /// Los datos en dos columnas: nombre, valor y unidad de cada uno.
@@ -99,7 +100,8 @@ impl Generador<'_> {
             .collect();
         self.doc
             .tabla(&Tabla::nueva(filas).sin_lineas().margenes(45, 80));
-        self.doc.parrafo(&espacio(4.0));
+        // Los datos siguen con el primer paso: la tarjeta no se corta entre ellos.
+        self.doc.parrafo(&espacio(4.0).con_siguiente(true));
     }
 
     /// El número del paso con su texto y, debajo, sus renglones de fórmula.

@@ -32,6 +32,10 @@ pub struct Memoria {
     pub normas: Vec<String>,
     /// Imagen que abre el capítulo de cada bloque, por el nombre del bloque.
     pub vistas_bloque: IndexMap<String, String>,
+    /// La lectura del modelo de acero (`tekla.json`); con ella sale su capítulo. Sus fotos van
+    /// en la misma carpeta, con el índice que la lectura nombra.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub tekla: String,
     pub fundaciones: Fundaciones,
     pub anexo_figuras: Vec<Figura>,
     pub observaciones_extra: Vec<String>,
@@ -213,6 +217,7 @@ impl Default for Memoria {
             materiales: Vec::new(),
             normas: Vec::new(),
             vistas_bloque: IndexMap::new(),
+            tekla: String::new(),
             fundaciones: Fundaciones::default(),
             anexo_figuras: Vec::new(),
             observaciones_extra: Vec::new(),
@@ -238,13 +243,17 @@ impl Memoria {
     pub fn con_imagenes(mut self, f: impl Fn(&str) -> String) -> Self {
         let figuras = self.anexo_figuras.iter_mut();
         let figuras = figuras.chain(self.fundaciones.figuras.iter_mut());
-        let rutas = [&mut self.portada.imagen, &mut self.portada.logo]
-            .into_iter()
-            .chain(self.firmas.iter_mut().map(|x| &mut x.imagen))
-            .chain(self.vistas_bloque.values_mut())
-            .chain(figuras.map(|x| &mut x.ruta))
-            .chain(self.capitulos.iter_mut())
-            .chain(self.datos_capitulos.values_mut().map(|x| &mut x.ruta));
+        let rutas = [
+            &mut self.portada.imagen,
+            &mut self.portada.logo,
+            &mut self.tekla,
+        ]
+        .into_iter()
+        .chain(self.firmas.iter_mut().map(|x| &mut x.imagen))
+        .chain(self.vistas_bloque.values_mut())
+        .chain(figuras.map(|x| &mut x.ruta))
+        .chain(self.capitulos.iter_mut())
+        .chain(self.datos_capitulos.values_mut().map(|x| &mut x.ruta));
         for ruta in rutas.filter(|r| !r.is_empty()) {
             *ruta = f(ruta);
         }

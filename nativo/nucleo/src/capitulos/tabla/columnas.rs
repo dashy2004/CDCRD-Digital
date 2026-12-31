@@ -5,7 +5,7 @@ use serde_json::Value;
 use crate::capitulos::bloques::{sobran, Objeto};
 use crate::capitulos::comprobar::Operador;
 use crate::capitulos::lector::Lector;
-use crate::capitulos::numeros::DECIMALES_MAXIMOS;
+use crate::capitulos::numeros::{cuantos, DECIMALES_MAXIMOS};
 use crate::capitulos::valor::Valor;
 use crate::capitulos::{Lado, Tramo};
 
@@ -242,7 +242,7 @@ impl Lector<'_> {
                 }
                 Some(_) => self.error(format!(
                     "«{clave}» lleva un valor por columna y la tabla tiene {}",
-                    columnas.len()
+                    cuantos(columnas.len(), "columna", "columnas")
                 )),
             };
         cada_una("decimales", &mut |l, c, v| {
