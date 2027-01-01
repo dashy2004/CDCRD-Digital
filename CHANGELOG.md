@@ -76,6 +76,9 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
 
 ### Verificaciones de edificio
 
+- `verificacion_muro_especial.py`: muro estructural especial vaciado en sitio según ACI 318-25 18.10,
+  al que remite el Volumen I, Título 5, 5.15.7.1: refuerzo distribuido, cortante amplificado con hn en
+  pies, topes de resistencia y elementos de borde. Aún no está en `cdcrd_verificar`.
 - Cuatro verificaciones nuevas en `calculo/verificaciones`, con entrada en JSON o CSV y salida en
   JSON o texto; cada límite cita su cláusula y la página del PDF oficial:
   - `verificacion_evacuacion.py`: ocupantes, número y capacidad de salidas, anchos y recorridos

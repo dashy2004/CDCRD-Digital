@@ -1,0 +1,63 @@
+# -*- coding: utf-8 -*-
+"""Muro generico compartido por las pruebas de verificacion_muro_especial. No es de ningun proyecto."""
+import sys
+from copy import deepcopy
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import verificacion_muro_especial as vm
+
+# Muro rectangular de 6.00 x 0.30 m y 30 m de altura (10 niveles de 3 m), f'c 28 y fy 420 MPa.
+# Refuerzo distribuido: dos capas de barra de 12.7 mm (129 mm2) a 250 mm en cada direccion,
+# rho = 2 x 129 / (300 x 250) = 0.00344.
+BASE = {
+    "id": "MURO GENERICO",
+    "alcance": {"vaciado_en_sitio": True, "seccion_rectangular": True, "vigas_de_acople": False,
+                "continuo_base_a_tope": True, "seccion_critica_unica": True},
+    "muro": {"lw": 6.0, "bw": 0.30, "hw": 30.0, "hwcs": 30.0, "hn": 30.0, "hu": 2.7},
+    "materiales": {"fc": 28.0, "fy": 420.0, "fyt": 420.0},
+    "refuerzo": {"rho_l": 0.00344, "rho_t": 0.00344, "s_l": 0.25, "s_t": 0.25, "capas": 2, "db": 0.0127,
+                 "rho_extremo": 0.012},
+    "cortante": {"analisis": "lineal", "VuEh": 1500.0, "Vu_no_sismico": 0.0,
+                 "Vn_menor_que_cortante_de_Mn": False, "fuente_Mn": "diagrama de interaccion del ejemplo"},
+    "seccion_critica": {"Mu": 30000.0, "Vu": 1500.0, "Pu": 6000.0, "Pu_min": 2500.0},
+    "borde": {"metodo": "desplazamiento", "delta_u": 0.30, "c": 1.20, "fuente_c": "dato del ejemplo",
+              "elemento": {"l_be": 0.65, "b": 0.30, "bc1": 0.61, "bc2": 0.22, "s": 0.10, "hx": 0.20,
+                           "db_long": 0.01905, "Ash1_mm2": 645.0, "Ash2_mm2": 258.0,
+                           "extension_vertical": 6.0}},
+    "flexocompresion": {"dc": 0.82, "fuente": "tabla de diseno de muros del programa de analisis"},
+}
+
+
+def con(base=BASE, **cambios):
+    """Copia de `base` con `seccion__clave=valor`; con dos `__`, un nivel mas."""
+    e = deepcopy(base)
+    for ruta, valor in cambios.items():
+        partes = ruta.split("__")
+        destino = e
+        for parte in partes[:-1]:
+            destino = destino.setdefault(parte, {})
+        destino[partes[-1]] = valor
+    return e
+
+
+def fila(resultado, nombre):
+    """El chequeo cuyo nombre empieza por `nombre`."""
+    return next(c for c in resultado["chequeos"] if c["chequeo"].startswith(nombre))
+
+
+def filas(resultado, nombre):
+    return [c for c in resultado["chequeos"] if c["chequeo"].startswith(nombre)]
+
+
+def estado(entrada, nombre):
+    return fila(vm.verificar(entrada), nombre)["estado"]
+
+
+# Muro bajo y largo sin elemento especial de borde: 8.00 x 0.25 m y 6 m de altura.
+BAJO = con(muro__lw=8.0, muro__bw=0.25, muro__hw=6.0, muro__hwcs=6.0, muro__hn=6.0,
+           refuerzo__rho_l=0.0030, refuerzo__rho_t=0.0030, refuerzo__rho_extremo=None,
+           cortante__VuEh=1200.0, seccion_critica__Mu=4000.0, seccion_critica__Vu=1200.0,
+           seccion_critica__Pu=1500.0, seccion_critica__Pu_min=800.0,
+           borde={"metodo": "esfuerzo", "c": 0.80, "fuente_c": "dato del ejemplo",
+                  "sin_elemento": {"ganchos_o_estribos_U": True, "rho_borde": 0.004}})

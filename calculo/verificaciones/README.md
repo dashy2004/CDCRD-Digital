@@ -6,12 +6,13 @@ JSON con cada chequeo, su cláusula y su resultado. No abren ETABS, Revit ni Civ
 | Guion | Qué revisa | Límites |
 |---|---|---|
 | `verificacion_deriva.py`, `_escalado_cortante_dinamico`, `_irregularidad_torsional`, `_irregularidades_verticales`, `_masa_modal`, `_zapata` | Estructura. El esquema está en la cabecera de cada guion | `datos/machine/` |
+| [`verificacion_muro_especial.py`](#muros-estructurales-especiales) | Muro especial vaciado en sitio: refuerzo, cortante y elementos de borde | ACI 318-25 18.10, en `muro_especial_calculo.py` |
 | [`verificacion_evacuacion.py`](#evacuación) | Medios de egreso | `limites/evacuacion.json` |
 | [`verificacion_rociadores.py`](#rociadores-y-pulsadores) | Rociadores automáticos y pulsadores | `limites/rociadores.json` |
 | [`verificacion_pluvial.py`](#drenaje-pluvial) | Techo, caudales, tubos y retención | `limites/pluvial.json` |
 | [`verificacion_residuales.py`](#aguas-residuales) | Caudal de punta, colector, bombeo y pozos filtrantes | `limites/residuales.json` |
 
-El resto de esta guía trata de los cuatro últimos.
+El resto de esta guía trata de los cuatro últimos y, al final, del muro especial.
 
 ## Uso
 
@@ -156,6 +157,88 @@ Dos puntos del Código que conviene consultar:
 - **Tabla 34:** las dos columnas de carga no concuerdan. 1.2 gal/pie²·día son 48.9 L/m²·día y la
   columna métrica imprime 0.03. Se usa la de galones y se avisa en cada resultado.
 - **6.8.5** remite a la Tabla 33 para el área de los pozos; la que la trae es la 31.
+
+## Muros estructurales especiales
+
+CDCRD Volumen I, Título 5, 5.15.7.1 (p. 479 del PDF del Tomo 1), que remite entero a la sección 18.10
+de ACI 318-25. Páginas impresas de la edición SI de ACI. Unidades: kN, m, MPa y mm²; cuantías como
+razón. El esquema de la entrada está en la cabecera del guion y en `ejemplos/muro_especial.json`.
+
+```powershell
+python calculo/verificaciones/verificacion_muro_especial.py calculo/verificaciones/ejemplos/muro_especial.json
+```
+
+Código de salida: 0 si el veredicto es `CUMPLE`, 1 si es `NO CUMPLE` o `INCOMPLETO`, 2 si no se pudo
+leer el archivo. Aún no está en `cdcrd_verificar` ni en `cdcrd verificar`.
+
+| Chequeo | Regla | Artículo |
+|---|---|---|
+| Resistencia mínima del concreto | 21 MPa; 35 MPa con acero de grado 690 | CDCRD T5 5.3.6, Tabla 1, p. 312 |
+| Cuantías distribuidas | ρℓ y ρt de 0.0025 o más; ρt baja a la Tabla 11.6.1 con cortante bajo | 18.10.2.1, p. 347; 11.6.1, p. 184-185 |
+| ρℓ no menor que ρt | Si hw/ℓw no pasa de 2.0 | 18.10.4.3, p. 354 |
+| Separaciones | 450 mm y 3 espesores; ℓw/3 y ℓw/5 si el cortante exige refuerzo | 18.10.2.1, p. 347; 11.7.2.1 y 11.7.3.1, p. 185-186 |
+| Capas | Dos si Vu > 0.17λ√f'c·Acv, si hw/ℓw ≥ 2.0 o si el espesor pasa de 250 mm | 18.10.2.2, p. 347; 11.7.2.3, p. 185 |
+| Refuerzo en los extremos | 0.5√f'c/fy en 0.15ℓw, en muros esbeltos continuos | 18.10.2.4(a), p. 350 |
+| Cortante de diseño | Ve = Vu no sísmico + Ωv·ωv·VuEh; o Ω0; o el del análisis no lineal | 18.10.3.3, p. 352-353 |
+| Resistencia al cortante | Vn = (αc·λ·√f'c + ρt·fyt)·Acv, con f'c hasta 85 MPa | 18.10.4.1 y 18.10.4.2, p. 354 |
+| Topes | 0.66√f'c por el área del conjunto; 0.83√f'c·Acw en un segmento | 18.10.4.4, p. 354 |
+| φ de cortante | 0.75, o 0.60 si Vn es menor que el cortante asociado a Mn | 21.2.4.1, p. 435; CDCRD T5 5.5.5.1, p. 345 |
+| Necesidad de elemento de borde | 1.5δu/hwcs ≥ ℓw/(600c), o compresión mayor que 0.2f'c | 18.10.6.2(a), p. 356; 18.10.6.3, p. 357 |
+| Ancho o capacidad de deriva | b ≥ √(c·ℓw/40), o δc/hwcs ≥ 1.5δu/hwcs | 18.10.6.2(b), p. 356 |
+| Elemento especial | Longitud, b ≥ hu/16, 300 mm si c/ℓw ≥ 3/8, separación, hx, Ash y altura confinada | 18.10.6.4(a) a (g), p. 357-358 |
+| Sin elemento especial | Ganchos del refuerzo horizontal; estribos si la cuantía de borde pasa de 2.8/fy | 18.10.6.5, p. 363 |
+| Flexocompresión | No se calcula: relación demanda/capacidad declarada, con su fuente | 18.10.5.1, p. 355 |
+
+- **hn va en pies.** La Tabla 18.10.3.3.3 da ωv = 0.8 + 0.09·hn^(1/3) y el capítulo 2 (p. 21) define hn
+  en pies también en la edición SI. La entrada va en metros y el guion convierte. Con metros, ωv de un
+  muro de 30 m sale 1.08 en vez de 1.22.
+- **Solo se amplifica VuEh**, la parte sísmica horizontal del cortante. No se amplifica con análisis no
+  lineal (Apéndice A) y los factores valen 1.0 con hwcs/ℓw hasta 1.0.
+- **Eje neutro c:** se declara con su fuente o se calcula por equilibrio con `borde.armado_para_c`. Sin
+  ninguno de los dos, `INCOMPLETO`; nunca se supone.
+- **Un muro solo** usa el tope de 0.66. Con `cortante.conjunto` su tope sube a 0.83 y aparece el chequeo
+  del conjunto. El muro es rectangular: αsh = 1.0.
+- **Fuera del alcance**, con veredicto `INCOMPLETO`: machones (hw/ℓw ≥ 2 con ℓw/bw ≤ 6, Tabla R18.10.1),
+  vigas de acople, muros con alas y prefabricados. La lista `no_comprueba` dice lo demás que no revisa.
+- **Dato ausente o `null`:** el chequeo queda `INCOMPLETO`. Un número en otra unidad, un texto o una
+  clave mal escrita dejan toda la salida `INCOMPLETO`, con el dato que falla.
+- **Datos externos con su fuente:** `c`, `Ve_no_lineal`, `omega_v`, la relación de flexocompresión y la
+  declaración de que Vn no es menor que el cortante asociado a Mn. Sin fuente, `INCOMPLETO`.
+- **Cortante de la sección crítica:** `seccion_critica.Vu` va sin amplificar, como lo usa 18.10.6.2(b)(i).
+  Si supera el cortante de diseño ya amplificado, `INCOMPLETO`: el guion revisa el muro con el cortante
+  de su sección crítica, no un segmento de otro nivel.
+
+Un dato que se contradice con los demás tampoco aprueba (`muro_especial_coherencia.py`). Los topes
+marcados como cordura no son de norma:
+
+| Contraste | Regla |
+|---|---|
+| Alturas | hwcs y hu no pasan de la altura del muro entero; hn no es menor que hwcs. No se exige hn ≥ hw: el muro puede seguir bajo la base sísmica (ACI 318-25, capítulo 2, p. 21) |
+| Cuantías | ρℓ y ρt no pasan de lo que dan `db`, la separación y las capas, con 5 % de holgura. `db` es la barra distribuida mayor; sin ella no hay conformidad |
+| Borde | `rho_extremo` y `rho_borde` no son menores que ρℓ; `As_extremo_mm2` concuerda con `rho_extremo` en 0.15ℓw·bw |
+| Axial | Pu no pasa de Ag(0.85f'c + ρ·fy) ni Pu_min de −ρ·fy·Ag, con la mayor cuantía declarada (0.08 si faltan). Cordura: Pu no es menor que medio peso propio del muro |
+| Momento y cortante | Cordura: Mu/(Vu·hwcs) entre 0.05 y 2 |
+| Eje neutro | c declarado no es menor que Pu/(0.85f'c·bw·β1), válido con armado simétrico y c < ℓw/2; c no pasa de ℓw |
+| Elemento de borde | b igual a bw (mayor es un bulbo: fuera del alcance); ℓbe y la longitud estribada hasta ℓw/2; núcleo con 20 mm de recubrimiento por cara y Ash/(s·bc) hasta 0.04 (cordura) |
+| Amplificación | Ω0 no baja de 2.5 (tabla de sistemas de CDCRD T2 para muros especiales); Ωv declarado no baja de 1/0.9 |
+| Tracción axial | αc reducido también en los umbrales de cortante bajo; cada segmento del conjunto lleva su `Pu_min` |
+
+`tests/test_muro_especial_coherencia.py` recorre cada dato de seis muros (ausente, nulo, no finito, de
+otro signo y ×1000, ×100, ÷100, ÷1000) y fija la lista de los que pueden seguir en `CUMPLE`, con su motivo.
+
+Puntos que conviene consultar. Donde el resultado depende de ellos, el chequeo queda `INCOMPLETO` y la
+fila trae `lectura_favorable`:
+
+| Punto | Tratamiento |
+|---|---|
+| ACI 318-25 21.2.4.1 excluye del φ = 0.60 a los muros con Ωv ≥ 1.5 o con Ω0. CDCRD T5 5.5.5.1 no trae esa salvedad | No se elige: `CUMPLE` solo si pasa con 0.60, o si se declara con su fuente que Vn no es menor que el cortante asociado a Mn |
+| Cortante bajo: ACI 318-25 11.6.1 pone 0.5φαcλ√f'c·Acv; CDCRD T5 5.11.13.1 (p. 422), 0.042φαcλ√f'c·Acv | No se elige. Afecta a la reducción de ρt y a ℓw/3 y ℓw/5 |
+| La Ec. 18.10.6.2b sale impresa con un signo menos entre 1/50 y (ℓw/b)(c/b) | Se usa el producto, como en ACI 318-19 y como pide la deducción de R18.10.6.2; se avisa |
+| La Ec. 11.5.4.4 de la edición SI imprime 2 en vez de 0.17 | Con tracción axial neta se usa 0.17, como CDCRD T5 5.11.12.6.4 (p. 421); se avisa |
+| 18.10.2.1, 18.10.2.2 y 18.10.6.5 comparan «Vu» con un umbral | Se compara el cortante de diseño ya amplificado, que es lo exigente |
+
+El cálculo está en `muro_especial_calculo.py`, sin lectura ni textos; la validación, en
+`muro_especial_entrada.py`; las filas, en `muro_especial_chequeos.py` y `muro_especial_borde.py`.
 
 ## Límites y procedencia
 
