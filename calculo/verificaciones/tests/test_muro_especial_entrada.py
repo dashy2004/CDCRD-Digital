@@ -120,8 +120,9 @@ class Validacion(unittest.TestCase):
                 self.assertEqual(vm.verificar(sin)["veredicto"], "INCOMPLETO", clave)
 
     def test_ningun_dato_ausente_da_cumple(self):
-        # Se quita cada dato del ejemplo, uno por uno. Solo los que tienen valor por omision pueden seguir en CUMPLE.
-        opcionales = {"id"}
+        # Se quita cada dato del ejemplo, uno por uno. Solo los que tienen valor por omision pueden seguir en CUMPLE:
+        # la etiqueta y las cuantias, que se calculan con la barra, la separacion, las capas y el espesor.
+        opcionales = {"id", "rho_l", "rho_t"}
         for seccion, datos in BASE.items():
             if not isinstance(datos, dict):
                 continue
@@ -149,7 +150,7 @@ class Salida(unittest.TestCase):
     def test_contrato(self):
         r = vm.verificar(BASE)
         self.assertEqual(sorted(r), ["avisos", "borde", "chequeos", "cortante", "geometria", "id", "no_comprueba",
-                                     "resumen", "veredicto"])
+                                     "refuerzo", "resumen", "seccion", "veredicto"])
         for c in r["chequeos"]:
             self.assertTrue({"chequeo", "demanda", "capacidad", "unidad", "ratio", "estado", "clausula"} <= set(c), c)
             self.assertIn(c["estado"], ("CUMPLE", "NO CUMPLE", "INCOMPLETO"))

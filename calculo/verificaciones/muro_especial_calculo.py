@@ -12,6 +12,10 @@ Dos coeficientes de la edicion SI no estan en unidades SI y aqui se corrigen:
 La Ec. 18.10.6.2b (p. 356) sale impresa en las dos ediciones con un signo menos
 entre 1/50 y (lw/b)(c/b). Aqui se usa el producto, como en ACI 318-19 y como lo
 exige la deduccion de R18.10.6.2 (p. 356); ver `capacidad_deriva`.
+
+La flexocompresion por franjas, las alas y phi de 21.2.2 estan en muro_especial_seccion.py.
+`eje_neutro_por_equilibrio`, al final de este archivo, es la formula cerrada del muro
+rectangular: el verificador ya no la usa y queda como contraste independiente de las franjas.
 """
 
 import math

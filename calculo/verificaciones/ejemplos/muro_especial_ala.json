@@ -1,0 +1,23 @@
+{
+  "id": "EJEMPLO SINTETICO - muro en L: alma de 6.00 x 0.30 m con un ala de 2.50 m de vuelo en el extremo 1; no es de ningun proyecto",
+  "alcance": {"vaciado_en_sitio": true, "seccion_rectangular": false, "vigas_de_acople": false,
+              "continuo_base_a_tope": true, "seccion_critica_unica": true},
+  "muro": {"lw": 6.0, "bw": 0.30, "hw": 30.0, "hwcs": 30.0, "hn": 30.0, "hu": 2.7, "cota_arranque": -1.5},
+  "materiales": {"fc": 28.0, "fy": 420.0, "fyt": 420.0},
+  "refuerzo": {"s_l": 0.20, "s_t": 0.20, "capas": 2, "db_l": 0.0159, "db_t": 0.0127, "rho_extremo": 0.012},
+  "seccion": {
+    "ala_1": {"espesor": 0.30, "vuelo_a": 2.50, "vuelo_b": 0.0, "alma_vecina_a": 5.0, "db_l": 0.0127, "s_l": 0.25, "capas": 2},
+    "concentrado": [{"x": 0.15, "As_mm2": 4000.0}, {"x": 5.70, "As_mm2": 8000.0}]
+  },
+  "cortante": {"analisis": "lineal", "VuEh": 1500.0, "Vu_no_sismico": 0.0},
+  "seccion_critica": {"cota": -1.5, "Mu": 30000.0, "Vu": 1500.0, "Pu": 7000.0, "Pu_min": 3000.0,
+                      "combinaciones": [{"id": "1.2D + L + E, ala comprimida", "Pu": 7000.0, "Mu": 28000.0},
+                                        {"id": "0.9D - E, ala traccionada", "Pu": 3000.0, "Mu": -31000.0}]},
+  "borde": {"metodo": "desplazamiento", "delta_u": 0.30,
+            "extremo_1": {"sin_elemento": {"ganchos_o_estribos_U": true, "rho_borde": 0.012, "s_borde": 0.10,
+                                           "db_long": 0.0191, "hx": 0.20, "zona_critica": true,
+                                           "longitud_estribada": 0.30}},
+            "extremo_2": {"elemento": {"l_be": 1.30, "b": 0.30, "bc1": 1.26, "bc2": 0.22, "s": 0.10, "hx": 0.20,
+                                       "db_long": 0.0254, "Ash1_mm2": 1290.0, "Ash2_mm2": 258.0,
+                                       "extension_vertical": 6.0}}}
+}

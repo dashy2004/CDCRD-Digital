@@ -107,7 +107,9 @@ class EjemploAMano(unittest.TestCase):
         c = fila(self.r, "Flexocompresion")
         self.assertEqual((c["estado"], c["ratio"]), ("CUMPLE", 0.82))
         self.assertIn("programa", c["fuente"])
-        self.assertTrue(any("lexocompresion" in n for n in self.r["no_comprueba"]))
+        # Sin el acero concentrado declarado no se calcula: la fila lo dice y la salida tambien.
+        self.assertIn("no calculado", c["nota"])
+        self.assertFalse(self.r["seccion"]["calculada"])
 
 
 class CaminoPulgadaLibra(unittest.TestCase):

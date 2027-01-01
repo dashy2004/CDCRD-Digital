@@ -6,7 +6,7 @@ JSON con cada chequeo, su cláusula y su resultado. No abren ETABS, Revit ni Civ
 | Guion | Qué revisa | Límites |
 |---|---|---|
 | `verificacion_deriva.py`, `_escalado_cortante_dinamico`, `_irregularidad_torsional`, `_irregularidades_verticales`, `_masa_modal`, `_zapata` | Estructura. El esquema está en la cabecera de cada guion | `datos/machine/` |
-| [`verificacion_muro_especial.py`](#muros-estructurales-especiales) | Muro especial vaciado en sitio: refuerzo, cortante y elementos de borde | ACI 318-25 18.10, en `muro_especial_calculo.py` |
+| [`verificacion_muro_especial.py`](#muros-estructurales-especiales) | Muro especial vaciado en sitio, rectangular o con alas: refuerzo, cortante, flexocompresión y elementos de borde | ACI 318-25 18.10, en `muro_especial_calculo.py` y `muro_especial_seccion.py` |
 | [`verificacion_evacuacion.py`](#evacuación) | Medios de egreso | `limites/evacuacion.json` |
 | [`verificacion_rociadores.py`](#rociadores-y-pulsadores) | Rociadores automáticos y pulsadores | `limites/rociadores.json` |
 | [`verificacion_pluvial.py`](#drenaje-pluvial) | Techo, caudales, tubos y retención | `limites/pluvial.json` |
@@ -162,10 +162,11 @@ Dos puntos del Código que conviene consultar:
 
 CDCRD Volumen I, Título 5, 5.15.7.1 (p. 479 del PDF del Tomo 1), que remite entero a la sección 18.10
 de ACI 318-25. Páginas impresas de la edición SI de ACI. Unidades: kN, m, MPa y mm²; cuantías como
-razón. El esquema de la entrada está en la cabecera del guion y en `ejemplos/muro_especial.json`.
+razón. El esquema de la entrada está en la cabecera del guion y en los dos ejemplos:
+`ejemplos/muro_especial.json` (rectangular) y `ejemplos/muro_especial_ala.json` (en L).
 
 ```powershell
-python calculo/verificaciones/verificacion_muro_especial.py calculo/verificaciones/ejemplos/muro_especial.json
+python calculo/verificaciones/verificacion_muro_especial.py calculo/verificaciones/ejemplos/muro_especial_ala.json
 ```
 
 Código de salida: 0 si el veredicto es `CUMPLE`, 1 si es `NO CUMPLE` o `INCOMPLETO`, 2 si no se pudo
@@ -174,6 +175,7 @@ leer el archivo. Aún no está en `cdcrd_verificar` ni en `cdcrd verificar`.
 | Chequeo | Regla | Artículo |
 |---|---|---|
 | Resistencia mínima del concreto | 21 MPa; 35 MPa con acero de grado 690 | CDCRD T5 5.3.6, Tabla 1, p. 312 |
+| Cota de la sección crítica | Mu, Vu y Pu se toman en la cota donde arranca el muro | capítulo 2 (hwcs), p. 21; R18.10.6.2, p. 356 |
 | Cuantías distribuidas | ρℓ y ρt de 0.0025 o más; ρt baja a la Tabla 11.6.1 con cortante bajo | 18.10.2.1, p. 347; 11.6.1, p. 184-185 |
 | ρℓ no menor que ρt | Si hw/ℓw no pasa de 2.0 | 18.10.4.3, p. 354 |
 | Separaciones | 450 mm y 3 espesores; ℓw/3 y ℓw/5 si el cortante exige refuerzo | 18.10.2.1, p. 347; 11.7.2.1 y 11.7.3.1, p. 185-186 |
@@ -181,32 +183,92 @@ leer el archivo. Aún no está en `cdcrd_verificar` ni en `cdcrd verificar`.
 | Refuerzo en los extremos | 0.5√f'c/fy en 0.15ℓw, en muros esbeltos continuos | 18.10.2.4(a), p. 350 |
 | Cortante de diseño | Ve = Vu no sísmico + Ωv·ωv·VuEh; o Ω0; o el del análisis no lineal | 18.10.3.3, p. 352-353 |
 | Resistencia al cortante | Vn = (αc·λ·√f'c + ρt·fyt)·Acv, con f'c hasta 85 MPa | 18.10.4.1 y 18.10.4.2, p. 354 |
-| Topes | 0.66√f'c por el área del conjunto; 0.83√f'c·Acw en un segmento | 18.10.4.4, p. 354 |
-| φ de cortante | 0.75, o 0.60 si Vn es menor que el cortante asociado a Mn | 21.2.4.1, p. 435; CDCRD T5 5.5.5.1, p. 345 |
-| Necesidad de elemento de borde | 1.5δu/hwcs ≥ ℓw/(600c), o compresión mayor que 0.2f'c | 18.10.6.2(a), p. 356; 18.10.6.3, p. 357 |
+| Topes | αsh·0.66√f'c por el área del conjunto; αsh·0.83√f'c·Acw en un segmento | 18.10.4.4, p. 354 |
+| αsh | 0.7(1 + (bw + bcf)·tcf/Acx)², entre 1.0 y 1.2, con ala en los dos extremos | Ec. 18.10.4.4, p. 354 |
+| φ de cortante | 0.75, o 0.60 si Vn es menor que el cortante asociado a Mn, que se calcula | 21.2.4.1, p. 435; CDCRD T5 5.5.5.1, p. 344-345 |
+| Ancho efectivo del ala | Desde la cara del alma, el menor de media distancia al alma vecina y 25 % de la altura sobre la sección | 18.10.5.2, p. 355 |
+| Cuantía del ala | 0.0025 o más | 18.10.2.1, p. 347 |
+| Flexocompresión | Mu ≤ φMn con el Pu de cada combinación, en los dos sentidos | 18.10.5.1, p. 355; 22.2, p. 438-439; 22.4, p. 440 |
+| φ de flexocompresión | Por la deformación del acero extremo, con el tope entre 0.1f'c·Ag y Pn,bal | Tabla 21.2.2, p. 432; 21.2.2.3, p. 433; CDCRD T5 Tabla 21, p. 343 |
+| Compresión axial máxima | Pu ≤ φ·0.80·Po | 22.4.2.1 y Tabla 22.4.2.1, p. 440 |
+| Necesidad de elemento de borde | 1.5δu/hwcs ≥ ℓw/(600c), o compresión mayor que 0.2f'c, en cada extremo | 18.10.6.2(a), p. 356; 18.10.6.3, p. 357 |
 | Ancho o capacidad de deriva | b ≥ √(c·ℓw/40), o δc/hwcs ≥ 1.5δu/hwcs | 18.10.6.2(b), p. 356 |
 | Elemento especial | Longitud, b ≥ hu/16, 300 mm si c/ℓw ≥ 3/8, separación, hx, Ash y altura confinada | 18.10.6.4(a) a (g), p. 357-358 |
+| Elemento en el ala | Abarca el ancho efectivo del ala comprimida y entra 300 mm en el alma | 18.10.6.4(d), p. 357 |
 | Sin elemento especial | Ganchos del refuerzo horizontal; estribos si la cuantía de borde pasa de 2.8/fy | 18.10.6.5, p. 363 |
-| Flexocompresión | No se calcula: relación demanda/capacidad declarada, con su fuente | 18.10.5.1, p. 355 |
+
+**Sección y flexocompresión**
+
+- **Extremos y sentidos.** El extremo 1 está en x = 0 y el 2 en x = ℓw; ℓw va de cara a cara, con las
+  alas dentro. El sentido 1 comprime el extremo 1. Un muro con ala no es simétrico: cada sentido tiene
+  su φMn, su eje neutro y su deformación del acero, y salen en `seccion.sentidos`.
+- **Franjas.** La sección es el alma más el vuelo efectivo de cada ala (`seccion.ala_1`, `ala_2`).
+  Cada pieza se corta en franjas; en cada una el bloque de 0.85f'c y el acero repartido se integran
+  exactos y el brazo del acero es el centro de la franja. El axial no depende del número de franjas y
+  el momento converge al refinarlas. El acero concentrado va en `seccion.concentrado` (o en
+  `borde.armado_para_c`, si es igual en los dos extremos). El momento se toma respecto al centroide de
+  la sección bruta con los anchos efectivos.
+- **Sin acero concentrado declarado no se calcula.** Queda la fila «Flexocompresión (dato externo)» con
+  `flexocompresion.dc` y su fuente, como antes. Con el acero declarado, el dato externo solo se
+  contrasta: se avisa si difiere más de 10 % y, si dice que no cumple donde el cálculo dice que sí,
+  `INCOMPLETO`.
+- **Demandas.** `seccion_critica.Mu` se aplica en los dos sentidos con Pu y con Pu_min. Las
+  `combinaciones` llevan signo: Mu positivo comprime el extremo 1.
+- **Eje neutro c.** Es el del axial mayor con la resistencia nominal, en el sentido que comprime cada
+  extremo (18.10.6.2(a) y 18.10.6.4(a)). Si además se declara `borde.c`, se usa el mayor y se avisa si
+  difieren más de 5 %. En un muro con ala no basta `borde.c`.
+- **Cortante asociado a Mn.** Mn es el mayor de los calculados con los axiales mayorados de las
+  combinaciones con sismo, en los dos sentidos, sin φ (21.2.4.1 y CDCRD T5 5.5.5.1 piden lo mismo). Se
+  lleva a cortante con la relación Mu/Vu de la sección crítica. Si además se declara
+  `Vn_menor_que_cortante_de_Mn` y no concuerda, vale la lectura exigente y se avisa.
+- **Ala.** Cada lado con vuelo declara `alma_vecina_x` (distancia libre al alma del muro vecino) o
+  `sin_alma_vecina_x = true`; sin eso, o sin `hwcs`, el ancho no se supone y queda `INCOMPLETO`. αsh
+  solo sube de 1.0 con ala en los dos extremos, y manda la de menor bcf·tcf (R18.10.4, p. 353-354).
+- **Borde por extremo.** Con ala, con acero distinto en cada extremo o con `borde.extremo_1` y
+  `borde.extremo_2`, cada extremo se revisa con su c y sus filas llevan `[extremo n]`. En el extremo
+  con ala, b de 18.10.6.2(b) es el ancho medio de la zona comprimida (R18.10.6.2) y b de 18.10.6.4(b) y
+  (c), el menor ancho dentro de la longitud de 18.10.6.4(a). El confinamiento de un elemento que abarca
+  ala y alma no se revisa: `INCOMPLETO`.
+
+**Cotas, cuantías y niveles**
+
+- **Cota.** `muro.cota_arranque` es donde arranca el muro (la cara de la cimentación) y
+  `seccion_critica.cota`, donde se tomaron Mu, Vu y Pu. Si falta alguna o difieren más de 1 cm,
+  `INCOMPLETO`: comprobar la flexión en la planta baja de un muro que arranca más abajo no es
+  comprobar la sección crítica.
+- **Cuantías.** Se calculan con `db` (o `db_l` vertical y `db_t` horizontal), la separación, las capas
+  y el espesor. `rho_l` y `rho_t` son opcionales: si se declaran y pasan de la calculada en más de 5 %,
+  la entrada no vale (es lo que ocurre al engrosar el muro y dejar la cuantía vieja); si son menores,
+  se calcula con la declarada y se avisa.
+- **Nivel por encima de la sección crítica.** Con `nivel` {cota, Mu, Vu, Pu, Pu_min,
+  elemento_especial_en_seccion_critica, fuente}, `muro`, `refuerzo` y `cortante` son los de ese nivel y
+  `seccion_critica` sigue siendo la del arranque. La regla Vu ≤ Ve se aplica al Vu del nivel y
+  Mu/(Vu·h) a la altura sobre él. Por desplazamiento, el elemento especial sigue hasta el mayor de ℓw y
+  Mu/(4Vu) sobre la sección crítica (18.10.6.2(b)(i)), con el c de la sección crítica declarado; por
+  esfuerzo, hace falta sobre 0.2f'c y puede dejarse bajo 0.15f'c (18.10.6.3). El cortante asociado a Mn
+  no se calcula en un nivel.
+
+**Cortante**
 
 - **hn va en pies.** La Tabla 18.10.3.3.3 da ωv = 0.8 + 0.09·hn^(1/3) y el capítulo 2 (p. 21) define hn
   en pies también en la edición SI. La entrada va en metros y el guion convierte. Con metros, ωv de un
   muro de 30 m sale 1.08 en vez de 1.22.
 - **Solo se amplifica VuEh**, la parte sísmica horizontal del cortante. No se amplifica con análisis no
-  lineal (Apéndice A) y los factores valen 1.0 con hwcs/ℓw hasta 1.0.
-- **Eje neutro c:** se declara con su fuente o se calcula por equilibrio con `borde.armado_para_c`. Sin
-  ninguno de los dos, `INCOMPLETO`; nunca se supone.
+  lineal (Apéndice A) y los factores valen 1.0 con hwcs/ℓw hasta 1.0. Ωv = Mpr/Mu no se calcula: se
+  declara con su fuente o se usa la tabla.
 - **Un muro solo** usa el tope de 0.66. Con `cortante.conjunto` su tope sube a 0.83 y aparece el chequeo
-  del conjunto. El muro es rectangular: αsh = 1.0.
+  del conjunto; los demás segmentos llevan αsh = 1.0.
+- **Cortante de la sección crítica:** `seccion_critica.Vu` va sin amplificar, como lo usa 18.10.6.2(b)(i).
+  Si supera el cortante de diseño ya amplificado, `INCOMPLETO`.
+
+**Datos**
+
 - **Fuera del alcance**, con veredicto `INCOMPLETO`: machones (hw/ℓw ≥ 2 con ℓw/bw ≤ 6, Tabla R18.10.1),
-  vigas de acople, muros con alas y prefabricados. La lista `no_comprueba` dice lo demás que no revisa.
+  vigas de acople y prefabricados. La lista `no_comprueba` dice lo demás que no revisa.
 - **Dato ausente o `null`:** el chequeo queda `INCOMPLETO`. Un número en otra unidad, un texto o una
   clave mal escrita dejan toda la salida `INCOMPLETO`, con el dato que falla.
-- **Datos externos con su fuente:** `c`, `Ve_no_lineal`, `omega_v`, la relación de flexocompresión y la
-  declaración de que Vn no es menor que el cortante asociado a Mn. Sin fuente, `INCOMPLETO`.
-- **Cortante de la sección crítica:** `seccion_critica.Vu` va sin amplificar, como lo usa 18.10.6.2(b)(i).
-  Si supera el cortante de diseño ya amplificado, `INCOMPLETO`: el guion revisa el muro con el cortante
-  de su sección crítica, no un segmento de otro nivel.
+- **Datos externos con su fuente:** `c`, `Ve_no_lineal`, `omega_v`, la relación de flexocompresión, la
+  declaración sobre el cortante asociado a Mn y, en un nivel, lo que pasó en la sección crítica.
 
 Un dato que se contradice con los demás tampoco aprueba (`muro_especial_coherencia.py`). Los topes
 marcados como cordura no son de norma:
@@ -214,31 +276,40 @@ marcados como cordura no son de norma:
 | Contraste | Regla |
 |---|---|
 | Alturas | hwcs y hu no pasan de la altura del muro entero; hn no es menor que hwcs. No se exige hn ≥ hw: el muro puede seguir bajo la base sísmica (ACI 318-25, capítulo 2, p. 21) |
-| Cuantías | ρℓ y ρt no pasan de lo que dan `db`, la separación y las capas, con 5 % de holgura. `db` es la barra distribuida mayor; sin ella no hay conformidad |
+| Cuantías | ρℓ y ρt declaradas, y la del ala, no pasan de lo que dan la barra, la separación, las capas y el espesor, con 5 % de holgura. Sin las dos barras no hay conformidad |
 | Borde | `rho_extremo` y `rho_borde` no son menores que ρℓ; `As_extremo_mm2` concuerda con `rho_extremo` en 0.15ℓw·bw |
-| Axial | Pu no pasa de Ag(0.85f'c + ρ·fy) ni Pu_min de −ρ·fy·Ag, con la mayor cuantía declarada (0.08 si faltan). Cordura: Pu no es menor que medio peso propio del muro |
-| Momento y cortante | Cordura: Mu/(Vu·hwcs) entre 0.05 y 2 |
+| Axial | Pu, Pu_min y el de cada combinación caben entre −ρ·fy·Ag y Ag(0.85f'c + ρ·fy), con la mayor cuantía declarada (0.08 si faltan) y el área con las alas. Cordura: Pu no es menor que medio peso propio sobre la sección. Ninguna combinación baja de Pu_min |
+| Momento y cortante | Cordura: Mu/(Vu·h) entre 0.05 y 2, con h la altura del muro sobre la sección revisada |
 | Eje neutro | c declarado no es menor que Pu/(0.85f'c·bw·β1), válido con armado simétrico y c < ℓw/2; c no pasa de ℓw |
-| Elemento de borde | b igual a bw (mayor es un bulbo: fuera del alcance); ℓbe y la longitud estribada hasta ℓw/2; núcleo con 20 mm de recubrimiento por cara y Ash/(s·bc) hasta 0.04 (cordura) |
+| Elemento de borde | b igual a bw (mayor, sin ala declarada, es un bulbo); ℓbe y la longitud estribada hasta ℓw/2; núcleo con 20 mm de recubrimiento por cara y Ash/(s·bc) hasta 0.04 (cordura); `ancho_en_ala` solo donde hay ala y sin pasar de ella |
+| Ala | Los dos vuelos se declaran; cordura: un vuelo entre 0 y 5 cm no vale. El espesor no pasa de ℓw/2. `seccion_rectangular = true` no admite alas |
+| Cotas y nivel | El nivel queda por encima del arranque y por debajo del tope; con `nivel` se declaran las dos cotas y Mu, Vu y Pu del nivel |
 | Amplificación | Ω0 no baja de 2.5 (tabla de sistemas de CDCRD T2 para muros especiales); Ωv declarado no baja de 1/0.9 |
 | Tracción axial | αc reducido también en los umbrales de cortante bajo; cada segmento del conjunto lleva su `Pu_min` |
 
-`tests/test_muro_especial_coherencia.py` recorre cada dato de seis muros (ausente, nulo, no finito, de
+`tests/test_muro_especial_coherencia.py` recorre cada dato de nueve muros (ausente, nulo, no finito, de
 otro signo y ×1000, ×100, ÷100, ÷1000) y fija la lista de los que pueden seguir en `CUMPLE`, con su motivo.
+`tests/test_muro_especial_compatibilidad.py` comprueba que seis entradas de la versión anterior dan las
+mismas filas; lo único que les falta ahora es la cota.
 
 Puntos que conviene consultar. Donde el resultado depende de ellos, el chequeo queda `INCOMPLETO` y la
 fila trae `lectura_favorable`:
 
 | Punto | Tratamiento |
 |---|---|
-| ACI 318-25 21.2.4.1 excluye del φ = 0.60 a los muros con Ωv ≥ 1.5 o con Ω0. CDCRD T5 5.5.5.1 no trae esa salvedad | No se elige: `CUMPLE` solo si pasa con 0.60, o si se declara con su fuente que Vn no es menor que el cortante asociado a Mn |
+| ACI 318-25 21.2.4.1 excluye del φ = 0.60 a los muros con Ωv ≥ 1.5 o con Ω0. CDCRD T5 5.5.5.1 no trae esa salvedad | No se elige: `CUMPLE` solo si pasa con 0.60, o si Vn no es menor que el cortante asociado a Mn |
+| CDCRD T5, Tabla 21 (p. 343) imprime 0.75 + 0.15(εt − εty)/0.003 en la transición también con estribos; ACI 318-25, Tabla 21.2.2 (p. 432), 0.65 + 0.25(εt − εty)/0.003. Y ACI 318-25 21.2.2.3 (p. 433) limita φ entre 0.1f'c·Ag y Pn,bal; el Código no lo trae | No se elige: la flexocompresión es `CUMPLE` solo si pasa con el φ de ACI 318-25 |
 | Cortante bajo: ACI 318-25 11.6.1 pone 0.5φαcλ√f'c·Acv; CDCRD T5 5.11.13.1 (p. 422), 0.042φαcλ√f'c·Acv | No se elige. Afecta a la reducción de ρt y a ℓw/3 y ℓw/5 |
 | La Ec. 18.10.6.2b sale impresa con un signo menos entre 1/50 y (ℓw/b)(c/b) | Se usa el producto, como en ACI 318-19 y como pide la deducción de R18.10.6.2; se avisa |
 | La Ec. 11.5.4.4 de la edición SI imprime 2 en vez de 0.17 | Con tracción axial neta se usa 0.17, como CDCRD T5 5.11.12.6.4 (p. 421); se avisa |
 | 18.10.2.1, 18.10.2.2 y 18.10.6.5 comparan «Vu» con un umbral | Se compara el cortante de diseño ya amplificado, que es lo exigente |
+| εty del acero de grado 420: 21.2.2.1 (p. 433) permite 0.002 | Se usa fy/Es = 0.0021, que es lo exigente |
+| Acero extremo en tracción sin barras concentradas en ese extremo | Se supone a 75 mm de la cara; con barras concentradas, en su centro |
 
-El cálculo está en `muro_especial_calculo.py`, sin lectura ni textos; la validación, en
-`muro_especial_entrada.py`; las filas, en `muro_especial_chequeos.py` y `muro_especial_borde.py`.
+El cálculo está en `muro_especial_calculo.py` y `muro_especial_seccion.py` (franjas, alas y φ), sin
+lectura ni textos; la validación, en `muro_especial_lectura.py`, `muro_especial_entrada.py` y
+`muro_especial_entrada_seccion.py`; las filas, en `muro_especial_chequeos.py`, `muro_especial_flexion.py`,
+`muro_especial_borde.py` y `muro_especial_extremos.py`.
 
 ## Límites y procedencia
 

@@ -4,7 +4,7 @@ import math
 import unittest
 from copy import deepcopy
 
-from base_muro import BASE, BAJO, con, estado, fila, vm
+from base_muro import BASE, BAJO, DOBLE_T, ELE, NIVEL, con, estado, fila, vm
 
 OTRO = {"id": "M2", "lw": 6.0, "bw": 0.30, "hw": 30.0, "rho_t": 0.00344, "Pu_min": 2500.0}
 # Variantes que recorren todos los bloques de la entrada; las cuatro dan CUMPLE.
@@ -17,12 +17,14 @@ CONJUNTO = con(cortante__conjunto={"Ve_total": 5469.92, "otros": [OTRO]})
 NO_LINEAL = con(cortante={"analisis": "no_lineal", "Ve_no_lineal": 2700.0,
                           "fuente_Ve": "analisis no lineal del ejemplo", "Vn_menor_que_cortante_de_Mn": False,
                           "fuente_Mn": "diagrama de interaccion del ejemplo"})
-# c por equilibrio = 1.2541 m: el elemento pasa a 0.68 m (minimo 0.654).
-EQUILIBRIO = con(borde={"metodo": "desplazamiento", "delta_u": 0.30,
+# c por equilibrio = 1.2541 m: el elemento pasa a 0.68 m (minimo 0.654). Con el acero declarado la flexocompresion
+# se calcula: phi Mn = 18 898 kN m con Pu_min, y el ejemplo baja Mu a 16 000 kN m.
+EQUILIBRIO = con({k: v for k, v in BASE.items() if k != "flexocompresion"}, seccion_critica__Mu=16000.0,
+                 borde={"metodo": "desplazamiento", "delta_u": 0.30,
                         "armado_para_c": {"As_extremo_mm2": 3000.0, "d_extremo": 0.30},
                         "elemento": dict(BASE["borde"]["elemento"], l_be=0.68, bc1=0.64)})
 VARIANTES = {"BASE": BASE, "BAJO": BAJO, "SIN": SIN, "CONJUNTO": CONJUNTO, "NO_LINEAL": NO_LINEAL,
-             "EQUILIBRIO": EQUILIBRIO}
+             "EQUILIBRIO": EQUILIBRIO, "ELE": ELE, "NIVEL": NIVEL, "DOBLE_T": DOBLE_T}
 
 
 def malformada(entrada, texto=""):
@@ -210,18 +212,26 @@ class TraccionAxial(unittest.TestCase):
 
 class Barrido(unittest.TestCase):
     """Cada dato de cada variante: ausente, nulo, no finito, de otro signo y fuera de escala."""
-    # Lo unico que puede seguir en CUMPLE, y por que. En BASE, CONJUNTO y EQUILIBRIO no hay mas que esto:
-    PUEDEN_FALTAR = {"id": "es una etiqueta", "otros.id": "es una etiqueta"}
+    # Lo unico que puede seguir en CUMPLE, y por que. En BASE y CONJUNTO no hay mas que esto:
+    PUEDEN_FALTAR = {"id": "es una etiqueta", "otros.id": "es una etiqueta", "combinaciones.id": "es una etiqueta",
+                     "refuerzo.rho_l": "se calcula con la barra, la separacion, las capas y el espesor",
+                     "refuerzo.rho_t": "se calcula con la barra, la separacion, las capas y el espesor"}
     OTRO_SIGNO = {
         "cortante.Vu_no_sismico": "el signo es el sentido del cortante; entra su valor absoluto",
         "seccion_critica.Pu_min": "en traccion se calcula con alfa_c reducido, y el muro bajo aun resiste",
+        "nivel.Pu_min": "lo mismo con el axial del nivel",
         "otros.Pu_min": "lo mismo en el otro segmento del conjunto",
+        "combinaciones.Mu": "el signo es el sentido; seccion_critica.Mu ya se aplica en los dos y es mayor o parecido",
     }
     FUERA_DE_ESCALA = {
-        "flexocompresion.dc": "es una razon: menor es mejor por definicion y no hay dato con que contrastarla",
+        "flexocompresion.dc": "es una razon: menor es mejor por definicion; sin acero declarado no hay con que "
+                              "contrastarla, y con el se contrasta con la calculada",
         "seccion_critica.Pu_min": "solo interviene si es traccion; una compresion menor o mayor no cambia nada",
+        "nivel.Pu_min": "lo mismo con el axial del nivel; la flexocompresion de esa variante es dato externo",
         "otros.Pu_min": "lo mismo en el otro segmento del conjunto",
         "otros.hw": "no cambia alfa_c: manda la razon hw/lw del muro entero, que es mayor (18.10.4.2)",
+        "combinaciones.Mu": "una combinacion solo anade demanda; queda la de seccion_critica.Mu en los dos sentidos",
+        "concentrado.x": "la barra del ala pasa de 0.15 m a la cara: sigue dentro del ala y el resultado no cambia",
     }
     # Datos que en esa variante no entran en ningun chequeo:
     NO_INTERVIENE = {
@@ -238,6 +248,21 @@ class Barrido(unittest.TestCase):
                 "sin_elemento.zona_critica": "la separacion cumple tambien en zona critica",
                 "borde.delta_u": "al bajar actua el piso de 0.005 y sigue sin hacer falta elemento, como antes"},
         "NO_LINEAL": {"muro.hn": "el cortante del Apendice A no lleva amplificacion dinamica"},
+        "EQUILIBRIO": {"cortante.Vn_menor_que_cortante_de_Mn": "con el acero declarado el cortante de Mn se calcula",
+                       "cortante.fuente_Mn": "con el acero declarado el cortante de Mn se calcula"},
+        "ELE": {"borde.delta_u": "al bajar actua el piso de 0.005 y el extremo 2 sigue pidiendo elemento, como antes",
+                "sin_elemento.zona_critica": "la separacion cumple tambien en zona critica"},
+        "NIVEL": {"alcance.continuo_base_a_tope": "en un nivel la necesidad de elemento sale de la seccion critica; "
+                                                  "las demas reglas se aplican como si fuera true",
+                  "alcance.seccion_critica_unica": "lo mismo",
+                  "borde.delta_u": "la necesidad de elemento sale de la seccion critica, no de la deriva",
+                  "muro.hu": "no hace falta elemento especial en el nivel",
+                  "cortante.Vn_menor_que_cortante_de_Mn": "cumple tambien con phi = 0.60",
+                  "seccion_critica.Pu_min": "de la seccion critica solo se usan Mu, Vu y Pu"},
+        "DOBLE_T": {"alcance.continuo_base_a_tope": "hw/lw < 2 y metodo por esfuerzo",
+                    "alcance.seccion_critica_unica": "hw/lw < 2 y metodo por esfuerzo",
+                    "muro.hn": "con hwcs/lw < 2 no hay amplificacion dinamica",
+                    "muro.hu": "no hace falta elemento especial"},
     }
 
     def hojas(self, objeto, ruta=()):
@@ -293,8 +318,8 @@ class Barrido(unittest.TestCase):
                         usados.add((etiqueta, nombre))
                     else:
                         sobran.append((etiqueta, nombre, clase, nuevo))
-        self.assertGreater(probados, 1500)
-        self.assertEqual(sobran, [])
+        self.assertGreater(probados, 3000)
+        self.assertEqual(sobran, [], "\n".join(map(str, sobran)))
         # La lista no lleva entradas de mas.
         declarados = {(clase, nombre) for clase, lista in permitidos.items() for nombre in lista}
         declarados |= {(etiqueta, nombre) for etiqueta, lista in self.NO_INTERVIENE.items() for nombre in lista}
@@ -313,9 +338,16 @@ class Barrido(unittest.TestCase):
                 elif isinstance(valor, str) and ruta[-1] != "id" and self.nombre(ruta) not in self.NO_INTERVIENE.get(etiqueta, {}):
                     self.assertNotEqual(vm.verificar(self.cambiar(variante, ruta, "  "))["veredicto"], "CUMPLE", ruta)
         # continuo/unica en el muro bajo no intervienen (hw/lw < 2 y metodo por esfuerzo), y ese muro
-        # resiste tambien con phi = 0.60.
+        # resiste tambien con phi = 0.60. El nivel de NIVEL queda fuera de la altura confinada: alli no hace
+        # falta elemento especial lo haya pedido o no la seccion critica.
         self.assertEqual(siguen - {"sin_elemento.zona_critica", "alcance.continuo_base_a_tope",
-                                   "alcance.seccion_critica_unica", "cortante.Vn_menor_que_cortante_de_Mn"}, set())
+                                   "alcance.seccion_critica_unica", "cortante.Vn_menor_que_cortante_de_Mn",
+                                   "nivel.elemento_especial_en_seccion_critica"}, set())
+        dentro = con(NIVEL, nivel__cota=3.0, nivel__Mu=24000.0, nivel__Vu=1400.0, cortante__VuEh=1400.0,
+                     borde=dict(BASE["borde"]))
+        self.assertEqual(vm.verificar(dentro)["veredicto"], "CUMPLE")
+        self.assertNotEqual(vm.verificar(con(dentro, nivel__elemento_especial_en_seccion_critica=False))["veredicto"],
+                            "CUMPLE")
         self.assertNotEqual(vm.verificar(con(cortante__Vn_menor_que_cortante_de_Mn=True))["veredicto"], "CUMPLE")
         for clave in ("continuo_base_a_tope", "seccion_critica_unica"):
             self.assertNotEqual(vm.verificar(con(**{"alcance__" + clave: False}))["veredicto"], "CUMPLE")

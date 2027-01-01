@@ -283,12 +283,18 @@ class RefuerzoDistribuido(unittest.TestCase):
         self.assertEqual(estado(con(materiales__fy=690.0, materiales__fc=35.0), "Resistencia minima del concreto"), "CUMPLE")
 
     def test_datos_ausentes_quedan_incompletos(self):
-        for clave, nombre in (("rho_l", "Cuantia longitudinal distribuida"), ("rho_t", "Cuantia transversal distribuida"),
-                              ("s_l", "Separacion del refuerzo longitudinal"), ("s_t", "Separacion del refuerzo transversal"),
+        for clave, nombre in (("s_l", "Separacion del refuerzo longitudinal"), ("s_t", "Separacion del refuerzo transversal"),
                               ("capas", "Capas de refuerzo")):
             r = vm.verificar(con(**{"refuerzo__" + clave: None}))
             self.assertEqual(fila(r, nombre)["estado"], "INCOMPLETO", clave)
             self.assertNotEqual(r["veredicto"], "CUMPLE", clave)
+        # La cuantia ausente se calcula con la barra, la separacion, las capas y el espesor; sin barra, no hay cuantia.
+        for clave, nombre in (("rho_l", "Cuantia longitudinal distribuida"), ("rho_t", "Cuantia transversal distribuida")):
+            c = fila(vm.verificar(con(**{"refuerzo__" + clave: None})), nombre)
+            self.assertAlmostEqual(c["capacidad"], 2 * 126.677 / (300.0 * 250.0), places=6)
+            self.assertIn("calculada", c["origen"])
+            r = vm.verificar(con(**{"refuerzo__" + clave: None, "refuerzo__db": None}))
+            self.assertEqual(fila(r, nombre)["estado"], "INCOMPLETO", clave)
 
 
 if __name__ == "__main__":

@@ -79,6 +79,14 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
 - `verificacion_muro_especial.py`: muro estructural especial vaciado en sitio según ACI 318-25 18.10,
   al que remite el Volumen I, Título 5, 5.15.7.1: refuerzo distribuido, cortante amplificado con hn en
   pies, topes de resistencia y elementos de borde. Aún no está en `cdcrd_verificar`.
+- `verificacion_muro_especial.py` calcula la flexocompresión y admite muros con ala (L, T, C, I en la
+  dirección del alma): φMn por franjas con el Pu de cada combinación y en los dos sentidos del
+  momento, eje neutro de cada extremo, ancho efectivo del ala, αsh y reglas de borde con ala
+  comprimida. El cortante asociado a Mn se calcula y decide φ. Pide la cota donde arranca el muro y
+  la cota de las fuerzas, y si no coinciden no aprueba. Las cuantías salen de la barra, la
+  separación, las capas y el espesor, con barra distinta en cada dirección. Con `nivel` se revisa
+  una sección por encima de la crítica. Ejemplo nuevo: `ejemplos/muro_especial_ala.json`.
+  Cambio de entrada: sin `muro.cota_arranque` y `seccion_critica.cota` el veredicto es `INCOMPLETO`.
 - Cuatro verificaciones nuevas en `calculo/verificaciones`, con entrada en JSON o CSV y salida en
   JSON o texto; cada límite cita su cláusula y la página del PDF oficial:
   - `verificacion_evacuacion.py`: ocupantes, número y capacidad de salidas, anchos y recorridos
