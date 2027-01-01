@@ -230,7 +230,7 @@ def nominal(pn, sec):
     bajo, alto = sec["lw"] * 1e-6, sec["lw"] * 1e3
     if evaluar(bajo, sec)[0] > pn or evaluar(alto, sec)[0] < pn:
         return None
-    c = _biseccion(lambda x: evaluar(x, sec)[0] - pn, bajo, alto, 200)
+    c = _biseccion(lambda x: evaluar(x, sec)[0] - pn, bajo, alto, 90)     # a los 70 pasos ya no cambia el ultimo bit
     return {"c": c, "Mn": evaluar(c, sec)[1], "et": deformacion_traccion(c, sec["dt"])}
 
 
@@ -261,10 +261,61 @@ def de_diseno(pu, sec, lectura):
     return mejor
 
 
-@lru_cache(maxsize=4096)
+@lru_cache(maxsize=256)
+def _seccion_en_cache(lista_piezas, barras, fc, fy, lw, dt, franjas):
+    return seccion(lista_piezas, barras, fc, fy, lw, dt, franjas)
+
+
+@lru_cache(maxsize=8192)
+def _resolver_axial(lista_piezas, barras, fc, fy, lw, dt, pu, franjas):
+    sec = _seccion_en_cache(lista_piezas, barras, fc, fy, lw, dt, franjas)
+    return {"pu": pu, "nominal": nominal(pu, sec), "aci": de_diseno(pu, sec, "aci"),
+            "codigo": de_diseno(pu, sec, "codigo")}
+
+
 def resolver(lista_piezas, barras, fc, fy, lw, dt, axiales, franjas=FRANJAS):
     """Resuelve un sentido para cada axial de `axiales` (N). Devuelve una tupla de diccionarios con
-    el punto nominal y el de diseno en las dos lecturas de phi. Pura: se guarda en cache."""
-    sec = seccion(lista_piezas, barras, fc, fy, lw, dt, franjas)
-    return tuple({"pu": pu, "nominal": nominal(pu, sec), "aci": de_diseno(pu, sec, "aci"),
-                  "codigo": de_diseno(pu, sec, "codigo")} for pu in axiales)
+    el punto nominal y el de diseno en las dos lecturas de phi. Pura: cada axial se guarda en cache."""
+    return tuple(_resolver_axial(lista_piezas, barras, fc, fy, lw, dt, pu, franjas) for pu in axiales)
+
+
+# --- 21.2.4.1: factor del sismo con que la seccion llega a Mn -------------------------
+
+LAMBDA_PUNTOS = 96               # valores de c con que se busca el primer cruce con la curva nominal
+
+
+def lambda_axial_fijo(mn, m_g, m_e):
+    """Factor del momento sismico con que M_g + lambda M_E llega a Mn, con el axial de la combinacion fijo.
+
+    Todo en el sentido del sismo: m_e > 0 y mn y m_g con ese signo. Es la lectura de 21.2.4.1 (p. 435):
+    Mn se calcula con el axial mayorado de la combinacion.
+    """
+    return (mn - m_g) / m_e
+
+
+@lru_cache(maxsize=4096)
+def lambda_axial_creciente(lista_piezas, barras, fc, fy, lw, dt, c_inicial, p_g, p_e, m_g, m_e, franjas=FRANJAS):
+    """Contraste, no de norma: el axial crece con el sismo, P = p_g + lambda p_e y M = m_g + lambda m_e.
+
+    Devuelve la primera lambda >= 1 en que ese punto toca la curva nominal del sentido, recorriendo la curva
+    desde el eje neutro de la combinacion (c_inicial, donde lambda = 1) hacia donde lambda crece; None si la
+    combinacion ya esta fuera de la curva o si no hay cruce. Con p_e = 0 no se usa: vale lambda_axial_fijo.
+    """
+    sec = _seccion_en_cache(lista_piezas, barras, fc, fy, lw, dt, franjas)
+
+    def exceso(c):                                  # >= 0 mientras el punto de la recta queda dentro de la curva
+        axial, momento = evaluar(c, sec)
+        return momento - (m_g + (axial - p_g) / p_e * m_e)
+
+    if exceso(c_inicial) < -1e-9 * abs(m_e):
+        return None
+    limite = lw * 1e3 if p_e > 0.0 else lw * 1e-6   # el axial crece con c
+    razon = (limite / c_inicial) ** (1.0 / (LAMBDA_PUNTOS - 1))
+    anterior = c_inicial
+    for i in range(1, LAMBDA_PUNTOS):
+        c = c_inicial * razon ** i
+        if exceso(c) < 0.0:
+            raiz = _biseccion(lambda x: -exceso(x), anterior, c, 60)
+            return (evaluar(raiz, sec)[0] - p_g) / p_e
+        anterior = c
+    return None

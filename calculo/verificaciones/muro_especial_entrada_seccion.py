@@ -75,8 +75,16 @@ def _combinaciones(critica):
         return None
     if not brutas:
         raise EntradaInvalida("seccion_critica.combinaciones no puede ser una lista vacia")
-    return [{"id": b.get("id"), "Pu": numero(b, "Pu", "libre", obligatorio=True),
-             "Mu": numero(b, "Mu", "libre", obligatorio=True)} for b in brutas]
+    leidas = []
+    for b in brutas:
+        comb = {"id": b.get("id"), "Pu": numero(b, "Pu", "libre", obligatorio=True),
+                "Mu": numero(b, "Mu", "libre", obligatorio=True),
+                **{clave: numero(b, clave, "libre") for clave in ("Mu_Eh", "Pu_Eh", "Vu", "Vu_Eh")}}
+        partes = [comb[clave] is not None for clave in ("Mu_Eh", "Pu_Eh", "Vu", "Vu_Eh")]
+        if any(partes) and not all(partes):
+            raise EntradaInvalida("en una combinacion, Mu_Eh, Pu_Eh, Vu y Vu_Eh van juntos o no va ninguno")
+        leidas.append(comb)
+    return leidas
 
 
 def leer_cotas_y_nivel(e, muro, critica, v):

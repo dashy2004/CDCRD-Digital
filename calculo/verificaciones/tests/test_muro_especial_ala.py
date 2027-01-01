@@ -15,7 +15,8 @@ def girado(e):
                     "concentrado": [{"x": lw - b["x"], "As_mm2": b["As_mm2"]} for b in e["seccion"]["concentrado"]]}
     g["borde"]["extremo_1"], g["borde"]["extremo_2"] = e["borde"]["extremo_2"], e["borde"]["extremo_1"]
     for comb in g["seccion_critica"]["combinaciones"]:
-        comb["Mu"] = -comb["Mu"]
+        for clave in ("Mu", "Mu_Eh", "Vu", "Vu_Eh"):                  # los axiales no cambian de signo
+            comb[clave] = -comb[clave]
     return g
 
 
@@ -119,6 +120,8 @@ class EjeNeutroPorExtremo(unittest.TestCase):
                 for clave in ("phiMn_kNm", "phi", "c_m", "et", "Mn_kNm"):
                     self.assertAlmostEqual(caso[clave], otro[clave], places=3, msg=clave)
         self.assertAlmostEqual(fila(self.r, "Flexocompresion")["ratio"], fila(g, "Flexocompresion")["ratio"], places=5)
+        for clave in ("cortante_de_Mn_kN", "cortante_de_Mn_contraste_kN"):
+            self.assertAlmostEqual(self.r["cortante"][clave], g["cortante"][clave], places=2)
 
     def test_al_achicar_el_ala_se_llega_al_muro_rectangular(self):
         # El limite de ancho cero esta en test_muro_especial_seccion; aqui, con el vuelo minimo admitido (5 cm).

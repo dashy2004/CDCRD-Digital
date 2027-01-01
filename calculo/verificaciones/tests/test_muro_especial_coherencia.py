@@ -4,7 +4,7 @@ import math
 import unittest
 from copy import deepcopy
 
-from base_muro import BASE, BAJO, DOBLE_T, ELE, ELE_REF, NIVEL, con, estado, fila, vm
+from base_muro import BASE, BAJO, DOBLE_T, ELE, ELE_115, ELE_REF, NIVEL, con, estado, fila, vm
 
 OTRO = {"id": "M2", "lw": 6.0, "bw": 0.30, "hw": 30.0, "rho_t": 0.00344, "Pu_min": 2500.0}
 # Variantes que recorren todos los bloques de la entrada; las cuatro dan CUMPLE.
@@ -24,7 +24,7 @@ EQUILIBRIO = con({k: v for k, v in BASE.items() if k != "flexocompresion"}, secc
                         "armado_para_c": {"As_extremo_mm2": 3000.0, "d_extremo": 0.30},
                         "elemento": dict(BASE["borde"]["elemento"], l_be=0.68, bc1=0.64)})
 VARIANTES = {"BASE": BASE, "BAJO": BAJO, "SIN": SIN, "CONJUNTO": CONJUNTO, "NO_LINEAL": NO_LINEAL,
-             "EQUILIBRIO": EQUILIBRIO, "ELE": ELE, "ELE_REF": ELE_REF, "NIVEL": NIVEL, "DOBLE_T": DOBLE_T}
+             "EQUILIBRIO": EQUILIBRIO, "ELE": ELE, "ELE_REF": ELE_REF, "ELE_115": ELE_115, "NIVEL": NIVEL, "DOBLE_T": DOBLE_T}
 
 
 def malformada(entrada, texto=""):
@@ -223,8 +223,18 @@ class Barrido(unittest.TestCase):
         "seccion_critica.Pu_min": "en traccion se calcula con alfa_c reducido, y el muro bajo aun resiste",
         "nivel.Pu_min": "lo mismo con el axial del nivel",
         "otros.Pu_min": "lo mismo en el otro segmento del conjunto",
+        "combinaciones.Pu_Eh": "el analisis espectral da el axial sismico sin signo y las combinaciones lo llevan con "
+                               "los dos: ningun signo contradice a los demas datos",
+        "combinaciones.Vu": "V_g = Vu - Vu_Eh entra en valor absoluto: un Vu de otro signo solo sube el cortante "
+                            "asociado a Mn; en ELE_115, que solo cumple con 0.75, deja de aprobar",
     }
     FUERA_DE_ESCALA = {
+        "combinaciones.Mu_Eh": "a la baja M_E queda casi nulo: phi = 0.60 con aviso, y estos muros cumplen con 0.60; "
+                               "al alza lo para la cordura de diez veces el mayor momento",
+        "combinaciones.Pu_Eh": "a la baja no hay dato con que contrastarlo (un muro aislado no toma axial sismico); "
+                               "al alza lo para la diferencia entre el mayor y el menor Pu",
+        "combinaciones.Vu": "V_g entra en valor absoluto: un Vu de otra escala solo sube el cortante asociado a Mn",
+
         "flexocompresion.dc": "es una razon: menor es mejor por definicion; sin acero declarado no hay con que "
                               "contrastarla, y con el se contrasta con la calculada",
         "seccion_critica.Pu_min": "solo interviene si es traccion; una compresion menor o mayor no cambia nada",
@@ -248,11 +258,10 @@ class Barrido(unittest.TestCase):
                 "sin_elemento.zona_critica": "la separacion cumple tambien en zona critica",
                 "borde.delta_u": "al bajar actua el piso de 0.005 y sigue sin hacer falta elemento, como antes"},
         "NO_LINEAL": {"muro.hn": "el cortante del Apendice A no lleva amplificacion dinamica"},
-        "EQUILIBRIO": {"cortante.Vn_menor_que_cortante_de_Mn": "con el acero declarado el cortante de Mn se calcula",
-                       "cortante.fuente_Mn": "con el acero declarado el cortante de Mn se calcula"},
         "ELE": {"borde.delta_u": "al bajar actua el piso de 0.005 y el extremo 2 sigue pidiendo elemento, como antes",
                 "sin_elemento.zona_critica": "la separacion cumple tambien en zona critica"},
         "ELE_REF": {"borde.delta_u": "como en ELE", "sin_elemento.zona_critica": "como en ELE"},
+        "ELE_115": {"borde.delta_u": "como en ELE", "sin_elemento.zona_critica": "como en ELE"},
         "NIVEL": {"alcance.continuo_base_a_tope": "en un nivel la necesidad de elemento sale de la seccion critica; "
                                                   "las demas reglas se aplican como si fuera true",
                   "alcance.seccion_critica_unica": "lo mismo",
@@ -260,7 +269,9 @@ class Barrido(unittest.TestCase):
                   "muro.hu": "no hace falta elemento especial en el nivel",
                   "cortante.Vn_menor_que_cortante_de_Mn": "cumple tambien con phi = 0.60",
                   "seccion_critica.Pu_min": "de la seccion critica solo se usan Mu, Vu y Pu"},
-        "DOBLE_T": {"alcance.continuo_base_a_tope": "hw/lw < 2 y metodo por esfuerzo",
+        "DOBLE_T": {"seccion_critica.Mu": "con combinaciones la flexocompresion y el esfuerzo salen de ellas, y sin "
+                                          "elemento especial Mu no se usa",
+                    "alcance.continuo_base_a_tope": "hw/lw < 2 y metodo por esfuerzo",
                     "alcance.seccion_critica_unica": "hw/lw < 2 y metodo por esfuerzo",
                     "muro.hn": "con hwcs/lw < 2 no hay amplificacion dinamica",
                     "muro.hu": "no hace falta elemento especial"},

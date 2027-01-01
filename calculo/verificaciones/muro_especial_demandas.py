@@ -45,32 +45,32 @@ def demandas(v, excentricidad):
     return lista
 
 
-def discordancia(v):
-    """Motivo por el que las combinaciones no concuerdan con seccion_critica, o None. Todo en el eje de referencia.
+def discordancia(v, lista):
+    """Motivo por el que las combinaciones no concuerdan con seccion_critica, o None. `lista` son sus demandas.
 
-    Las combinaciones sustituyen a seccion_critica.Mu en la flexocompresion: tienen que traer los dos signos
-    y envolver el momento y los axiales de seccion_critica; si no, alguna combinacion falta o esta mal.
+    Las combinaciones sustituyen a seccion_critica.Mu en la flexocompresion: tienen que cubrir los dos
+    sentidos y envolver el momento y los axiales de seccion_critica; si no, alguna falta o esta mal.
+    El sentido y la proporcion entre sentidos se miran en el centroide, que no depende del eje declarado.
     """
     combinaciones = v["combinaciones"]
     if combinaciones is None:
         return None
-    por_signo = {1: [abs(c["Mu"]) for c in combinaciones if c["Mu"] >= 0.0],
-                 2: [abs(c["Mu"]) for c in combinaciones if c["Mu"] < 0.0]}
-    for sentido, momentos in por_signo.items():
+    por_sentido = {s: [abs(d["Mu_centroide"]) for d in lista if d["sentido"] == s] for s in (1, 2)}
+    for sentido, momentos in por_sentido.items():
         if not momentos:
-            return ("seccion_critica.combinaciones no trae ninguna con Mu %s: el sismo se invierte y hacen falta "
-                    "los dos sentidos" % ("positivo (extremo 1 comprimido)" if sentido == 1 else
-                                          "negativo (extremo 2 comprimido)"))
+            return ("seccion_critica.combinaciones no trae ninguna que comprima el extremo %d: el sismo se "
+                    "invierte y hacen falta los dos sentidos" % sentido)
+    mayor = max(por_sentido[1] + por_sentido[2])
+    for sentido, momentos in por_sentido.items():
+        if max(momentos) < SENTIDO_MINIMO * mayor:
+            return ("el mayor momento de las combinaciones que comprimen el extremo %d (%.1f kN m en el centroide) "
+                    "no llega a %g del mayor de todas (%.1f kN m): revise esa combinacion"
+                    % (sentido, max(momentos), SENTIDO_MINIMO, mayor))
     if v["Mu"] is not None:
-        mayor = max(por_signo[1] + por_signo[2])
-        if mayor < v["Mu"] * (1.0 - CONCORDANCIA):
+        declarado = max(abs(c["Mu"]) for c in combinaciones)
+        if declarado < v["Mu"] * (1.0 - CONCORDANCIA):
             return ("el mayor |Mu| de las combinaciones (%g kN m) queda por debajo de seccion_critica.Mu (%g kN m): "
-                    "no concuerdan" % (mayor, v["Mu"]))
-        for sentido, momentos in por_signo.items():
-            if max(momentos) < SENTIDO_MINIMO * v["Mu"]:
-                return ("el mayor |Mu| de las combinaciones que comprimen el extremo %d (%g kN m) no llega a %g de "
-                        "seccion_critica.Mu (%g kN m): revise esa combinacion" % (sentido, max(momentos),
-                                                                                 SENTIDO_MINIMO, v["Mu"]))
+                    "no concuerdan" % (declarado, v["Mu"]))
     axiales = [c["Pu"] for c in combinaciones]
     if v["Pu"] is not None and max(axiales) < v["Pu"] - CONCORDANCIA * abs(v["Pu"]):
         return ("el mayor Pu de las combinaciones (%g kN) queda por debajo de seccion_critica.Pu (%g kN): "
@@ -81,16 +81,12 @@ def discordancia(v):
     return None
 
 
-def extremos_del_momento(mu, axiales, excentricidad):
-    """(mayor, menor) de |Mu| en el centroide, con Mu en los dos sentidos y cada axial; menor es None si
-    el traslado le cambia el signo. Con excentricidad cero, (mu, mu)."""
-    if mu is None:
-        return None, None
+def mayor_momento(mu, axiales, excentricidad):
+    """Mayor |Mu| en el centroide con Mu, sin signo, en los dos sentidos y cada axial. Con excentricidad cero, mu."""
     axiales = [p for p in axiales if p is not None]
-    if excentricidad == 0.0 or not axiales:
-        return mu, mu
-    valores = [trasladar(signo * mu, pu, excentricidad) * signo for pu in axiales for signo in (1.0, -1.0)]
-    return max(abs(x) for x in valores), (min(valores) if min(valores) > 0.0 else None)
+    if mu is None or excentricidad == 0.0 or not axiales:
+        return mu
+    return max(abs(trasladar(signo * mu, pu, excentricidad)) for pu in axiales for signo in (1.0, -1.0))
 
 
 def preparar(v, k, m):
@@ -106,7 +102,11 @@ def preparar(v, k, m):
                 m["excentricidad"] = 0.0
         m["supuesto_centroide"] = referencia is None and m["asimetrica"]
     m["demandas"] = demandas(v, m["excentricidad"])
-    m["Mu_mayor"], m["Mu_menor"] = extremos_del_momento(v["Mu"], [v["Pu"], v["Pu_min"]], m["excentricidad"])
+    # Momento de 18.10.6.2(b)(i): con combinaciones, el mayor de ellas en el centroide, que no depende del eje.
+    if v["combinaciones"] is not None and v["Mu"] is not None:
+        m["Mu_mayor"] = max(abs(d["Mu_centroide"]) for d in m["demandas"])
+    else:
+        m["Mu_mayor"] = mayor_momento(v["Mu"], [v["Pu"], v["Pu_min"]], m["excentricidad"])
     return m
 
 
@@ -123,8 +123,7 @@ def avisos(v, m):
     texto = ("Los momentos se trasladan del eje x = %.3f m al centroide, x = %.3f m: M = M_ref + Pu x (%.3f m), con "
              "Mu positivo si comprime el extremo 1." % (v["x_referencia"], m["xg"], m["excentricidad"]))
     if v["Mu"] is not None and m["Mu_mayor"] is not None:
-        texto += (" seccion_critica.Mu = %g kN m se aplica en los dos sentidos: la altura confinada usa el mayor "
-                  "trasladado (%.1f kN m) y el cortante asociado a Mn, el menor (%s)."
-                  % (v["Mu"], m["Mu_mayor"], "no se calcula: el traslado le cambia el signo"
-                     if m["Mu_menor"] is None else "%.1f kN m" % m["Mu_menor"]))
+        texto += (" La altura confinada usa %.1f kN m, %s." % (m["Mu_mayor"], "el mayor de las combinaciones en el "
+                  "centroide" if v["combinaciones"] is not None else "seccion_critica.Mu trasladado en los dos "
+                  "sentidos: sin combinaciones con signo depende del eje declarado"))
     return [texto]

@@ -92,6 +92,10 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
   sentido queda `INCOMPLETO`. `seccion_critica.x_referencia_momentos` traslada los momentos al
   centroide con cada axial. La salida trae cada demanda con su excentricidad y su momento trasladado,
   y avisa si la necesidad de elemento de borde se decide por menos de 5 %.
+- `verificacion_muro_especial.py`: el cortante asociado a Mn se calcula caso por caso, con la parte
+  sísmica de cada combinación (`Mu_Eh`, `Pu_Eh`, `Vu`, `Vu_Eh`) escalada hasta Mn y el axial de la
+  combinación fijo; ya no depende del eje de los momentos. Sin esa separación no se calcula. Lleva un
+  contraste con el axial creciendo con el sismo, que solo puede bajar φ a 0.60.
 - Cuatro verificaciones nuevas en `calculo/verificaciones`, con entrada en JSON o CSV y salida en
   JSON o texto; cada límite cita su cláusula y la página del PDF oficial:
   - `verificacion_evacuacion.py`: ocupantes, número y capacidad de salidas, anchos y recorridos

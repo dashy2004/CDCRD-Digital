@@ -282,46 +282,5 @@ class CuantiasCalculadas(unittest.TestCase):
         self.assertIn("ala_1", vm.verificar(mala)["chequeos"][0]["motivo"])
 
 
-class CortanteAsociadoAMn(unittest.TestCase):
-    def test_se_calcula_con_el_mayor_mn_y_la_relacion_mu_vu(self):
-        # 21.2.4.1: el mayor Mn con los axiales mayorados de las combinaciones con sismo, 48 986.98 kN m
-        # (sentido 2, Pu = 7000 kN). Cortante asociado: Mn Vu/Mu = 48 986.98 x 1500/30000 = 2449.35 kN.
-        r = vm.verificar(ELE)
-        self.assertAlmostEqual(r["cortante"]["cortante_de_Mn_kN"], r["seccion"]["Mn_max_kNm"] * 1500.0 / 30000.0, places=2)
-        self.assertAlmostEqual(r["cortante"]["cortante_de_Mn_kN"], 2449.349, places=2)
-        # Vn = 4811 kN no es menor: phi = 0.75 sin declarar nada.
-        self.assertEqual((r["cortante"]["phi_exigente"], r["cortante"]["phi_favorable"]), (0.75, 0.75))
-
-    def test_muro_bajo_controlado_por_cortante(self):
-        # Doble T de 6 m de altura: cortante de Mn = 24 331 x 1200/4000 = 7299 kN > Vn = 6051 kN: phi = 0.60.
-        r = vm.verificar(DOBLE_T)
-        self.assertAlmostEqual(r["cortante"]["cortante_de_Mn_kN"], 7299.41, places=1)
-        self.assertEqual((r["cortante"]["phi_exigente"], r["cortante"]["phi_favorable"]), (0.6, 0.6))
-        # 0.60 x 6050.8 = 3630.5 kN: a los dos lados.
-        self.assertEqual(estado(con(DOBLE_T, cortante__VuEh=3600.0, seccion_critica__Vu=3600.0,
-                                    seccion_critica__Mu=12000.0), "Resistencia al cortante del segmento"), "CUMPLE")
-        self.assertEqual(estado(con(DOBLE_T, cortante__VuEh=3700.0, seccion_critica__Vu=3700.0,
-                                    seccion_critica__Mu=12400.0), "Resistencia al cortante del segmento"), "NO CUMPLE")
-
-    def test_si_se_declara_y_no_concuerda_vale_lo_exigente(self):
-        declarado = con(DOBLE_T, cortante__Vn_menor_que_cortante_de_Mn=False, cortante__fuente_Mn="programa")
-        r = vm.verificar(declarado)
-        self.assertEqual(r["cortante"]["phi_exigente"], 0.6)
-        self.assertTrue(any("no concuerdan" in a for a in r["avisos"]))
-        al_reves = con(ELE, cortante__Vn_menor_que_cortante_de_Mn=True)
-        r = vm.verificar(al_reves)
-        self.assertEqual(r["cortante"]["phi_exigente"], 0.6)
-        self.assertTrue(any("no concuerdan" in a for a in r["avisos"]))
-        igual = con(ELE, cortante__Vn_menor_que_cortante_de_Mn=False)       # concuerda: ni aviso ni fuente
-        r = vm.verificar(igual)
-        self.assertEqual(r["veredicto"], "CUMPLE")
-        self.assertFalse(any("no concuerdan" in a for a in r["avisos"]))
-
-    def test_sin_acero_declarado_sigue_siendo_un_dato(self):
-        self.assertIsNone(vm.verificar(BASE)["cortante"]["cortante_de_Mn_kN"])
-        sin = con(cortante__Vn_menor_que_cortante_de_Mn=None)
-        self.assertEqual(vm.verificar(sin)["cortante"]["phi_exigente"], 0.6)
-
-
 if __name__ == "__main__":
     unittest.main()

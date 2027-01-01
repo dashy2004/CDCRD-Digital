@@ -49,7 +49,7 @@ CLAVES = {
     "conjunto": {"Ve_total", "otros"},
     "otros": {"id", "lw", "bw", "hw", "rho_t", "Pu_min"},
     "seccion_critica": {"cota", "Mu", "Vu", "Pu", "Pu_min", "combinaciones", "x_referencia_momentos"},
-    "combinaciones": {"id", "Pu", "Mu"},
+    "combinaciones": {"id", "Pu", "Mu", "Mu_Eh", "Pu_Eh", "Vu", "Vu_Eh"},
     "nivel": {"cota", "Mu", "Vu", "Pu", "Pu_min", "elemento_especial_en_seccion_critica", "fuente"},
     "borde": {"metodo", "delta_u", "c", "fuente_c", "armado_para_c", "elemento", "sin_elemento", "extremo_1",
               "extremo_2"},

@@ -44,9 +44,9 @@ class EjeDeReferencia(unittest.TestCase):
         self.assertEqual(c["detalle"]["Mu_declarado_kNm"], 5000.0)
         demandas = {(d["origen"], d["sentido"]): d["Mu_centroide_kNm"] for d in r["seccion"]["demandas"]}
         self.assertAlmostEqual(demandas[("Pu", 2)], -3937.482, places=2)
-        # Cortante asociado a Mn con el menor momento: Mn Vu/Mu = Mn x 400/3937.48.
-        self.assertAlmostEqual(r["cortante"]["cortante_de_Mn_kN"], r["seccion"]["Mn_max_kNm"] * 400.0 / 3937.4825, places=2)
-        self.assertTrue(any("1.500 m" in a and "6062.5" in a and "3937.5" in a for a in r["avisos"]))
+        # Sin combinaciones con su parte sismica el cortante asociado a Mn no se calcula.
+        self.assertIsNone(r["cortante"]["cortante_de_Mn_kN"])
+        self.assertTrue(any("1.500 m" in a and "6062.5" in a and "depende del eje" in a for a in r["avisos"]))
 
     def test_rectangular_con_el_eje_en_el_centro_no_cambia(self):
         for base in (BASE, A_MANO):
@@ -88,8 +88,12 @@ class EjeDeReferencia(unittest.TestCase):
         r = vm.verificar(e)
         c = fila(r, "Borde: altura confinada [extremo 2]")
         self.assertAlmostEqual(c["demanda"], (40000.0 + 7000.0 * 0.838235) / (4 * 1500.0), places=3)
-        self.assertAlmostEqual(r["cortante"]["cortante_de_Mn_kN"],
-                               r["seccion"]["Mn_max_kNm"] * 1500.0 / (40000.0 - 7000.0 * 0.838235), places=2)
+        # Con combinaciones, el mayor momento de ellas en el centroide, que no depende del eje: 31 000 kN m.
+        alto = con(ELE_REF, cortante__VuEh=1000.0, seccion_critica__Vu=1000.0)
+        for comb in alto["seccion_critica"]["combinaciones"]:
+            comb["Vu"], comb["Vu_Eh"] = comb["Vu"] / 1.5, comb["Vu_Eh"] / 1.5
+        c = fila(vm.verificar(alto), "Borde: altura confinada [extremo 2]")
+        self.assertAlmostEqual(c["demanda"], 31000.0 / (4 * 1000.0), places=6)
 
     def test_eje_fuera_del_muro(self):
         r = vm.verificar(con(ELE, seccion_critica__x_referencia_momentos=6.5))

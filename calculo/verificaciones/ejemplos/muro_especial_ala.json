@@ -11,8 +11,11 @@
   },
   "cortante": {"analisis": "lineal", "VuEh": 1500.0, "Vu_no_sismico": 0.0},
   "seccion_critica": {"cota": -1.5, "Mu": 30000.0, "Vu": 1500.0, "Pu": 7000.0, "Pu_min": 3000.0,
-                      "combinaciones": [{"id": "1.2D + L + E, ala comprimida", "Pu": 7000.0, "Mu": 28000.0},
-                                        {"id": "0.9D - E, ala traccionada", "Pu": 3000.0, "Mu": -31000.0}]},
+                      "combinaciones": [
+                        {"id": "1.2D + L + E, ala comprimida", "Pu": 7000.0, "Mu": 28000.0,
+                         "Mu_Eh": 29500.0, "Pu_Eh": 1500.0, "Vu": 1500.0, "Vu_Eh": 1500.0},
+                        {"id": "0.9D - E, ala traccionada", "Pu": 3000.0, "Mu": -31000.0,
+                         "Mu_Eh": -30000.0, "Pu_Eh": -1500.0, "Vu": -1500.0, "Vu_Eh": -1500.0}]},
   "borde": {"metodo": "desplazamiento", "delta_u": 0.30,
             "extremo_1": {"sin_elemento": {"ganchos_o_estribos_U": true, "rho_borde": 0.012, "s_borde": 0.10,
                                            "db_long": 0.0191, "hx": 0.20, "zona_critica": true,

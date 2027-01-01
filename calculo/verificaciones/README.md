@@ -213,17 +213,19 @@ leer el archivo. Aún no está en `cdcrd_verificar` ni en `cdcrd verificar`.
   contrasta: se avisa si difiere más de 10 % y, si dice que no cumple donde el cálculo dice que sí,
   `INCOMPLETO`.
 - **Demandas.** Con `seccion_critica.combinaciones` la flexocompresión y el esfuerzo de 18.10.6.3 salen
-  solo de ellas; llevan signo: Mu positivo comprime el extremo 1. Tienen que traer los dos signos y
+  solo de ellas; llevan signo: Mu positivo comprime el extremo 1. Tienen que cubrir los dos sentidos y
   envolver a `seccion_critica`: el mayor |Mu| no baja de `Mu` (1 % de holgura), el mayor Pu llega a `Pu`
-  y el menor a `Pu_min`; cordura: el mayor |Mu| de cada signo no baja de la mitad de `Mu`. Si no,
-  `INCOMPLETO`. Sin combinaciones, `Mu` se aplica en los dos sentidos con Pu y Pu_min; si así falla en
+  y el menor a `Pu_min`; cordura: en el centroide, el mayor momento de cada sentido no baja de la mitad
+  del mayor de todos. Si no, `INCOMPLETO`. Sin combinaciones, `Mu` se aplica en los dos sentidos con Pu y Pu_min; si así falla en
   un solo sentido, `INCOMPLETO` pidiendo combinaciones, porque el momento de cada sentido no es el mismo.
 - **Eje de los momentos.** `seccion_critica.x_referencia_momentos` (m desde el extremo 1) es el eje en
   que el programa da los momentos. Se trasladan al centroide con cada axial:
   M = M_ref + Pu·(x_centroide − x_ref), con compresión positiva; una compresión aplicada entre el
   extremo 1 y el centroide comprime el extremo 1. Sin el dato, en una sección asimétrica se suponen en
-  el centroide y se avisa. `seccion_critica.Mu` no lleva signo: trasladado con Pu y Pu_min en los dos
-  sentidos, la altura confinada usa el mayor y el cortante asociado a Mn, el menor; la salida lo dice.
+  el centroide y se avisa. La altura confinada (Mu/4Vu) usa, con combinaciones, el mayor momento de
+  ellas en el centroide, que no depende del eje. Sin combinaciones usa `seccion_critica.Mu`, que no
+  lleva signo, trasladado con Pu y Pu_min en los dos sentidos: ahí sí depende del eje, y se avisa. La
+  cordura Mu/(Vu·h) se mira con el Mu declarado, en su eje.
 - **Dónde está cada cosa en la salida.** `seccion.centroide_desde_extremo_1_m`, `seccion.area_m2` e
   `inercia_m4` son de la sección bruta con anchos efectivos. `seccion.excentricidad_m` es
   x_centroide − x_ref. `seccion.demandas` trae cada caso con `Mu_declarado_kNm`, `excentricidad_m`,
@@ -236,10 +238,37 @@ leer el archivo. Aún no está en `cdcrd_verificar` ni en `cdcrd verificar`.
 - **Decisión al borde.** Si 1.5δu/hwcs y ℓw/(600c) quedan a menos de 5 % uno de otro, un aviso dice
   cuánto falta y con qué c cambiaría la respuesta: c sale del armado supuesto y un cambio pequeño del
   acero puede hacer que el elemento especial haga falta o no. El veredicto no cambia por el aviso.
-- **Cortante asociado a Mn.** Mn es el mayor de los calculados con los axiales mayorados de las
-  combinaciones con sismo, en los dos sentidos, sin φ (21.2.4.1 y CDCRD T5 5.5.5.1 piden lo mismo). Se
-  lleva a cortante con la relación Mu/Vu de la sección crítica. Si además se declara
-  `Vn_menor_que_cortante_de_Mn` y no concuerda, vale la lectura exigente y se avisa.
+- **Cortante asociado a Mn** (21.2.4.1, p. 435; CDCRD T5 5.5.5.1, p. 344-345). Se calcula caso por
+  caso, solo si cada combinación trae, juntos, `Mu_Eh`, `Pu_Eh`, `Vu` y `Vu_Eh`: la parte sísmica
+  horizontal de su momento y de su axial, su cortante total y la parte sísmica de su cortante.
+  Convenio: Mu positivo comprime el extremo 1, compresión positiva y Vu positivo es el cortante que
+  acompaña a un Mu positivo; las partes sísmicas llevan el signo que tienen en esa combinación y no se
+  inventan las combinaciones que falten. Gravedad y sismo se llevan al centroide cada uno con su axial:
+  M_g = (Mu − Mu_Eh) + (Pu − Pu_Eh)·e, M_E = Mu_Eh + Pu_Eh·e, V_g = Vu − Vu_Eh, V_E = Vu_Eh. Con el
+  axial total de la combinación fijo, que es lo que pide la norma, λ = (±Mn − M_g)/M_E con el Mn del
+  sentido de M_E y V = |V_g| + λ·|V_E|; gobierna el mayor V. Que el cortante de gravedad se sume
+  siempre, vaya o no contra el del sismo, es decisión nuestra y del lado seguro: así un `Vu` mal
+  declarado no puede bajar el resultado. No depende del eje en que se declaren los
+  momentos. Sin esa separación no se calcula, tampoco en secciones simétricas: φ queda como cuando no
+  se conoce (0.60 en la lectura exigente), salvo `Vn_menor_que_cortante_de_Mn` declarado con su fuente.
+- **Contraste del cortante asociado a Mn, que no es de norma.** El mismo caso con el axial creciendo
+  con el sismo: se busca la primera λ ≥ 1 en que el punto (P_g + λ·P_E, M_g + λ·M_E) toca la curva
+  nominal, recorriéndola desde el eje neutro de la combinación. Con P_E = 0 es el mismo número. Si los
+  dos cortantes caen a lados distintos de Vn, φ = 0.60 y un aviso con los dos; si no se encuentra
+  cruce, φ = 0.60 y se dice; si caen al mismo lado, φ sale del principal. En `cortante` salen
+  `cortante_de_Mn_kN` (el de la norma), `cortante_de_Mn_contraste_kN`, `cortante_de_Mn_metodo` y
+  `cortante_de_Mn_casos`, con M_g, M_E, V_g, V_E, Mn, las dos λ, los dos V y cuál gobierna.
+- **Separación que se contradice.** La resistencia al cortante queda `INCOMPLETO` si unas combinaciones
+  la traen y otras no; si el mayor |Vu_Eh| de cada sentido del momento sísmico no es `cortante.VuEh` o el mayor |Vu| no es
+  `seccion_critica.Vu` (1 %); si Vu_Eh lleva el signo contrario al de su momento sísmico, o es cero con
+  un momento sísmico que no lo es; si |Pu_Eh|
+  pasa de la diferencia entre el mayor y el menor Pu; o, como cordura, si un M_E pasa de diez veces el
+  mayor momento de las combinaciones. El axial sísmico puede llevar cualquier signo respecto al
+  momento, como en las combinaciones de un análisis espectral.
+- **Caso que no se puede calcular con sentido.** No es un error de la entrada: M_E casi nulo (menos
+  de 1 % de Mn) o una combinación que ya supera Mn (λ < 1). Los demás casos se calculan, pero no se
+  sigue con 0.75: φ = 0.60 con un aviso que dice el caso, y la fila solo queda `INCOMPLETO` si con
+  0.60 no alcanza. La fila del 30 % o una gravedad que domine el cortante se calculan como las demás.
 - **Ala.** Cada lado con vuelo declara `alma_vecina_x` (distancia libre al alma del muro vecino) o
   `sin_alma_vecina_x = true`; sin eso, o sin `hwcs`, el ancho no se supone y queda `INCOMPLETO`. αsh
   solo sube de 1.0 con ala en los dos extremos, y manda la de menor bcf·tcf (R18.10.4, p. 353-354).
@@ -318,6 +347,7 @@ fila trae `lectura_favorable`:
 | Punto | Tratamiento |
 |---|---|
 | ACI 318-25 21.2.4.1 excluye del φ = 0.60 a los muros con Ωv ≥ 1.5 o con Ω0. CDCRD T5 5.5.5.1 no trae esa salvedad | No se elige: `CUMPLE` solo si pasa con 0.60, o si Vn no es menor que el cortante asociado a Mn |
+| 21.2.4.1 y 5.5.5.1 piden Mn con los axiales mayorados de las combinaciones con sismo, y no dicen cómo llevarlo a cortante | Se escala solo la parte sísmica, con el axial de la combinación fijo; el contraste con el axial creciente solo puede bajar φ a 0.60 |
 | CDCRD T5, Tabla 21 (p. 343) imprime 0.75 + 0.15(εt − εty)/0.003 en la transición también con estribos; ACI 318-25, Tabla 21.2.2 (p. 432), 0.65 + 0.25(εt − εty)/0.003. Y ACI 318-25 21.2.2.3 (p. 433) limita φ entre 0.1f'c·Ag y Pn,bal; el Código no lo trae | No se elige: la flexocompresión es `CUMPLE` solo si pasa con el φ de ACI 318-25 |
 | Cortante bajo: ACI 318-25 11.6.1 pone 0.5φαcλ√f'c·Acv; CDCRD T5 5.11.13.1 (p. 422), 0.042φαcλ√f'c·Acv | No se elige. Afecta a la reducción de ρt y a ℓw/3 y ℓw/5 |
 | La Ec. 18.10.6.2b sale impresa con un signo menos entre 1/50 y (ℓw/b)(c/b) | Se usa el producto, como en ACI 318-19 y como pide la deducción de R18.10.6.2; se avisa |

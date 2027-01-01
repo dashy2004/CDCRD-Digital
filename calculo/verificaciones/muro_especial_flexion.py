@@ -8,6 +8,7 @@ El extremo 1 esta en x = 0. El sentido n comprime el extremo n.
 """
 
 import muro_especial_calculo as mc
+import muro_especial_cortante_mn as cmn
 import muro_especial_demandas as md
 import muro_especial_seccion as ms
 from muro_especial_chequeos import ACI, REMISION, dos_lecturas, fila, incompleto, sin_conformidad
@@ -111,17 +112,9 @@ def resolver(v, k, m):
     return flex
 
 
-def cortante_de_mn(v, m, flex):
-    """Cortante asociado al desarrollo de Mn (21.2.4.1, p. 435; CDCRD T5 5.5.5.1, p. 344-345), en N, o None.
-
-    Mn es el mayor de los calculados con los axiales mayorados de las combinaciones con sismo, en los dos
-    sentidos. Se lleva a cortante con la relacion Mu/Vu de la seccion critica (Fig. R18.10.3.3, p. 352), con
-    Mu en el centroide; si el traslado da dos valores, el menor, que es el que da mas cortante.
-    """
-    if flex is None or flex["mn_max"] is None or v["nivel"] is not None or None in (m["Mu_menor"], v["Vu"]) or \
-            m["Mu_menor"] <= 0:
-        return None
-    return flex["mn_max"] * v["Vu"] * 1000.0 / (m["Mu_menor"] * 1e6)
+def cortante_de_mn(v, k, m, flex):
+    """Cortante asociado al desarrollo de Mn (21.2.4.1, p. 435), caso por caso: ver muro_especial_cortante_mn."""
+    return cmn.calcular(v, k, m, flex, lambda sentido: _vista(m, k["lw"], sentido))
 
 
 def _razon(flex, caso, lectura):
@@ -198,7 +191,7 @@ def filas(v, m, flex, avisos):
         return salida + [incompleto(NOMBRE, None, None, "kN m", CLAUSULA, "Falta seccion_critica.Mu, o "
                                     "seccion_critica.combinaciones con Pu y Mu.")]
     ch = dos_lecturas(_fila(m, flex, "aci"), _fila(m, flex, "codigo"), MOTIVO_PHI)
-    discordancia = md.discordancia(v)
+    discordancia = md.discordancia(v, m["demandas"])
     if discordancia:
         # Vale tambien si no cumple: con una combinacion que falta o esta mal no se sabe cual es la demanda.
         ch = {**ch, "estado": "INCOMPLETO", "motivo": "La flexocompresion sale solo de las combinaciones, y "
@@ -230,7 +223,7 @@ def datos(v, k, m, flex):
     for d in m["demandas"]:
         # Cada demanda con su momento declarado, el trasladado al centroide y, si hay diagrama, su razon.
         caso = {"origen": d["origen"], "sentido": d["sentido"], "comprime": "extremo %d" % d["sentido"],
-                "Pu_kN": d["Pu"], "Mu_declarado_kNm": d["Mu"], "excentricidad_m": round(m["excentricidad"], 6),
+                "Pu_kN": d["Pu"], "Mu_declarado_kNm": round(d["Mu"], 3), "excentricidad_m": round(m["excentricidad"], 6),
                 "Mu_centroide_kNm": round(d["Mu_centroide"], 3)}
         if flex is not None:
             punto = flex["puntos"][d["sentido"]][d["Pu"] * 1000.0]["aci"]

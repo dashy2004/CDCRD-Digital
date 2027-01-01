@@ -104,11 +104,43 @@ DOBLE_T = con(sin(BAJO, "refuerzo__rho_l", "refuerzo__rho_t", "refuerzo__rho_ext
               seccion={"ala_1": dict(_ALA), "ala_2": dict(_ALA), "concentrado": []},
               borde={"metodo": "esfuerzo", "sin_elemento": {"ganchos_o_estribos_U": True, "rho_borde": 0.0045}})
 
+# Al doble T se le declaran las combinaciones con su parte sismica: todo el momento y el cortante son de sismo
+# y el sismo no cambia el axial.
+DOBLE_T = con(DOBLE_T, seccion_critica__combinaciones=[
+    {"id": "Pu + E", "Pu": 1500.0, "Mu": 4000.0, "Mu_Eh": 4000.0, "Pu_Eh": 0.0, "Vu": 1200.0, "Vu_Eh": 1200.0},
+    {"id": "Pu_min - E", "Pu": 800.0, "Mu": -4000.0, "Mu_Eh": -4000.0, "Pu_Eh": 0.0, "Vu": -1200.0, "Vu_Eh": -1200.0}])
+
+def con_cortante(base, factor):
+    """El mismo muro con todos sus cortantes multiplicados por `factor`."""
+    e = con(base, cortante__VuEh=base["cortante"]["VuEh"] * factor,
+            seccion_critica__Vu=base["seccion_critica"]["Vu"] * factor)
+    for comb in e["seccion_critica"]["combinaciones"]:
+        comb["Vu"], comb["Vu_Eh"] = comb["Vu"] * factor, comb["Vu_Eh"] * factor
+    return e
+
+
+# El muro en L con 1.15 veces mas cortante: Ve = 3145 kN cabe en 0.75 Vn = 3609 kN y no en 0.60 Vn = 2887 kN.
+# Solo cumple si el cortante asociado a Mn se calcula y queda bajo Vn.
+ELE_115 = con_cortante(ELE, 1.15)
+
+XG_ELE = 5.5125 / 2.55           # centroide del muro en L, m desde el extremo 1
+
+
+def en_otro_eje(base, x, xg=XG_ELE):
+    """La misma entrada con los momentos dados en el eje x: Mu_ref = Mu - Pu e y Mu_Eh_ref = Mu_Eh - Pu_Eh e.
+
+    seccion_critica.Mu pasa a ser el mayor |Mu| de las combinaciones en ese eje. Las fuerzas reales no cambian.
+    """
+    e, nuevo = xg - x, deepcopy(base)
+    for comb in nuevo["seccion_critica"]["combinaciones"]:
+        comb["Mu"] -= comb["Pu"] * e
+        if "Mu_Eh" in comb:
+            comb["Mu_Eh"] -= comb["Pu_Eh"] * e
+    nuevo["seccion_critica"]["x_referencia_momentos"] = x
+    nuevo["seccion_critica"]["Mu"] = max(abs(c["Mu"]) for c in nuevo["seccion_critica"]["combinaciones"])
+    return nuevo
+
+
 # El muro en L con los momentos dados en el centro de lw (x = 3.00 m), como los entrega un programa que
-# no conoce el ancho efectivo. El centroide esta a 5.5125/2.55 = 2.161765 m: e = -0.838235 m. Son las mismas
-# combinaciones de ELE llevadas a ese eje: Mu_ref = Mu_centroide - Pu e.
-XG_ELE = 5.5125 / 2.55
-ELE_REF = con(ELE, seccion_critica__x_referencia_momentos=3.0,
-              seccion_critica__combinaciones=[
-                  {"id": "1.2D + L + E, ala comprimida", "Pu": 7000.0, "Mu": 28000.0 - 7000.0 * (XG_ELE - 3.0)},
-                  {"id": "0.9D - E, ala traccionada", "Pu": 3000.0, "Mu": -31000.0 - 3000.0 * (XG_ELE - 3.0)}])
+# no conoce el ancho efectivo: e = 2.161765 - 3.000 = -0.838235 m.
+ELE_REF = en_otro_eje(ELE, 3.0)

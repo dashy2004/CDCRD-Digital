@@ -90,7 +90,7 @@ def _en_nivel(v, k, ext):
         if critica["Mu"] is None or critica["Vu"] is None:
             return None, None, None, "Faltan seccion_critica.Mu y seccion_critica.Vu: con ellos se sabe si el nivel " \
                                      "queda dentro de la altura confinada.", None
-        mayor = md.extremos_del_momento(critica["Mu"], [critica["Pu"], critica["Pu_min"]], ext["m"]["excentricidad"])[0]
+        mayor = md.mayor_momento(critica["Mu"], [critica["Pu"], critica["Pu_min"]], ext["m"]["excentricidad"])
         zona = mc.altura_confinada_minima(k["lw"], mayor * 1e6, critica["Vu"] * 1000.0) / 1000.0
         dentro = mc.no_mayor(nivel["altura"], zona)
         if declarado is None:

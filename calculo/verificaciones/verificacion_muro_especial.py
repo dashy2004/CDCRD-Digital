@@ -46,8 +46,8 @@ Entrada (JSON); ejemplos en ejemplos/muro_especial.json y ejemplos/muro_especial
                    horizontal) y Vu_no_sismico (el resto de la combinacion). Opcionales:
                    omega_v (Mpr/Mu) con fuente_omega_v, u omega_0 (2.5 o mas: tabla de
                    sistemas de CDCRD T2). No lineal: Ve_no_lineal con fuente_Ve.
-                   Vn_menor_que_cortante_de_Mn: true, false (con fuente_Mn) o null; con el
-                   acero declarado se calcula y el dato solo se contrasta.
+                   Vn_menor_que_cortante_de_Mn: true, false (con fuente_Mn) o null; si las
+                   combinaciones traen su parte sismica se calcula y el dato solo se contrasta.
                    conjunto: {Ve_total, otros: [{id, lw, bw, hw, rho_t, Pu_min}]}, los demas
                    segmentos que comparten la fuerza; Ve_total ya amplificado.
   seccion_critica  cota donde se tomaron las fuerzas; Mu, Vu, Pu de la combinacion con sismo
@@ -57,6 +57,10 @@ Entrada (JSON); ejemplos en ejemplos/muro_especial.json y ejemplos/muro_especial
                    Si se declaran, la flexocompresion sale solo de ellas: traen los dos signos
                    y envuelven Mu, Pu y Pu_min. x_referencia_momentos: eje (m desde el extremo
                    1) en que vienen dados los momentos; se trasladan al centroide con cada Pu.
+                   En cada combinacion, juntos o ninguno: Mu_Eh y Pu_Eh (parte sismica horizontal
+                   del momento y del axial, con su signo en esa combinacion), Vu (cortante total)
+                   y Vu_Eh (su parte sismica); Vu positivo acompana a Mu positivo. Con ellos se
+                   calcula el cortante asociado a Mn; sin ellos, no.
   nivel            solo para revisar una seccion por encima de la critica: cota, Mu, Vu, Pu,
                    Pu_min del nivel, elemento_especial_en_seccion_critica y fuente. Entonces
                    muro, refuerzo y cortante son los del nivel.
@@ -86,6 +90,7 @@ import json
 import sys
 
 import muro_especial_calculo as calculo
+import muro_especial_cortante_mn as cortante_mn
 import muro_especial_demandas as demandas
 import muro_especial_flexion as flexion
 import muro_especial_seccion as seccion
@@ -189,8 +194,9 @@ def _avisos(v, k, d):
         avisos.append("Se revisa la seccion de la cota %g m, %g m sobre el arranque: muro, refuerzo, cortante y "
                       "fuerzas son los de ese nivel. La seccion critica se revisa aparte, sin `nivel`."
                       % (v["nivel"]["cota"], v["nivel"]["altura"]))
-    if d.get("aviso_mn"):
-        avisos.append(d["aviso_mn"])
+    for clave in ("aviso_mn", "aviso_contraste"):
+        if d.get(clave):
+            avisos.append(d[clave])
     return avisos + cuantias_holgadas(v)
 
 
@@ -228,7 +234,9 @@ def verificar(e):
     flex = flexion.resolver(v, k, m)
     k["alfa_sh"] = _alfa_sh(k, m)
     d, sin_cortante = cortante_diseno(v, k)
-    d["v_de_mn"] = flexion.cortante_de_mn(v, m, flex)
+    de_mn = flexion.cortante_de_mn(v, k, m, flex)
+    d.update(v_de_mn=de_mn["v"], v_de_mn_contraste=de_mn["v_contraste"], motivo_mn=de_mn["motivo"],
+             contraste_fallido=de_mn["contraste_fallido"], no_concluyente=de_mn["no_concluyente"])
     chequeos = [_materiales(v), _cota(v)] + refuerzo(v, k, d["ve"])
     for pendiente in (sin_cortante, cortante_critico(v, d["ve"])):
         if pendiente:
@@ -249,7 +257,7 @@ def verificar(e):
                       "alfa_c": _redondeo(d.get("alfa_c")),
                       "Vn_kN": None if d.get("vn") is None else round(d["vn"] / 1000.0, 6),
                       "phi_exigente": phis[0], "phi_favorable": phis[1], "alfa_sh": round(k["alfa_sh"], 6),
-                      "cortante_de_Mn_kN": None if d["v_de_mn"] is None else round(d["v_de_mn"] / 1000.0, 3)},
+                      **cortante_mn.salida(de_mn)},
          "refuerzo": {"rho_l": _redondeo(v["rho_l"]), "rho_t": _redondeo(v["rho_t"]),
                       "rho_l_calculada": _redondeo(v["rho_l_calc"]), "rho_t_calculada": _redondeo(v["rho_t_calc"])},
          "seccion": flexion.datos(v, k, m, flex),

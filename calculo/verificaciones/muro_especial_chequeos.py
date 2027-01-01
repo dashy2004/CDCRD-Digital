@@ -191,6 +191,10 @@ def resistencia(v, k, d):
                              MOTIVO_SIN_BARRA if v["db"] is None else None)]
     if v["conjunto"] is not None:
         filas.append(_conjunto(v, k, d, phis))
+    if d.get("motivo_mn"):
+        # La separacion de gravedad y sismo se declaro y no sirve: con ella no se aprueba.
+        motivo = "No se establece el cortante asociado a Mn (21.2.4.1, p. 435): " + d["motivo_mn"] + "."
+        filas = [f if f["estado"] == "NO CUMPLE" else {**f, "estado": "INCOMPLETO", "motivo": motivo} for f in filas]
     return filas
 
 
@@ -199,9 +203,25 @@ def _vn_menor(v, d, vn, v_de_mn):
 
     Si se calcula y ademas se declara, y no concuerdan, vale la lectura exigente y se deja dicho en d["aviso_mn"].
     """
+    if d.get("no_concluyente"):
+        # Datos correctos con los que algun caso no se puede calcular: no se aprueba con 0.75.
+        d["aviso_contraste"] = ("El cortante asociado a Mn (21.2.4.1, p. 435) no se puede establecer %s: se toma "
+                                "phi = 0.60." % d["no_concluyente"])
+        return True
     if v_de_mn is None:
         return v["vn_menor"]
     calculado = not mc.no_mayor(v_de_mn, vn)
+    # Contraste con el axial creciendo con el sismo (no es de norma): solo puede endurecer.
+    if d.get("contraste_fallido"):
+        d["aviso_contraste"] = ("El contraste del cortante asociado a Mn con el axial creciendo con el sismo no "
+                                "encuentra cruce con la curva nominal: no se aprueba con phi = 0.75; se toma 0.60.")
+        calculado = True
+    elif d.get("v_de_mn_contraste") is not None and (not mc.no_mayor(d["v_de_mn_contraste"], vn)) != calculado:
+        d["aviso_contraste"] = ("El cortante asociado a Mn con el axial de la combinacion fijo (21.2.4.1), %.1f kN, "
+                                "y el contraste con el axial creciendo con el sismo, %.1f kN, caen a lados distintos "
+                                "de Vn = %.1f kN: se toma phi = 0.60."
+                                % (v_de_mn / 1000.0, d["v_de_mn_contraste"] / 1000.0, vn / 1000.0))
+        calculado = True
     if v["vn_menor"] is None or v["vn_menor"] == calculado:
         return calculado
     d["aviso_mn"] = MOTIVO_MN + ("Calculado: Vn = %.1f kN %s el cortante asociado a Mn, %.1f kN."
