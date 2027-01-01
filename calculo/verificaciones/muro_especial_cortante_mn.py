@@ -20,6 +20,7 @@ from muro_especial_demandas import CONCORDANCIA
 
 SISMO_CASI_NULO = 0.01               # M_E menor que esta fraccion de Mn: lambda no dice nada
 SISMO_MAXIMO = 10.0                  # cordura: |M_E| de un caso no pasa de tantas veces el mayor |M| de todos
+LAMBDA_ALTA = 3.0                    # criterio nuestro, no de norma: por encima se avisa; nada mas cambia
 SEPARACION = ("Mu_Eh", "Pu_Eh", "Vu", "Vu_Eh")
 METODO = ("Axial de la combinacion fijo (ACI 318-25 21.2.4.1, p. 435; CDCRD T5 5.5.5.1, p. 344-345). El "
           "contraste, con el axial creciendo con el sismo, no es de norma. En los dos, V = |V_g| + lambda |V_E|: "
@@ -139,6 +140,39 @@ def calcular(v, k, m, flex, vista):
         for caso in resueltos:
             caso["gobierna"] = caso["V"] * 1000.0 == r["v"]
     return r
+
+
+def _aviso(casos, clave_lambda, clave_v, encabezado):
+    """Texto del aviso si el caso de mayor cortante de `clave_v` tiene lambda mayor que LAMBDA_ALTA; si no, None."""
+    resueltos = [c for c in casos if c[clave_v] is not None]
+    if not resueltos:
+        return None
+    mayor = max(resueltos, key=lambda c: c[clave_v])
+    if mayor[clave_lambda] <= LAMBDA_ALTA:
+        return None
+    bajos = [c for c in resueltos if c[clave_lambda] <= LAMBDA_ALTA]
+    if bajos:
+        otro = max(bajos, key=lambda c: c[clave_v])
+        resto = "Entre los casos con lambda <= %g el mayor es %.1f kN (%s)." % (LAMBDA_ALTA, otro[clave_v], otro["origen"])
+    else:
+        resto = "No hay ningun caso con lambda <= %g." % LAMBDA_ALTA
+    return ("%s lo gobierna %s con lambda = %.2f, mayor que %g (criterio nuestro, no de norma), y V = %.1f kN. Su "
+            "momento sismico en el plano del muro es pequeno (%.1f kN m en el centroide) y hay que multiplicarlo "
+            "mucho para llegar a Mn: el valor es conservador y se mantiene. %s"
+            % (encabezado, mayor["origen"], mayor[clave_lambda], LAMBDA_ALTA, mayor[clave_v], abs(mayor["M_E"]), resto))
+
+
+def avisos_de_lambda(r, vn):
+    """Aviso informativo, uno como mucho: no cambia V, phi, filas ni veredicto.
+
+    Avisa del metodo de la norma si su caso que gobierna pasa de LAMBDA_ALTA. Si no, avisa del contraste
+    cuando es el que decide phi (los dos cortantes caen a lados distintos de Vn, en N) y el suyo pasa.
+    """
+    texto = _aviso(r["casos"], "lambda", "V", "El cortante asociado a Mn")
+    if texto is None and None not in (vn, r["v"], r["v_contraste"]) and (r["v_contraste"] > vn) != (r["v"] > vn):
+        texto = _aviso(r["casos"], "lambda_contraste", "V_contraste", "El cortante asociado a Mn del contraste con el "
+                       "axial creciente, que es el que decide phi,")
+    return [] if texto is None else [texto]
 
 
 def salida(r):

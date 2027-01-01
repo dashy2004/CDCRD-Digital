@@ -258,6 +258,8 @@ leer el archivo. Aún no está en `cdcrd_verificar` ni en `cdcrd verificar`.
   cruce, φ = 0.60 y se dice; si caen al mismo lado, φ sale del principal. En `cortante` salen
   `cortante_de_Mn_kN` (el de la norma), `cortante_de_Mn_contraste_kN`, `cortante_de_Mn_metodo` y
   `cortante_de_Mn_casos`, con M_g, M_E, V_g, V_E, Mn, las dos λ, los dos V y cuál gobierna.
+- **λ grande.** Si el caso que gobierna (o el del contraste, cuando decide φ) tiene λ > 3, un aviso da
+  ese caso y el mayor V entre los de λ ≤ 3; el 3 es criterio nuestro y el aviso no cambia nada más.
 - **Separación que se contradice.** La resistencia al cortante queda `INCOMPLETO` si unas combinaciones
   la traen y otras no; si el mayor |Vu_Eh| de cada sentido del momento sísmico no es `cortante.VuEh` o el mayor |Vu| no es
   `seccion_critica.Vu` (1 %); si Vu_Eh lleva el signo contrario al de su momento sísmico, o es cero con

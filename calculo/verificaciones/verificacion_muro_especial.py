@@ -242,7 +242,7 @@ def verificar(e):
         if pendiente:
             chequeos.append(pendiente)
     chequeos += resistencia(v, k, d)
-    avisos = demandas.avisos(v, m)
+    avisos = demandas.avisos(v, m) + cortante_mn.avisos_de_lambda(de_mn, d.get("vn"))
     datos_borde, filas_borde = borde(v, k, d["ve"], m, flex, avisos)
     chequeos += filas_borde + flexion.filas(v, m, flex, avisos)
     phis = d.get("phis", (None, None))
