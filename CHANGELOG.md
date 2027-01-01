@@ -87,6 +87,11 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
   separación, las capas y el espesor, con barra distinta en cada dirección. Con `nivel` se revisa
   una sección por encima de la crítica. Ejemplo nuevo: `ejemplos/muro_especial_ala.json`.
   Cambio de entrada: sin `muro.cota_arranque` y `seccion_critica.cota` el veredicto es `INCOMPLETO`.
+- `verificacion_muro_especial.py`: con `seccion_critica.combinaciones` la flexocompresión sale solo de
+  ellas, que deben traer los dos signos y envolver a `seccion_critica`; sin ellas, un fallo en un solo
+  sentido queda `INCOMPLETO`. `seccion_critica.x_referencia_momentos` traslada los momentos al
+  centroide con cada axial. La salida trae cada demanda con su excentricidad y su momento trasladado,
+  y avisa si la necesidad de elemento de borde se decide por menos de 5 %.
 - Cuatro verificaciones nuevas en `calculo/verificaciones`, con entrada en JSON o CSV y salida en
   JSON o texto; cada límite cita su cláusula y la página del PDF oficial:
   - `verificacion_evacuacion.py`: ocupantes, número y capacidad de salidas, anchos y recorridos

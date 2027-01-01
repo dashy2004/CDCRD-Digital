@@ -103,3 +103,12 @@ DOBLE_T = con(sin(BAJO, "refuerzo__rho_l", "refuerzo__rho_t", "refuerzo__rho_ext
               alcance__seccion_rectangular=False,
               seccion={"ala_1": dict(_ALA), "ala_2": dict(_ALA), "concentrado": []},
               borde={"metodo": "esfuerzo", "sin_elemento": {"ganchos_o_estribos_U": True, "rho_borde": 0.0045}})
+
+# El muro en L con los momentos dados en el centro de lw (x = 3.00 m), como los entrega un programa que
+# no conoce el ancho efectivo. El centroide esta a 5.5125/2.55 = 2.161765 m: e = -0.838235 m. Son las mismas
+# combinaciones de ELE llevadas a ese eje: Mu_ref = Mu_centroide - Pu e.
+XG_ELE = 5.5125 / 2.55
+ELE_REF = con(ELE, seccion_critica__x_referencia_momentos=3.0,
+              seccion_critica__combinaciones=[
+                  {"id": "1.2D + L + E, ala comprimida", "Pu": 7000.0, "Mu": 28000.0 - 7000.0 * (XG_ELE - 3.0)},
+                  {"id": "0.9D - E, ala traccionada", "Pu": 3000.0, "Mu": -31000.0 - 3000.0 * (XG_ELE - 3.0)}])

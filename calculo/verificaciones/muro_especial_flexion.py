@@ -8,6 +8,7 @@ El extremo 1 esta en x = 0. El sentido n comprime el extremo n.
 """
 
 import muro_especial_calculo as mc
+import muro_especial_demandas as md
 import muro_especial_seccion as ms
 from muro_especial_chequeos import ACI, REMISION, dos_lecturas, fila, incompleto, sin_conformidad
 
@@ -63,7 +64,7 @@ def modelo(v, k):
          "con_ala": any(a is not None for a in v["alas"].values())}
     if motivos:
         m["motivo"] = "; ".join(motivos)
-        return m
+        return md.preparar(v, k, m)
     m["geometria"] = _piezas(k, alas, 0.0)
     if v["barras"] is None:
         m["motivo"] = ("no se declaro el acero concentrado: seccion.concentrado (lista de {x, As_mm2}, vacia si no "
@@ -75,7 +76,7 @@ def modelo(v, k):
     else:
         m["piezas"] = _piezas(k, alas, v["rho_l"])
         m["barras"] = tuple((x * 1000.0, area) for x, area in v["barras"])
-    return m
+    return md.preparar(v, k, m)
 
 
 def _vista(m, lw, sentido):
@@ -85,17 +86,9 @@ def _vista(m, lw, sentido):
     return piezas, barras, (max(lejanas) if lejanas else lw - D_ACERO_EXTREMO)
 
 
-def _casos(v):
-    """(sentido, Pu en N, Mu en N mm, etiqueta) que hay que resistir. Sin combinaciones, el sismo se invierte."""
-    casos = []
-    if v["Mu"] is not None:
-        for nombre in ("Pu", "Pu_min"):
-            if v[nombre] is not None:
-                casos += [(s, v[nombre] * 1000.0, v["Mu"] * 1e6, nombre) for s in (1, 2)]
-    for i, comb in enumerate(v["combinaciones"] or []):
-        casos.append((1 if comb["Mu"] >= 0 else 2, comb["Pu"] * 1000.0, abs(comb["Mu"]) * 1e6,
-                      str(comb["id"] if comb["id"] is not None else "combinacion %d" % (i + 1))))
-    return casos
+def _casos(m):
+    """(sentido, Pu en N, |Mu| en el centroide en N mm, demanda) que hay que resistir."""
+    return [(d["sentido"], d["Pu"] * 1000.0, abs(d["Mu_centroide"]) * 1e6, d) for d in m["demandas"]]
 
 
 def resolver(v, k, m):
@@ -118,32 +111,45 @@ def resolver(v, k, m):
     return flex
 
 
-def cortante_de_mn(v, flex):
+def cortante_de_mn(v, m, flex):
     """Cortante asociado al desarrollo de Mn (21.2.4.1, p. 435; CDCRD T5 5.5.5.1, p. 344-345), en N, o None.
 
     Mn es el mayor de los calculados con los axiales mayorados de las combinaciones con sismo, en los dos
-    sentidos. Se lleva a cortante con la relacion Mu/Vu de la seccion critica (Fig. R18.10.3.3, p. 352).
+    sentidos. Se lleva a cortante con la relacion Mu/Vu de la seccion critica (Fig. R18.10.3.3, p. 352), con
+    Mu en el centroide; si el traslado da dos valores, el menor, que es el que da mas cortante.
     """
-    if flex is None or flex["mn_max"] is None or v["nivel"] is not None or None in (v["Mu"], v["Vu"]) or v["Mu"] <= 0:
+    if flex is None or flex["mn_max"] is None or v["nivel"] is not None or None in (m["Mu_menor"], v["Vu"]) or \
+            m["Mu_menor"] <= 0:
         return None
-    return flex["mn_max"] * v["Vu"] * 1000.0 / (v["Mu"] * 1e6)
+    return flex["mn_max"] * v["Vu"] * 1000.0 / (m["Mu_menor"] * 1e6)
 
 
-def _peor(v, flex, lectura):
+def _razon(flex, caso, lectura):
+    sentido, pu, mu, _ = caso
+    punto = flex["puntos"][sentido][pu][lectura]
+    capacidad = 0.0 if punto is None else punto["phiMn"]
+    return (mu / capacidad if capacidad > 0.0 else float("inf")), punto
+
+
+def _peor(m, flex, lectura):
     """(razon, caso, punto) de mayor demanda/capacidad en la lectura de phi dada."""
     peor = None
-    for sentido, pu, mu, etiqueta in _casos(v):
-        punto = flex["puntos"][sentido][pu][lectura]
-        capacidad = 0.0 if punto is None else punto["phiMn"]
-        razon = mu / capacidad if capacidad > 0.0 else float("inf")
+    for caso in _casos(m):
+        razon, punto = _razon(flex, caso, lectura)
         if peor is None or razon > peor[0]:
-            peor = (razon, (sentido, pu, mu, etiqueta), punto)
+            peor = (razon, caso, punto)
     return peor
 
 
-def _fila(v, flex, lectura):
-    razon, (sentido, pu, mu, etiqueta), punto = _peor(v, flex, lectura)
-    detalle = {"sentido": sentido, "comprime": "extremo %d" % sentido, "axial": etiqueta, "Pu_kN": round(pu / 1000.0, 3)}
+def _sentidos_que_fallan(m, flex, lectura):
+    return {caso[0] for caso in _casos(m) if _razon(flex, caso, lectura)[0] > 1.0 + mc.TOLERANCIA}
+
+
+def _fila(m, flex, lectura):
+    razon, (sentido, pu, mu, demanda), punto = _peor(m, flex, lectura)
+    detalle = {"sentido": sentido, "comprime": "extremo %d" % sentido, "axial": demanda["origen"],
+               "Pu_kN": round(pu / 1000.0, 3), "Mu_declarado_kNm": round(demanda["Mu"], 3),
+               "excentricidad_m": round(m["excentricidad"], 6), "Mu_centroide_kNm": round(demanda["Mu_centroide"], 3)}
     if punto is not None:
         detalle.update(phi=round(punto["phi"], 6), c_m=round(punto["c"] / 1000.0, 6), et=round(punto["et"], 6))
     return fila(NOMBRE, mu / 1e6, 0.0 if punto is None else punto["phiMn"] / 1e6, "kN m", CLAUSULA, detalle=detalle)
@@ -188,10 +194,19 @@ def filas(v, m, flex, avisos):
         motivo = m["motivo"] or "falta seccion_critica.Pu"
         return salida + [incompleto(NOMBRE, None, None, "kN m", CLAUSULA, "La seccion no se puede resolver: "
                                     + motivo + ".")]
-    if not _casos(v):
+    if not _casos(m):
         return salida + [incompleto(NOMBRE, None, None, "kN m", CLAUSULA, "Falta seccion_critica.Mu, o "
                                     "seccion_critica.combinaciones con Pu y Mu.")]
-    ch = dos_lecturas(_fila(v, flex, "aci"), _fila(v, flex, "codigo"), MOTIVO_PHI)
+    ch = dos_lecturas(_fila(m, flex, "aci"), _fila(m, flex, "codigo"), MOTIVO_PHI)
+    discordancia = md.discordancia(v)
+    if discordancia:
+        # Vale tambien si no cumple: con una combinacion que falta o esta mal no se sabe cual es la demanda.
+        ch = {**ch, "estado": "INCOMPLETO", "motivo": "La flexocompresion sale solo de las combinaciones, y "
+              + discordancia + "."}
+    elif v["combinaciones"] is None and ch["estado"] == "NO CUMPLE" and len(_sentidos_que_fallan(m, flex, "codigo")) < 2:
+        ch = {**ch, "estado": "INCOMPLETO", "motivo": "seccion_critica.Mu se aplico en los dos sentidos y solo no "
+              "alcanza al comprimir el extremo %d. El momento de cada sentido no es el mismo: declare "
+              "seccion_critica.combinaciones con Pu y Mu con signo." % ch["detalle"]["sentido"]}
     if v["Pu_min"] is None and v["combinaciones"] is None:
         ch = sin_conformidad(ch, "Falta seccion_critica.Pu_min: con menos axial la resistencia a momento suele bajar.")
     if v["dc"] is not None:
@@ -210,7 +225,19 @@ def filas(v, m, flex, avisos):
 
 def datos(v, k, m, flex):
     """Resumen de la seccion y del diagrama para la salida."""
-    r = {"calculada": flex is not None, "alas": [], "sentidos": []}
+    r = {"calculada": flex is not None, "alas": [], "sentidos": [], "demandas": [],
+         "x_referencia_momentos_m": v["x_referencia"], "excentricidad_m": round(m["excentricidad"], 6)}
+    for d in m["demandas"]:
+        # Cada demanda con su momento declarado, el trasladado al centroide y, si hay diagrama, su razon.
+        caso = {"origen": d["origen"], "sentido": d["sentido"], "comprime": "extremo %d" % d["sentido"],
+                "Pu_kN": d["Pu"], "Mu_declarado_kNm": d["Mu"], "excentricidad_m": round(m["excentricidad"], 6),
+                "Mu_centroide_kNm": round(d["Mu_centroide"], 3)}
+        if flex is not None:
+            punto = flex["puntos"][d["sentido"]][d["Pu"] * 1000.0]["aci"]
+            if punto is not None and punto["phiMn"] > 0.0:
+                caso.update(phiMn_kNm=round(punto["phiMn"] / 1e6, 3),
+                            ratio=round(abs(d["Mu_centroide"]) * 1e6 / punto["phiMn"], 6))
+        r["demandas"].append(caso)
     for n in (1, 2):
         ala = m["alas"][n]
         if ala is not None:

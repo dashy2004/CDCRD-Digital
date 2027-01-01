@@ -87,6 +87,9 @@ def leer_cotas_y_nivel(e, muro, critica, v):
     """
     v["cota_arranque"], v["cota_critica"] = numero(muro, "cota_arranque", "libre"), numero(critica, "cota", "libre")
     v["combinaciones"] = _combinaciones(critica)
+    v["x_referencia"] = numero(critica, "x_referencia_momentos", "no_negativo")
+    if v["x_referencia"] is not None and v["x_referencia"] > v["lw"]:
+        raise EntradaInvalida("seccion_critica.x_referencia_momentos pasa de lw; se mide desde el extremo 1")
     v["critica"], v["nivel"], v["altura_sobre"] = None, None, v["hwcs"]
     nivel = seccion(e, "nivel")
     if nivel is None:

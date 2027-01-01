@@ -212,11 +212,30 @@ leer el archivo. Aún no está en `cdcrd_verificar` ni en `cdcrd verificar`.
   `flexocompresion.dc` y su fuente, como antes. Con el acero declarado, el dato externo solo se
   contrasta: se avisa si difiere más de 10 % y, si dice que no cumple donde el cálculo dice que sí,
   `INCOMPLETO`.
-- **Demandas.** `seccion_critica.Mu` se aplica en los dos sentidos con Pu y con Pu_min. Las
-  `combinaciones` llevan signo: Mu positivo comprime el extremo 1.
+- **Demandas.** Con `seccion_critica.combinaciones` la flexocompresión y el esfuerzo de 18.10.6.3 salen
+  solo de ellas; llevan signo: Mu positivo comprime el extremo 1. Tienen que traer los dos signos y
+  envolver a `seccion_critica`: el mayor |Mu| no baja de `Mu` (1 % de holgura), el mayor Pu llega a `Pu`
+  y el menor a `Pu_min`; cordura: el mayor |Mu| de cada signo no baja de la mitad de `Mu`. Si no,
+  `INCOMPLETO`. Sin combinaciones, `Mu` se aplica en los dos sentidos con Pu y Pu_min; si así falla en
+  un solo sentido, `INCOMPLETO` pidiendo combinaciones, porque el momento de cada sentido no es el mismo.
+- **Eje de los momentos.** `seccion_critica.x_referencia_momentos` (m desde el extremo 1) es el eje en
+  que el programa da los momentos. Se trasladan al centroide con cada axial:
+  M = M_ref + Pu·(x_centroide − x_ref), con compresión positiva; una compresión aplicada entre el
+  extremo 1 y el centroide comprime el extremo 1. Sin el dato, en una sección asimétrica se suponen en
+  el centroide y se avisa. `seccion_critica.Mu` no lleva signo: trasladado con Pu y Pu_min en los dos
+  sentidos, la altura confinada usa el mayor y el cortante asociado a Mn, el menor; la salida lo dice.
+- **Dónde está cada cosa en la salida.** `seccion.centroide_desde_extremo_1_m`, `seccion.area_m2` e
+  `inercia_m4` son de la sección bruta con anchos efectivos. `seccion.excentricidad_m` es
+  x_centroide − x_ref. `seccion.demandas` trae cada caso con `Mu_declarado_kNm`, `excentricidad_m`,
+  `Mu_centroide_kNm`, el sentido, `phiMn_kNm` y `ratio`. `seccion.sentidos[].casos` trae, por axial,
+  φ, φMn, c y εt con las dos lecturas de φ, y Mn y c nominales. La fila «Flexocompresión» repite en
+  `detalle` el caso que gobierna.
 - **Eje neutro c.** Es el del axial mayor con la resistencia nominal, en el sentido que comprime cada
   extremo (18.10.6.2(a) y 18.10.6.4(a)). Si además se declara `borde.c`, se usa el mayor y se avisa si
   difieren más de 5 %. En un muro con ala no basta `borde.c`.
+- **Decisión al borde.** Si 1.5δu/hwcs y ℓw/(600c) quedan a menos de 5 % uno de otro, un aviso dice
+  cuánto falta y con qué c cambiaría la respuesta: c sale del armado supuesto y un cambio pequeño del
+  acero puede hacer que el elemento especial haga falta o no. El veredicto no cambia por el aviso.
 - **Cortante asociado a Mn.** Mn es el mayor de los calculados con los axiales mayorados de las
   combinaciones con sismo, en los dos sentidos, sin φ (21.2.4.1 y CDCRD T5 5.5.5.1 piden lo mismo). Se
   lleva a cortante con la relación Mu/Vu de la sección crítica. Si además se declara
@@ -283,11 +302,12 @@ marcados como cordura no son de norma:
 | Eje neutro | c declarado no es menor que Pu/(0.85f'c·bw·β1), válido con armado simétrico y c < ℓw/2; c no pasa de ℓw |
 | Elemento de borde | b igual a bw (mayor, sin ala declarada, es un bulbo); ℓbe y la longitud estribada hasta ℓw/2; núcleo con 20 mm de recubrimiento por cara y Ash/(s·bc) hasta 0.04 (cordura); `ancho_en_ala` solo donde hay ala y sin pasar de ella |
 | Ala | Los dos vuelos se declaran; cordura: un vuelo entre 0 y 5 cm no vale. El espesor no pasa de ℓw/2. `seccion_rectangular = true` no admite alas |
+| Combinaciones y eje | Las combinaciones traen los dos signos y envuelven Mu, Pu y Pu_min de `seccion_critica`; `x_referencia_momentos` queda dentro de ℓw |
 | Cotas y nivel | El nivel queda por encima del arranque y por debajo del tope; con `nivel` se declaran las dos cotas y Mu, Vu y Pu del nivel |
 | Amplificación | Ω0 no baja de 2.5 (tabla de sistemas de CDCRD T2 para muros especiales); Ωv declarado no baja de 1/0.9 |
 | Tracción axial | αc reducido también en los umbrales de cortante bajo; cada segmento del conjunto lleva su `Pu_min` |
 
-`tests/test_muro_especial_coherencia.py` recorre cada dato de nueve muros (ausente, nulo, no finito, de
+`tests/test_muro_especial_coherencia.py` recorre cada dato de diez muros (ausente, nulo, no finito, de
 otro signo y ×1000, ×100, ÷100, ÷1000) y fija la lista de los que pueden seguir en `CUMPLE`, con su motivo.
 `tests/test_muro_especial_compatibilidad.py` comprueba que seis entradas de la versión anterior dan las
 mismas filas; lo único que les falta ahora es la cota.

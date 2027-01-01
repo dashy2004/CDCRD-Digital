@@ -54,6 +54,9 @@ Entrada (JSON); ejemplos en ejemplos/muro_especial.json y ejemplos/muro_especial
                    que gobierna (compresion +); Vu va sin amplificar. Pu: el axial mayor;
                    Pu_min: el menor (negativo en traccion). Mu se aplica en los dos sentidos.
                    combinaciones: [{id, Pu, Mu}] con signo: Mu positivo comprime el extremo 1.
+                   Si se declaran, la flexocompresion sale solo de ellas: traen los dos signos
+                   y envuelven Mu, Pu y Pu_min. x_referencia_momentos: eje (m desde el extremo
+                   1) en que vienen dados los momentos; se trasladan al centroide con cada Pu.
   nivel            solo para revisar una seccion por encima de la critica: cota, Mu, Vu, Pu,
                    Pu_min del nivel, elemento_especial_en_seccion_critica y fuente. Entonces
                    muro, refuerzo y cortante son los del nivel.
@@ -83,6 +86,7 @@ import json
 import sys
 
 import muro_especial_calculo as calculo
+import muro_especial_demandas as demandas
 import muro_especial_flexion as flexion
 import muro_especial_seccion as seccion
 from muro_especial_chequeos import (ACI, REMISION, cortante_critico, cortante_diseno, fila, geometria, incompleto,
@@ -224,13 +228,13 @@ def verificar(e):
     flex = flexion.resolver(v, k, m)
     k["alfa_sh"] = _alfa_sh(k, m)
     d, sin_cortante = cortante_diseno(v, k)
-    d["v_de_mn"] = flexion.cortante_de_mn(v, flex)
+    d["v_de_mn"] = flexion.cortante_de_mn(v, m, flex)
     chequeos = [_materiales(v), _cota(v)] + refuerzo(v, k, d["ve"])
     for pendiente in (sin_cortante, cortante_critico(v, d["ve"])):
         if pendiente:
             chequeos.append(pendiente)
     chequeos += resistencia(v, k, d)
-    avisos = []
+    avisos = demandas.avisos(v, m)
     datos_borde, filas_borde = borde(v, k, d["ve"], m, flex, avisos)
     chequeos += filas_borde + flexion.filas(v, m, flex, avisos)
     phis = d.get("phis", (None, None))

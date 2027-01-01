@@ -4,7 +4,7 @@ import math
 import unittest
 from copy import deepcopy
 
-from base_muro import BASE, BAJO, DOBLE_T, ELE, NIVEL, con, estado, fila, vm
+from base_muro import BASE, BAJO, DOBLE_T, ELE, ELE_REF, NIVEL, con, estado, fila, vm
 
 OTRO = {"id": "M2", "lw": 6.0, "bw": 0.30, "hw": 30.0, "rho_t": 0.00344, "Pu_min": 2500.0}
 # Variantes que recorren todos los bloques de la entrada; las cuatro dan CUMPLE.
@@ -24,7 +24,7 @@ EQUILIBRIO = con({k: v for k, v in BASE.items() if k != "flexocompresion"}, secc
                         "armado_para_c": {"As_extremo_mm2": 3000.0, "d_extremo": 0.30},
                         "elemento": dict(BASE["borde"]["elemento"], l_be=0.68, bc1=0.64)})
 VARIANTES = {"BASE": BASE, "BAJO": BAJO, "SIN": SIN, "CONJUNTO": CONJUNTO, "NO_LINEAL": NO_LINEAL,
-             "EQUILIBRIO": EQUILIBRIO, "ELE": ELE, "NIVEL": NIVEL, "DOBLE_T": DOBLE_T}
+             "EQUILIBRIO": EQUILIBRIO, "ELE": ELE, "ELE_REF": ELE_REF, "NIVEL": NIVEL, "DOBLE_T": DOBLE_T}
 
 
 def malformada(entrada, texto=""):
@@ -215,13 +215,14 @@ class Barrido(unittest.TestCase):
     # Lo unico que puede seguir en CUMPLE, y por que. En BASE y CONJUNTO no hay mas que esto:
     PUEDEN_FALTAR = {"id": "es una etiqueta", "otros.id": "es una etiqueta", "combinaciones.id": "es una etiqueta",
                      "refuerzo.rho_l": "se calcula con la barra, la separacion, las capas y el espesor",
-                     "refuerzo.rho_t": "se calcula con la barra, la separacion, las capas y el espesor"}
+                     "refuerzo.rho_t": "se calcula con la barra, la separacion, las capas y el espesor",
+                     "seccion_critica.x_referencia_momentos": "sin el, los momentos se suponen en el centroide y la "
+                                                              "salida lo avisa; no hay otro dato con que contrastarlo"}
     OTRO_SIGNO = {
         "cortante.Vu_no_sismico": "el signo es el sentido del cortante; entra su valor absoluto",
         "seccion_critica.Pu_min": "en traccion se calcula con alfa_c reducido, y el muro bajo aun resiste",
         "nivel.Pu_min": "lo mismo con el axial del nivel",
         "otros.Pu_min": "lo mismo en el otro segmento del conjunto",
-        "combinaciones.Mu": "el signo es el sentido; seccion_critica.Mu ya se aplica en los dos y es mayor o parecido",
     }
     FUERA_DE_ESCALA = {
         "flexocompresion.dc": "es una razon: menor es mejor por definicion; sin acero declarado no hay con que "
@@ -230,7 +231,6 @@ class Barrido(unittest.TestCase):
         "nivel.Pu_min": "lo mismo con el axial del nivel; la flexocompresion de esa variante es dato externo",
         "otros.Pu_min": "lo mismo en el otro segmento del conjunto",
         "otros.hw": "no cambia alfa_c: manda la razon hw/lw del muro entero, que es mayor (18.10.4.2)",
-        "combinaciones.Mu": "una combinacion solo anade demanda; queda la de seccion_critica.Mu en los dos sentidos",
         "concentrado.x": "la barra del ala pasa de 0.15 m a la cara: sigue dentro del ala y el resultado no cambia",
     }
     # Datos que en esa variante no entran en ningun chequeo:
@@ -252,6 +252,7 @@ class Barrido(unittest.TestCase):
                        "cortante.fuente_Mn": "con el acero declarado el cortante de Mn se calcula"},
         "ELE": {"borde.delta_u": "al bajar actua el piso de 0.005 y el extremo 2 sigue pidiendo elemento, como antes",
                 "sin_elemento.zona_critica": "la separacion cumple tambien en zona critica"},
+        "ELE_REF": {"borde.delta_u": "como en ELE", "sin_elemento.zona_critica": "como en ELE"},
         "NIVEL": {"alcance.continuo_base_a_tope": "en un nivel la necesidad de elemento sale de la seccion critica; "
                                                   "las demas reglas se aplican como si fuera true",
                   "alcance.seccion_critica_unica": "lo mismo",

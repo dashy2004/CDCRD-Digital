@@ -24,7 +24,7 @@ RANGOS = {
     "dc": (0.0, 100.0), "ancho_en_ala": (0.08, 50.0),
     "espesor": (0.08, 3.0), "vuelo_a": (0.0, 50.0), "vuelo_b": (0.0, 50.0),
     "alma_vecina_a": (0.1, 300.0), "alma_vecina_b": (0.1, 300.0),
-    "cota_arranque": (-200.0, 9000.0), "cota": (-200.0, 9000.0),
+    "cota_arranque": (-200.0, 9000.0), "cota": (-200.0, 9000.0), "x_referencia_momentos": (0.0, 100.0),
 }
 RANGO_CARGA = (-1e7, 1e7)        # kN y kN m
 ELEMENTO = {"l_be", "b", "bc1", "bc2", "s", "hx", "db_long", "Ash1_mm2", "Ash2_mm2", "extension_vertical",
@@ -48,7 +48,7 @@ CLAVES = {
                  "omega_0", "Vn_menor_que_cortante_de_Mn", "fuente_Mn", "conjunto"},
     "conjunto": {"Ve_total", "otros"},
     "otros": {"id", "lw", "bw", "hw", "rho_t", "Pu_min"},
-    "seccion_critica": {"cota", "Mu", "Vu", "Pu", "Pu_min", "combinaciones"},
+    "seccion_critica": {"cota", "Mu", "Vu", "Pu", "Pu_min", "combinaciones", "x_referencia_momentos"},
     "combinaciones": {"id", "Pu", "Mu"},
     "nivel": {"cota", "Mu", "Vu", "Pu", "Pu_min", "elemento_especial_en_seccion_critica", "fuente"},
     "borde": {"metodo", "delta_u", "c", "fuente_c", "armado_para_c", "elemento", "sin_elemento", "extremo_1",

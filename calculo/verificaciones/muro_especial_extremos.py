@@ -9,12 +9,14 @@ especial sale de la seccion critica y de la altura del nivel sobre ella.
 
 import muro_especial_borde as mb
 import muro_especial_calculo as mc
+import muro_especial_demandas as md
 import muro_especial_seccion as ms
 from muro_especial_chequeos import ACI, REMISION, incompleto
 from muro_especial_coherencia import c_minimo_por_axial
 
 NECESIDAD = "Necesidad de elemento de borde"
 DIFERENCIA_C = 0.05              # c declarado y calculado se avisan si difieren mas que esto
+MARGEN_NECESIDAD = 0.05          # 18.10.6.2(a): demanda y limite mas cerca que esto, y la respuesta depende del armado
 EQUILIBRIO = "equilibrio con Pu, bloque de 0.85 f'c y acero elastoplastico (ACI 318-25 22.2, p. 438)"
 SIN_DATO = "sin dato: declare borde.c, o borde.armado_para_c con seccion_critica.Pu y refuerzo.rho_l"
 
@@ -62,14 +64,14 @@ def _extremos(v, k, m, flex, avisos):
     distintos = None not in (ejes[1][0], ejes[2][0]) and abs(ejes[1][0] - ejes[2][0]) > 1e-9 * k["lw"]
     if not (m["con_ala"] or v["extremos"] is not None or distintos):
         return [{"n": None, "c": ejes[1][0], "origen": ejes[1][1], "elemento": v["elemento"],
-                 "sin": v["sin_elemento"], "ala": None, "vista": None, "sufijo": ""}]
+                 "sin": v["sin_elemento"], "ala": None, "vista": None, "sufijo": "", "m": m}]
     lista = []
     for n in (1, 2):
         propio = v["extremos"][n] if v["extremos"] is not None else {"elemento": v["elemento"], "sin_elemento": v["sin_elemento"]}
         vista = m["geometria"] if m["geometria"] is None or n == 1 else ms.espejo(k["lw"], m["geometria"], ())[0]
         lista.append({"n": n, "c": ejes[n][0], "origen": ejes[n][1], "elemento": propio["elemento"],
                       "sin": propio["sin_elemento"], "ala": m["alas"][n], "vista": vista if m["con_ala"] else None,
-                      "sufijo": " [extremo %d]" % n, "indefinido": m["con_ala"] and m["geometria"] is None})
+                      "sufijo": " [extremo %d]" % n, "indefinido": m["con_ala"] and m["geometria"] is None, "m": m})
     return lista
 
 
@@ -88,7 +90,8 @@ def _en_nivel(v, k, ext):
         if critica["Mu"] is None or critica["Vu"] is None:
             return None, None, None, "Faltan seccion_critica.Mu y seccion_critica.Vu: con ellos se sabe si el nivel " \
                                      "queda dentro de la altura confinada.", None
-        zona = mc.altura_confinada_minima(k["lw"], critica["Mu"] * 1e6, critica["Vu"] * 1000.0) / 1000.0
+        mayor = md.extremos_del_momento(critica["Mu"], [critica["Pu"], critica["Pu_min"]], ext["m"]["excentricidad"])[0]
+        zona = mc.altura_confinada_minima(k["lw"], mayor * 1e6, critica["Vu"] * 1000.0) / 1000.0
         dentro = mc.no_mayor(nivel["altura"], zona)
         if declarado is None:
             return None, None, None, falta, dentro
@@ -103,7 +106,20 @@ def _en_nivel(v, k, ext):
     return mc.no_mayor(0.15 * v["fc"], esfuerzo) and declarado, esfuerzo, 0.15 * v["fc"], None, None
 
 
-def _un_extremo(v, k, ext, ve):
+def _al_borde(v, k, ext, demanda, limite, requiere):
+    """Aviso si 18.10.6.2(a) se decide por menos de MARGEN_NECESIDAD: el resultado depende del armado supuesto."""
+    if abs(demanda - limite) > MARGEN_NECESIDAD * limite:
+        return []
+    c_limite = k["lw"] / (600.0 * demanda) / 1000.0
+    return ["Necesidad de elemento de borde%s: 1.5 du/hwcs = %.5f y lw/(600 c) = %.5f difieren %.1f %%, menos del "
+            "margen de %g %%. %s elemento especial con c = %.3f m y dejaria de ser asi con c %s %.3f m (%.1f %% de "
+            "diferencia): c sale del armado supuesto, revise el del extremo traccionado y el del ala."
+            % (ext["sufijo"], demanda, limite, 100.0 * abs(demanda - limite) / limite, 100.0 * MARGEN_NECESIDAD,
+               "Hace falta" if requiere else "No hace falta", ext["c"] / 1000.0, "menor que" if requiere else
+               "mayor o igual que", c_limite, 100.0 * abs(c_limite - ext["c"] / 1000.0) / (ext["c"] / 1000.0))]
+
+
+def _un_extremo(v, k, ext, ve, avisos):
     """(datos, filas) de un extremo."""
     c, por_desplazamiento = ext["c"], v["metodo"] == "desplazamiento"
     datos = {"metodo": v["metodo"], "requiere_elemento_especial": None, "demanda": None, "limite": None,
@@ -117,6 +133,8 @@ def _un_extremo(v, k, ext, ve):
         requiere, demanda, limite, motivo, zona = _en_nivel(v, k, ext)
     elif por_desplazamiento:
         requiere, demanda, limite, motivo = mb.por_desplazamiento(v, k, c, ext["origen"])
+        if requiere is not None:
+            avisos += _al_borde(v, k, ext, demanda, limite, requiere)
     else:
         requiere, demanda, limite, motivo = mb.por_esfuerzo(v, k, ext)
     if requiere is None:
@@ -144,7 +162,7 @@ def borde(v, k, ve, m, flex, avisos):
         return datos, [incompleto(NECESIDAD, None, None, "", REMISION + ACI + "18.10.6.1 a 18.10.6.3, p. 355-357",
                                   "Declare borde.metodo: \"desplazamiento\" (18.10.6.2) o \"esfuerzo\" (18.10.6.3).")]
     extremos = _extremos(v, k, m, flex, avisos)
-    resultados = [_un_extremo(v, k, ext, ve) for ext in extremos]
+    resultados = [_un_extremo(v, k, ext, ve, avisos) for ext in extremos]
     if len(extremos) == 1:
         return resultados[0]
     # El resumen es el del extremo con el eje neutro mayor; el detalle de los dos va en `extremos`.

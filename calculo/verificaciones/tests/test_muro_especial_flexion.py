@@ -61,9 +61,11 @@ class FlexocompresionCalculada(unittest.TestCase):
 
     def test_las_combinaciones_llevan_el_sentido(self):
         # En el muro en L el sentido 2 (ala traccionada) resiste 35 257 kN m con Pu = 3000 kN y el 1, 36 381.
+        # Cada lista trae los dos signos y envuelve Pu = 7000 y Pu_min = 3000; el otro sentido va holgado.
         base = con(ELE, seccion_critica__Mu=20000.0)
-        a = con(base, seccion_critica__combinaciones=[{"id": "A", "Pu": 3000.0, "Mu": 35800.0}])
-        b = con(base, seccion_critica__combinaciones=[{"id": "B", "Pu": 3000.0, "Mu": -35800.0}])
+        otra = {"id": "otra", "Pu": 7000.0}
+        a = con(base, seccion_critica__combinaciones=[{"id": "A", "Pu": 3000.0, "Mu": 35800.0}, dict(otra, Mu=-20000.0)])
+        b = con(base, seccion_critica__combinaciones=[{"id": "B", "Pu": 3000.0, "Mu": -35800.0}, dict(otra, Mu=20000.0)])
         self.assertEqual(estado(a, "Flexocompresion"), "CUMPLE")
         c = fila(vm.verificar(b), "Flexocompresion")
         self.assertEqual((c["estado"], c["detalle"]["sentido"], c["detalle"]["axial"]), ("NO CUMPLE", 2, "B"))
@@ -76,16 +78,17 @@ class FlexocompresionCalculada(unittest.TestCase):
     def test_phi_del_codigo_y_de_aci_no_se_elige(self):
         # Con Pu = 7000 kN en el sentido 2: phi Mn = 45 364 kN m con ACI 318-25 (phi = 0.8873 por 21.2.2.3) y
         # 45 776 kN m con la Tabla 21 del Codigo (phi = 0.90). Entre los dos, INCOMPLETO.
-        e = con(ELE, seccion_critica__combinaciones=[{"id": "C", "Pu": 7000.0, "Mu": -45500.0}])
+        otra = {"id": "otra", "Pu": 3000.0, "Mu": 30000.0}
+        e = con(ELE, seccion_critica__combinaciones=[{"id": "C", "Pu": 7000.0, "Mu": -45500.0}, otra])
         c = fila(vm.verificar(e), "Flexocompresion")
         self.assertEqual(c["estado"], "INCOMPLETO")
         self.assertAlmostEqual(c["capacidad"], 45364.257, places=2)
         self.assertAlmostEqual(c["lectura_favorable"]["capacidad"], 45776.031, places=2)
         self.assertEqual(c["lectura_favorable"]["estado"], "CUMPLE")
         self.assertIn("21.2.2.3", c["motivo"])
-        menos = con(ELE, seccion_critica__combinaciones=[{"id": "C", "Pu": 7000.0, "Mu": -45300.0}])
+        menos = con(ELE, seccion_critica__combinaciones=[{"id": "C", "Pu": 7000.0, "Mu": -45300.0}, otra])
         self.assertEqual(estado(menos, "Flexocompresion"), "CUMPLE")
-        mas = con(ELE, seccion_critica__combinaciones=[{"id": "C", "Pu": 7000.0, "Mu": -45800.0}])
+        mas = con(ELE, seccion_critica__combinaciones=[{"id": "C", "Pu": 7000.0, "Mu": -45800.0}, otra])
         self.assertEqual(estado(mas, "Flexocompresion"), "NO CUMPLE")
 
     def test_el_dato_externo_solo_se_contrasta(self):

@@ -35,13 +35,15 @@ def esfuerzo_extremo(v, k, ext):
 
     En un muro con ala la seccion lleva el ancho efectivo de 18.10.5.2, como pide 18.10.6.3 (p. 357).
     """
-    if v["Pu"] is None or v["Mu"] is None:
+    m = ext["m"]
+    if v["combinaciones"] is None and (v["Pu"] is None or v["Mu"] is None):
         return None
-    casos = [(v["Pu"], v["Mu"])] + [(c["Pu"], abs(c["Mu"])) for c in v["combinaciones"] or []
-                                    if ext["n"] is None or (c["Mu"] >= 0) == (ext["n"] == 1)]
-    if ext["vista"] is None:
-        return max(mc.esfuerzo_fibra_extrema(pu * 1000.0, mu * 1e6, k["lw"], k["bw"]) for pu, mu in casos)
-    return max(ms.esfuerzos_extremos(pu * 1000.0, mu * 1e6, ext["vista"], k["lw"])[0] for pu, mu in casos)
+    if ext["vista"] is None and v["combinaciones"] is None and m["excentricidad"] == 0.0:
+        return mc.esfuerzo_fibra_extrema(v["Pu"] * 1000.0, v["Mu"] * 1e6, k["lw"], k["bw"])
+    # Cada demanda con su momento en el centroide y su signo: con Pu_min la compresion no es mayor, pero no estorba.
+    pares = [ms.esfuerzos_extremos(d["Pu"] * 1000.0, d["Mu_centroide"] * 1e6, m["geometria"], k["lw"])
+             for d in m["demandas"]]
+    return max(max(par) if ext["n"] is None else par[ext["n"] - 1] for par in pares)
 
 
 def por_esfuerzo(v, k, ext):
@@ -89,7 +91,8 @@ def altura_confinada(v, k, ext, ve):
     if v["Mu"] is None or v["Vu"] is None or elemento is None or elemento["extension_vertical"] is None:
         return incompleto(nombre, None, None, "m", clausula,
                           "Faltan seccion_critica.Mu, seccion_critica.Vu o borde.elemento.extension_vertical.")
-    minima = mc.altura_confinada_minima(k["lw"], v["Mu"] * 1e6, v["Vu"] * 1000.0)
+    # Mu en el centroide; si el traslado desde el eje de referencia da dos valores, el mayor.
+    minima = mc.altura_confinada_minima(k["lw"], ext["m"]["Mu_mayor"] * 1e6, v["Vu"] * 1000.0)
     return fila(nombre, minima / 1000.0, elemento["extension_vertical"], "m", clausula)
 
 

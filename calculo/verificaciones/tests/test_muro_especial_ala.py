@@ -147,12 +147,16 @@ class ReglasDeBordeConAla(unittest.TestCase):
 
     def test_esfuerzo_con_la_seccion_de_ancho_efectivo(self):
         # A = 2.55 m2, I = 9.705772 m4, centroide a 2.161765 m del extremo 1 y a 3.838235 m del extremo 2.
-        # Extremo 1: 7000/2.55 + 30000 x 2.161765/9.705772 = 2745.1 + 6681.9 = 9427 kPa.
-        # Extremo 2: la combinacion que lo comprime trae Pu = 3000 y Mu = 31000, pero gobierna Pu = 7000 con
-        # Mu = 30000: 2745.1 + 30000 x 3.838235/9.705772 = 14 608.9 kPa.
+        # Con combinaciones, el esfuerzo sale de ellas. Extremo 1 (Pu = 7000, Mu = +28000):
+        # 7000/2.55 + 28000 x 2.161765/9.705772 = 2745.1 + 6236.4 = 8981.5 kPa.
+        # Extremo 2 (Pu = 3000, Mu = -31000): 3000/2.55 + 31000 x 3.838235/9.705772 = 1176.5 + 12 259.2 = 13 435.7 kPa.
         extremos = vm.verificar(self.POR_ESFUERZO)["borde"]["extremos"]
-        self.assertAlmostEqual(extremos[0]["demanda"], 7.0 / 2.55 + 30.0 * 2.161765 / 9.705772, places=3)
-        self.assertAlmostEqual(extremos[1]["demanda"], 7.0 / 2.55 + 30.0 * 3.838235 / 9.705772, places=3)
+        self.assertAlmostEqual(extremos[0]["demanda"], 7.0 / 2.55 + 28.0 * 2.161765 / 9.705772, places=3)
+        self.assertAlmostEqual(extremos[1]["demanda"], 3.0 / 2.55 + 31.0 * 3.838235 / 9.705772, places=3)
+        # Sin combinaciones, Pu = 7000 y Mu = 30000 en los dos sentidos: 9427.0 y 14 608.9 kPa.
+        sin = vm.verificar(con(self.POR_ESFUERZO, seccion_critica__combinaciones=None))["borde"]["extremos"]
+        self.assertAlmostEqual(sin[0]["demanda"], 7.0 / 2.55 + 30.0 * 2.161765 / 9.705772, places=3)
+        self.assertAlmostEqual(sin[1]["demanda"], 7.0 / 2.55 + 30.0 * 3.838235 / 9.705772, places=3)
         self.assertEqual([x["limite"] for x in extremos], [5.6, 5.6])
         self.assertEqual([x["requiere_elemento_especial"] for x in extremos], [True, True])
 
