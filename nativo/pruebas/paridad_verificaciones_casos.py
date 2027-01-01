@@ -12,6 +12,8 @@ from pathlib import Path
 from random import Random
 from typing import Any, Callable, Iterator
 
+from paridad_muro_casos import muro
+
 RAIZ = Path(__file__).resolve().parents[2]
 RAROS: list[Any] = [
     None, True, False, 0, 1, -1, 2.5, -0.0, 1e308, 5e-324, 1e-9, 10**15, "", " ", "3.5",
@@ -199,6 +201,7 @@ def verticales(rng: Random) -> dict:
 VALIDOS: dict[str, Callable[[Random], dict]] = {
     "deriva": deriva, "masa-modal": masa_modal, "cortante-dinamico": cortante, "zapata": zapata,
     "irregularidad-torsional": torsional, "irregularidades-verticales": verticales,
+    "muro-especial": muro,
 }
 
 

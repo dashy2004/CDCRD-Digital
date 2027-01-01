@@ -126,6 +126,27 @@ def test_cli_invokes_building_verifiers(tmp_path, check):
     assert "clave desconocida" in process.stdout + process.stderr
 
 
+@pytest.mark.parametrize("example", ["muro_especial", "muro_especial_ala"])
+def test_cli_invokes_special_wall_verifier(tmp_path, example):
+    source = REPO / "calculo" / "verificaciones" / "ejemplos" / f"{example}.json"
+    process = run_cli("verificar", "muro_especial", source, "--repo", REPO)
+    assert process.returncode == 0, process.stderr
+    result = json.loads(process.stdout)
+    assert result["script"] == "calculo/verificaciones/verificacion_muro_especial.py"
+    assert result["result"]["veredicto"] == "CUMPLE"
+    assert all("ACI 318-25" in row["clausula"] or "CDCRD T5" in row["clausula"]
+               for row in result["result"]["chequeos"])
+
+    # Una clave mal escrita no detiene el guion: deja toda la salida INCOMPLETO.
+    broken = tmp_path / "errata.json"
+    broken.write_text('{"clave_con_errata": 1}', encoding="utf-8")
+    process = run_cli("verificar", "muro_especial", broken, "--repo", REPO)
+    assert process.returncode == 1, process.stderr
+    result = json.loads(process.stdout)["result"]
+    assert result["veredicto"] == "INCOMPLETO"
+    assert "clave desconocida" in result["chequeos"][0]["motivo"]
+
+
 def test_real_mcp_stdio_search_path_boundaries_and_dxf(corpus, tmp_path):
     source = corpus / "planta.json"
     source.write_text(json.dumps({

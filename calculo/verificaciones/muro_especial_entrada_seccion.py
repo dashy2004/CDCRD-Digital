@@ -77,6 +77,8 @@ def _combinaciones(critica):
         raise EntradaInvalida("seccion_critica.combinaciones no puede ser una lista vacia")
     leidas = []
     for b in brutas:
+        if isinstance(b.get("id"), (list, dict)):
+            raise EntradaInvalida("combinaciones.id debe ser un texto o un numero")
         comb = {"id": b.get("id"), "Pu": numero(b, "Pu", "libre", obligatorio=True),
                 "Mu": numero(b, "Mu", "libre", obligatorio=True),
                 **{clave: numero(b, clave, "libre") for clave in ("Mu_Eh", "Pu_Eh", "Vu", "Vu_Eh")}}

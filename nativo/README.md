@@ -18,8 +18,10 @@ el documento.
 | Proyecto | Todo lo anterior | Un solo archivo `.cdcrd` |
 
 Verificaciones: derivas de piso, participación modal, escalado del cortante dinámico, zapata
-aislada, irregularidad torsional e irregularidades verticales. Los límites normativos se
-incrustan al compilar desde `datos/machine/`, que sigue siendo la única fuente.
+aislada, irregularidad torsional, irregularidades verticales y muro estructural especial. Los
+límites normativos se incrustan al compilar desde `datos/machine/`, que sigue siendo la única
+fuente; el muro especial lleva sus fórmulas en el código, con artículo y página, como el guion
+de Python del que es paridad (`calculo/verificaciones/verificacion_muro_especial.py`).
 
 ## Qué falta
 
@@ -232,6 +234,7 @@ cdcrd memoria fuentes.json memoria.docx --memoria memoria.json
 cdcrd memoria edificio.cdcrd memoria.docx
 cdcrd memoria memoria.json memoria.docx
 cdcrd verificar zapata ejemplos/zapata.json
+cdcrd verificar muro-especial ejemplos/muro-especial.json
 cdcrd verificaciones
 cdcrd comparar antes.dxf despues.dxf -o cambios.json
 cdcrd auditar piezas.csv --niveles 0 4 7.5 --ajenos "Level 1" --otro otro-modelo.csv -o informe.json

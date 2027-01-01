@@ -1,0 +1,301 @@
+{
+  "id": "EJEMPLO SINTETICO - muro rectangular de 6.00 x 0.30 m y 30 m de altura; no es de ningun proyecto",
+  "geometria": {
+    "lw": 6.0,
+    "bw": 0.3,
+    "Acv_m2": 1.8,
+    "hw_lw_segmento": 5.0,
+    "hw_lw_muro": 5.0,
+    "hwcs_lw": 5.0
+  },
+  "cortante": {
+    "omega_v": 1.5,
+    "omega_dinamico": 1.215539,
+    "hn_pies": 98.425197,
+    "factor": 1.823308,
+    "origen_factor": "Tabla 18.10.3.3.3, p. 352",
+    "Ve_kN": 2734.961637,
+    "alfa_c": 0.17,
+    "Vn_kN": 4219.839802,
+    "phi_exigente": 0.75,
+    "phi_favorable": 0.75,
+    "alfa_sh": 1.0,
+    "cortante_de_Mn_kN": null,
+    "cortante_de_Mn_contraste_kN": null,
+    "cortante_de_Mn_metodo": null,
+    "cortante_de_Mn_casos": []
+  },
+  "refuerzo": {
+    "rho_l": 0.00344,
+    "rho_t": 0.00344,
+    "rho_l_calculada": 0.003378,
+    "rho_t_calculada": 0.003378
+  },
+  "seccion": {
+    "calculada": false,
+    "alas": [],
+    "sentidos": [],
+    "demandas": [
+      {
+        "origen": "Pu",
+        "sentido": 1,
+        "comprime": "extremo 1",
+        "Pu_kN": 6000.0,
+        "Mu_declarado_kNm": 30000.0,
+        "excentricidad_m": 0.0,
+        "Mu_centroide_kNm": 30000.0
+      },
+      {
+        "origen": "Pu",
+        "sentido": 2,
+        "comprime": "extremo 2",
+        "Pu_kN": 6000.0,
+        "Mu_declarado_kNm": -30000.0,
+        "excentricidad_m": 0.0,
+        "Mu_centroide_kNm": -30000.0
+      },
+      {
+        "origen": "Pu_min",
+        "sentido": 1,
+        "comprime": "extremo 1",
+        "Pu_kN": 2500.0,
+        "Mu_declarado_kNm": 30000.0,
+        "excentricidad_m": 0.0,
+        "Mu_centroide_kNm": 30000.0
+      },
+      {
+        "origen": "Pu_min",
+        "sentido": 2,
+        "comprime": "extremo 2",
+        "Pu_kN": 2500.0,
+        "Mu_declarado_kNm": -30000.0,
+        "excentricidad_m": 0.0,
+        "Mu_centroide_kNm": -30000.0
+      }
+    ],
+    "x_referencia_momentos_m": null,
+    "excentricidad_m": 0.0,
+    "area_m2": 1.8,
+    "centroide_desde_extremo_1_m": 3.0,
+    "inercia_m4": 5.4
+  },
+  "borde": {
+    "metodo": "desplazamiento",
+    "requiere_elemento_especial": true,
+    "demanda": 0.015,
+    "limite": 0.008333,
+    "c_m": 1.2,
+    "origen_c": "dato: dato del ejemplo",
+    "unidad": ""
+  },
+  "chequeos": [
+    {
+      "chequeo": "Resistencia minima del concreto",
+      "demanda": 21.0,
+      "capacidad": 28.0,
+      "unidad": "MPa",
+      "ratio": 0.75,
+      "estado": "CUMPLE",
+      "clausula": "CDCRD T5 5.3.6, Tabla 1, p. 312"
+    },
+    {
+      "chequeo": "Cota de la seccion critica",
+      "demanda": -1.5,
+      "capacidad": -1.5,
+      "unidad": "m",
+      "ratio": null,
+      "estado": "CUMPLE",
+      "clausula": "CDCRD T5 5.15.7.1, p. 479 -> ACI 318-25 (SI) capitulo 2 (hwcs), p. 21; 18.10.6.2 y R18.10.6.2, p. 356; Fig. R18.10.3.3, p. 352"
+    },
+    {
+      "chequeo": "Cuantia longitudinal distribuida",
+      "demanda": 0.0025,
+      "capacidad": 0.00344,
+      "unidad": "",
+      "ratio": 0.726744,
+      "estado": "CUMPLE",
+      "clausula": "CDCRD T5 5.15.7.1, p. 479 -> ACI 318-25 (SI) 18.10.2.1, p. 347",
+      "origen": "declarada",
+      "calculada": 0.003378
+    },
+    {
+      "chequeo": "Cuantia transversal distribuida",
+      "demanda": 0.0025,
+      "capacidad": 0.00344,
+      "unidad": "",
+      "ratio": 0.726744,
+      "estado": "CUMPLE",
+      "clausula": "CDCRD T5 5.15.7.1, p. 479 -> ACI 318-25 (SI) 18.10.2.1, p. 347; Tabla 11.6.1, p. 185; CDCRD T5 5.11.13.1, p. 422",
+      "origen": "declarada",
+      "calculada": 0.003378
+    },
+    {
+      "chequeo": "Separacion del refuerzo longitudinal",
+      "demanda": 0.25,
+      "capacidad": 0.45,
+      "unidad": "m",
+      "ratio": 0.555556,
+      "estado": "CUMPLE",
+      "clausula": "CDCRD T5 5.15.7.1, p. 479 -> ACI 318-25 (SI) 18.10.2.1, p. 347; 11.7.2.1 y 11.7.3.1, p. 185-186; CDCRD T5 5.11.14.2.1, p. 423"
+    },
+    {
+      "chequeo": "Separacion del refuerzo transversal",
+      "demanda": 0.25,
+      "capacidad": 0.45,
+      "unidad": "m",
+      "ratio": 0.555556,
+      "estado": "CUMPLE",
+      "clausula": "CDCRD T5 5.15.7.1, p. 479 -> ACI 318-25 (SI) 18.10.2.1, p. 347; 11.7.2.1 y 11.7.3.1, p. 185-186; CDCRD T5 5.11.14.3.1, p. 423"
+    },
+    {
+      "chequeo": "Capas de refuerzo",
+      "demanda": 2,
+      "capacidad": 2,
+      "unidad": "capas",
+      "ratio": 1.0,
+      "estado": "CUMPLE",
+      "clausula": "CDCRD T5 5.15.7.1, p. 479 -> ACI 318-25 (SI) 18.10.2.2, p. 347; 11.7.2.3, p. 185; CDCRD T5 5.11.14.2.3, p. 423"
+    },
+    {
+      "chequeo": "Refuerzo longitudinal en los extremos",
+      "demanda": 0.006299,
+      "capacidad": 0.012,
+      "unidad": "",
+      "ratio": 0.524951,
+      "estado": "CUMPLE",
+      "clausula": "CDCRD T5 5.15.7.1, p. 479 -> ACI 318-25 (SI) 18.10.2.4(a), p. 350"
+    },
+    {
+      "chequeo": "Resistencia al cortante del segmento",
+      "demanda": 2734.961637,
+      "capacidad": 3164.879852,
+      "unidad": "kN",
+      "ratio": 0.86416,
+      "estado": "CUMPLE",
+      "clausula": "CDCRD T5 5.15.7.1, p. 479 -> ACI 318-25 (SI) 18.10.4.1, 18.10.4.2 y 18.10.4.4, p. 354; phi 21.2.4.1, p. 435 / CDCRD T5 5.5.5.1, p. 345",
+      "phi": 0.75,
+      "detalle": {
+        "alfa_c": 0.17,
+        "Vn_ecuacion_kN": 4219.84,
+        "Vn_tope_kN": 6286.305,
+        "hw_lw_usado": 5.0
+      }
+    },
+    {
+      "chequeo": "Borde: ancho o capacidad de deriva",
+      "demanda": 0.015,
+      "capacidad": 0.019649,
+      "unidad": "",
+      "ratio": 0.763385,
+      "estado": "CUMPLE",
+      "clausula": "CDCRD T5 5.15.7.1, p. 479 -> ACI 318-25 (SI) 18.10.6.2(b)(ii) y (iii), p. 356",
+      "detalle": {
+        "b_minimo_ii_m": 0.424264,
+        "b_m": 0.3
+      },
+      "via": "(iii)"
+    },
+    {
+      "chequeo": "Borde: altura confinada",
+      "demanda": 6.0,
+      "capacidad": 6.0,
+      "unidad": "m",
+      "ratio": 1.0,
+      "estado": "CUMPLE",
+      "clausula": "CDCRD T5 5.15.7.1, p. 479 -> ACI 318-25 (SI) 18.10.6.2(b)(i), p. 356"
+    },
+    {
+      "chequeo": "Borde: longitud del elemento",
+      "demanda": 0.6,
+      "capacidad": 0.65,
+      "unidad": "m",
+      "ratio": 0.923077,
+      "estado": "CUMPLE",
+      "clausula": "CDCRD T5 5.15.7.1, p. 479 -> ACI 318-25 (SI) 18.10.6.4(a), p. 357"
+    },
+    {
+      "chequeo": "Borde: ancho por altura libre",
+      "demanda": 0.16875,
+      "capacidad": 0.3,
+      "unidad": "m",
+      "ratio": 0.5625,
+      "estado": "CUMPLE",
+      "clausula": "CDCRD T5 5.15.7.1, p. 479 -> ACI 318-25 (SI) 18.10.6.4(b), p. 357"
+    },
+    {
+      "chequeo": "Borde: separacion del refuerzo transversal",
+      "demanda": 0.1,
+      "capacidad": 0.1,
+      "unidad": "m",
+      "ratio": 1.0,
+      "estado": "CUMPLE",
+      "clausula": "CDCRD T5 5.15.7.1, p. 479 -> ACI 318-25 (SI) 18.10.6.4(e), p. 357; 18.7.5.3, p. 338; Tabla 18.10.6.5(b), p. 363"
+    },
+    {
+      "chequeo": "Borde: separacion entre barras soportadas",
+      "demanda": 0.2,
+      "capacidad": 0.2,
+      "unidad": "m",
+      "ratio": 1.0,
+      "estado": "CUMPLE",
+      "clausula": "CDCRD T5 5.15.7.1, p. 479 -> ACI 318-25 (SI) 18.10.6.4(f), p. 357"
+    },
+    {
+      "chequeo": "Borde: confinamiento, ramas que cruzan bc1",
+      "demanda": 552.727273,
+      "capacidad": 645.0,
+      "unidad": "mm2",
+      "ratio": 0.856942,
+      "estado": "CUMPLE",
+      "clausula": "CDCRD T5 5.15.7.1, p. 479 -> ACI 318-25 (SI) 18.10.6.4(g), Tabla 18.10.6.4(g), p. 358",
+      "detalle": {
+        "Ash_sobre_s_bc": 0.009061
+      }
+    },
+    {
+      "chequeo": "Borde: confinamiento, ramas que cruzan bc2",
+      "demanda": 199.344262,
+      "capacidad": 258.0,
+      "unidad": "mm2",
+      "ratio": 0.772652,
+      "estado": "CUMPLE",
+      "clausula": "CDCRD T5 5.15.7.1, p. 479 -> ACI 318-25 (SI) 18.10.6.4(g), Tabla 18.10.6.4(g), p. 358",
+      "detalle": {
+        "Ash_sobre_s_bc": 0.009061
+      }
+    },
+    {
+      "chequeo": "Flexocompresion (dato externo)",
+      "demanda": 0.82,
+      "capacidad": 1.0,
+      "unidad": "",
+      "ratio": 0.82,
+      "estado": "CUMPLE",
+      "clausula": "CDCRD T5 5.15.7.1, p. 479 -> ACI 318-25 (SI) 18.10.5.1, p. 355; 22.4",
+      "fuente": "tabla de diseno de muros del programa de analisis",
+      "nota": "Dato del programa de analisis, no calculado aqui."
+    }
+  ],
+  "avisos": [
+    "La amplificacion dinamica usa hn en pies (98.43), como pide ACI 318-25 tambien en la edicion SI (Tabla 18.10.3.3.3, p. 352; capitulo 2, p. 21).",
+    "Sin cortante.conjunto, el tope de Vn es 0.66 raiz(f'c) Acv, el de un muro que resiste solo (ACI 318-25 18.10.4.4, p. 354; CDCRD T5 5.11.12.6.2, p. 421).",
+    "La Ec. 18.10.6.2b sale impresa con un signo menos de mas; se usa (1/100)(4 - (1/50)(lw/b)(c/b) - Ve/(0.66 raiz(f'c) Acv)), como en ACI 318-19 y en R18.10.6.2."
+  ],
+  "no_comprueba": [
+    "Desarrollo, empalmes y corte de barras (18.10.2.3) y extension del refuerzo de los extremos (18.10.2.4(b) y (c)).",
+    "Estribos traslapados y largo de sus ramas (18.10.6.4(f)), concreto del entrepiso (h), grapas del alma (i), anclaje en el apoyo (j) y anclaje del refuerzo horizontal (k).",
+    "Confinamiento (18.10.6.4(g)) de un elemento de borde que abarca ala y alma.",
+    "Altura hasta la que sigue el elemento de borde por esfuerzo: hasta que la compresion baje de 0.15 f'c (18.10.6.3).",
+    "El ala como muro en su propia direccion: su cortante, su refuerzo y sus bordes se revisan aparte.",
+    "Flexion biaxial y sismo en direcciones ortogonales combinadas (R18.10.6.4): el momento actua en el plano del alma.",
+    "omega_v = Mpr/Mu (18.10.3.3.3): se acepta declarado con su fuente o se usa la tabla; no se calcula Mpr.",
+    "Vigas de acople (18.10.7), machones (18.10.8), muros acoplados ductiles (18.10.9), juntas de construccion (18.10.10), muros discontinuos (18.10.11) y prefabricados (18.11).",
+    "Limite de altura del sistema estructural (CDCRD T2, tabla de sistemas), esbeltez y cortante fuera del plano."
+  ],
+  "veredicto": "CUMPLE",
+  "resumen": {
+    "estado": "CUMPLE",
+    "cumple_todo": true,
+    "ratio_maximo": 1.0
+  }
+}

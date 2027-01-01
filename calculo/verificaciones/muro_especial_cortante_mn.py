@@ -81,8 +81,10 @@ def _resolver(caso, v, k, flex, vista):
         return "el axial no cabe en la curva nominal"
     m_g, m_e = signo * caso["M_g"] * 1e6, abs(caso["M_E"]) * 1e6
     caso["Mn"] = nominal["Mn"] / 1e6
-    if m_e <= SISMO_CASI_NULO * nominal["Mn"]:
+    if m_e <= SISMO_CASI_NULO * abs(nominal["Mn"]):
         return "el momento sismico en el centroide (%.1f kN m) es casi nulo frente a Mn" % caso["M_E"]
+    if nominal["Mn"] <= 0.0:
+        return "Mn no es positivo en el sentido del sismo (%.1f kN m)" % caso["Mn"]
     caso["lambda"] = ms.lambda_axial_fijo(nominal["Mn"], m_g, m_e)
     if caso["lambda"] < 1.0:
         return "la combinacion ya supera Mn (lambda = %.3f < 1)" % caso["lambda"]

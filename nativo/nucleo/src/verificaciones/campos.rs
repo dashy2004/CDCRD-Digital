@@ -27,7 +27,7 @@ pub struct Campo {
 }
 
 impl Campo {
-    const fn si_falta(self, omision: &'static str) -> Self {
+    pub(super) const fn si_falta(self, omision: &'static str) -> Self {
         Self { omision, ..self }
     }
 
@@ -359,6 +359,7 @@ pub fn bloques(nombre: &str) -> &'static [Bloque] {
         "zapata" => ZAPATA,
         "irregularidad-torsional" => IRREGULARIDAD_TORSIONAL,
         "irregularidades-verticales" => IRREGULARIDADES_VERTICALES,
+        "muro-especial" => super::muro_especial::BLOQUES,
         _ => &[],
     }
 }
@@ -417,6 +418,18 @@ pub fn poner(entrada: &mut Value, clave: &str, nuevo: Value) {
         lugar = &mut lugar[parte];
     }
     *lugar = nuevo;
+}
+
+/// El sitio de la ruta `clave`, para escribir en él; crea los objetos que falten.
+pub fn lugar<'a>(entrada: &'a mut Value, clave: &str) -> &'a mut Value {
+    let mut lugar = entrada;
+    for parte in clave.split('.') {
+        if !lugar.is_object() {
+            *lugar = Value::Object(Map::new());
+        }
+        lugar = &mut lugar[parte];
+    }
+    lugar
 }
 
 /// Si el dato tiene la forma que pide su clase. Lo que falta sí la tiene: queda sin declarar.

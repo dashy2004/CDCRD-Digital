@@ -111,6 +111,7 @@ pub fn limites(tipo: &str) -> &'static [&'static str] {
             "No se revisa el acero mínimo junto a la columna con cortante alto (Volumen I, T5 5.8.15.2).",
             "No se revisan deslizamiento, vuelco, aplastamiento ni asentamientos.",
         ],
+        "muro-especial" => &super::muro_especial::NO_COMPRUEBA,
         _ => &[],
     }
 }

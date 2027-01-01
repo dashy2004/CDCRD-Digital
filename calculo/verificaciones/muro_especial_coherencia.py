@@ -121,6 +121,8 @@ def _axial(v, nombre, pu, altura):
 def _brazo(nombre, mu, vu, altura):
     if None in (mu, vu, altura):
         return None
+    if altura <= 0.0:
+        return "no queda muro por encima de %s: sin altura no se contrastan Mu y Vu" % nombre
     brazo = mu / (vu * altura)
     if not BRAZO[0] <= brazo <= BRAZO[1]:
         return ("Mu/(Vu h) = %.3g esta fuera de %g a %g: Mu y Vu de %s no concuerdan con la altura del muro sobre "

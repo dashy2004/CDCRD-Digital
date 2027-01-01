@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Paridad de las seis verificaciones entre el motor en Python y el de Rust.
+"""Paridad de las siete verificaciones entre el motor en Python y el de Rust.
 
 Con semilla fija genera cientos de entradas por verificacion (validas, en el
 borde de cada limite, con nulos y con tipos equivocados), las corre en
@@ -8,17 +8,20 @@ calculo/verificaciones/verificacion_*.py y en el ejemplo de cargo
 completo: mismas claves en el mismo orden, mismos tipos, mismos textos y
 numeros con tolerancia 1e-9. Las rutas `fuente_*` no se comparan.
 
-La referencia es el Python con tres endurecimientos que el Rust aplica a
+La referencia es el Python con los endurecimientos que el Rust aplica a
 proposito (ver nativo/nucleo/src/verificaciones/mod.rs): un booleano no es un
 numero; en la irregularidad torsional no se convierte a texto una lista o un
-objeto, ni se toma por su veracidad algo que no sea true/false. Donde esa
+objeto, ni se toma por su veracidad algo que no sea true/false. El muro
+especial no lleva ninguno. Donde esa
 referencia lanza una excepcion o escribe NaN/Infinity, el Rust debe devolver
 INCOMPLETO con motivo "Entrada malformada: ...".
 
 Uso: py nativo/pruebas/paridad_verificaciones.py [--casos 1000] [--semilla 2026]
      [--exe ruta/verificar_lote.exe]
 Sin --exe compila y corre el ejemplo con cargo (respeta CARGO_TARGET_DIR).
-Sale con codigo distinto de cero si hay alguna diferencia.
+Sale con codigo distinto de cero si hay alguna diferencia, o si los casos al
+azar del muro especial no llegan a los tres veredictos y a todos los tipos de
+fila: imprime cuantos de cada uno.
 """
 
 import argparse
@@ -38,6 +41,9 @@ from typing import Any
 
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+# Los modulos muro_especial_*.py se importan por su nombre desde el guion principal.
+sys.path.insert(0, str(RAIZ / "calculo" / "verificaciones"))
+import paridad_muro_casos as muros  # noqa: E402
 import paridad_verificaciones_casos as casos  # noqa: E402
 
 MODULOS = {
@@ -47,6 +53,7 @@ MODULOS = {
     "zapata": "verificacion_zapata",
     "irregularidad-torsional": "verificacion_irregularidad_torsional",
     "irregularidades-verticales": "verificacion_irregularidades_verticales",
+    "muro-especial": "verificacion_muro_especial",
 }
 FUENTES = ("fuente_limites", "fuente_fs", "fuente_umbrales")
 PREFIJO = "Entrada malformada: "
@@ -104,6 +111,20 @@ def correr_python(modulo: ModuleType, texto: str) -> Corrida:
         return "ok", modulo.verificar(json.loads(texto))
     except Exception as exc:  # cualquier excepcion equivale a entrada malformada
         return "error", type(exc).__name__
+
+
+def alcance_del_muro(veredictos: Counter, tipos: Counter) -> list[str]:
+    """Imprime cuantos casos del muro especial dan cada veredicto y cuantas filas hay de cada
+    tipo; devuelve los veredictos y tipos de fila a los que los casos no llegaron."""
+    print("    veredictos del muro especial: " + ", ".join(
+        "%s %d" % (v, veredictos[v]) for v in muros.VEREDICTOS))
+    print("    filas por tipo:")
+    for tipo in muros.TIPOS_DE_FILA:
+        print("      %-62s %5d" % (tipo, tipos[tipo]))
+    ajenos = sorted(t for t in tipos if t not in muros.TIPOS_DE_FILA)
+    faltan = [v for v in muros.VEREDICTOS if not veredictos[v]]
+    faltan += [t for t in muros.TIPOS_DE_FILA if not tipos[t]]
+    return faltan + ["fila fuera de la lista: " + t for t in ajenos]
 
 
 def no_finito(valor: Any) -> bool:
@@ -241,10 +262,14 @@ def main() -> int:
     for nombre in MODULOS:
         original, estricto = cargar(nombre, False), cargar(nombre, True)
         categorias, cambios, fallas = Counter(), Counter(), []
+        veredictos, tipos = Counter(), Counter()
         for item, texto, rust in zip(lote, textos, salida_rust):
             if item["verificacion"] != nombre:
                 continue
             ori, ref = correr_python(original, texto), correr_python(estricto, texto)
+            if nombre == "muro-especial" and ori[0] == "ok":
+                veredictos[veredicto(ori[1])] += 1
+                tipos.update(muros.tipo_de_fila(c["chequeo"]) for c in ori[1]["chequeos"])
             categoria, detalle = clasificar(ori, ref, rust, exactitud)
             categorias[categoria] += 1
             if detalle:
@@ -253,6 +278,11 @@ def main() -> int:
                 cambios[(veredicto(ori[1]), veredicto(rust))] += 1
         informar(nombre, categorias, cambios, fallas)
         total_fallas += len(fallas)
+        if nombre == "muro-especial":
+            sin_alcanzar = alcance_del_muro(veredictos, tipos)
+            for falta in sin_alcanzar:
+                print("    SIN ALCANZAR: " + falta)
+            total_fallas += len(sin_alcanzar)
 
     redondeos = comparar_redondeo(random.Random(args.semilla), 20000, args.exe)
     print("redondear vs round de Python   20000 casos, %d diferencias" % len(redondeos))

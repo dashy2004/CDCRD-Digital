@@ -66,7 +66,9 @@ def cdcrd_buscar(consulta: str, volumen: int | None = None, limite: int = 5) -> 
 def cdcrd_verificar(chequeo: str, entrada_json: str) -> dict:
     """Ejecuta un verificador del CDCRD sobre un archivo JSON.
 
-    Estructura: deriva, masa_modal, torsion, escalado_cortante, irregularidades_verticales, zapata.
+    Estructura: deriva, masa_modal, torsion, escalado_cortante, irregularidades_verticales, zapata
+    y muro_especial (muro estructural especial, rectangular o con alas: refuerzo, cortante,
+    flexocompresion y elementos de borde, ACI 318-25 18.10 por remision de CDCRD T5 5.15.7.1).
     Edificio: evacuacion (ocupantes, salidas, anchos, recorridos), rociadores (cobertura, tipo,
     repuestos, pulsadores), pluvial (techo, metodo racional, tubos, retencion) y residuales (caudal
     de punta, colector, carcamo y bombeo, pozos filtrantes). Su esquema esta en

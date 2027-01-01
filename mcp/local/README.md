@@ -131,8 +131,8 @@ pueden ser nulos cuando el archivo no los declara. La búsqueda no selecciona
 el régimen normativo de un expediente ni inventa fuentes ausentes.
 
 Chequeos disponibles: `deriva`, `escalado_cortante`, `torsion`,
-`irregularidades_verticales`, `masa_modal`, `zapata`, `evacuacion`, `rociadores`,
-`pluvial` y `residuales` ([guía de los cuatro últimos](../../calculo/verificaciones/README.md)).
+`irregularidades_verticales`, `masa_modal`, `zapata`, `muro_especial`, `evacuacion`,
+`rociadores`, `pluvial` y `residuales` ([guía de los cinco últimos](../../calculo/verificaciones/README.md)).
 Cada entrada debe seguir
 el contrato del script correspondiente en `calculo/verificaciones/`. Los adaptadores
 conservan sus límites; no convierten esos chequeos en una revisión integral.

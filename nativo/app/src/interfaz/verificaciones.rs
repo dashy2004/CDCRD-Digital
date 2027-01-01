@@ -174,7 +174,7 @@ impl Aplicacion {
             return;
         };
         // Se recalcula en cada cuadro: tarda mucho menos que dibujarlo.
-        let r = match v.resultado() {
+        let r = match v.resultado_de_formulario() {
             Ok(r) => r,
             Err(e) => {
                 ui.label(RichText::new(e.to_string()).color(estilo::MAL));
@@ -291,7 +291,7 @@ fn con_entrada(v: &Verificacion, entrada: Value) -> Verificacion {
 }
 
 fn estado(v: &Verificacion) -> String {
-    v.resultado()
+    v.resultado_de_formulario()
         .map_or_else(|_| "INCOMPLETO".to_owned(), |r| conclusion(&r))
 }
 

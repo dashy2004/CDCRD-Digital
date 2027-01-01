@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 
 use cdcrd_nucleo::verificaciones::campos::{
-    bloques, como_texto, leer, poner, renglon_vacio, se_entiende, supuesto, Bloque, Campo, Clase,
+    bloques, como_texto, leer, lugar, poner, renglon_vacio, se_entiende, supuesto, Bloque, Campo,
+    Clase,
 };
 use eframe::egui::{self, ComboBox, Grid, Id, RichText, TextEdit, Ui};
 use serde_json::{Number, Value};
@@ -101,7 +102,7 @@ fn tabla(
                 for c in columnas {
                     let celda = Celda::de_tabla(clave, fila, c);
                     // La lista existe: `cuantas` salió de ella.
-                    let renglon = &mut entrada[clave][fila];
+                    let renglon = &mut lugar(entrada, clave)[fila];
                     control(ui, renglon, &celda, borradores);
                 }
                 if ui
@@ -115,7 +116,7 @@ fn tabla(
             }
         });
     if let Some(fila) = quitar {
-        if let Some(filas) = entrada[clave].as_array_mut() {
+        if let Some(filas) = lugar(entrada, clave).as_array_mut() {
             filas.remove(fila);
         }
         // Los renglones se corren: ni los textos a medias ni Ctrl+Z valen ya para su sitio.
@@ -142,7 +143,7 @@ fn agregar_renglon(entrada: &mut Value, clave: &str, columnas: &[Campo]) {
     let nuevo = renglon_vacio(columnas);
     if !leer(entrada, clave).is_array() {
         poner(entrada, clave, Value::Array(vec![nuevo]));
-    } else if let Some(filas) = entrada[clave].as_array_mut() {
+    } else if let Some(filas) = lugar(entrada, clave).as_array_mut() {
         filas.push(nuevo);
     }
 }
@@ -350,7 +351,11 @@ fn pegar(
         }
         let celdas = linea.split('\t').chain(std::iter::repeat(""));
         for (c, escrito) in destino.iter().take(pegadas).zip(celdas) {
-            poner(&mut entrada[clave][f], c.clave, valor_de(escrito, c.clase));
+            poner(
+                &mut lugar(entrada, clave)[f],
+                c.clave,
+                valor_de(escrito, c.clase),
+            );
         }
     }
     pegadas.saturating_sub(destino.len())

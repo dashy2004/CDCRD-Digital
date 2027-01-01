@@ -17,6 +17,7 @@ CHECKS = {
     "irregularidades_verticales": "verificacion_irregularidades_verticales.py",
     "masa_modal": "verificacion_masa_modal.py",
     "zapata": "verificacion_zapata.py",
+    "muro_especial": "verificacion_muro_especial.py",
     "evacuacion": "verificacion_evacuacion.py",
     "rociadores": "verificacion_rociadores.py",
     "pluvial": "verificacion_pluvial.py",

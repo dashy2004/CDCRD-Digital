@@ -48,7 +48,8 @@ impl Generador<'_> {
     }
 
     fn verificacion(&mut self, numero: &str, v: &Verificacion) -> Resultado<()> {
-        let resultado = v.resultado()?;
+        // Las verificaciones del proyecto se escribieron en la ventana.
+        let resultado = v.resultado_de_formulario()?;
         let rotulo = v.rotulo();
         let conclusion = conclusion(&resultado);
         self.doc.titulo(2, &format!("{numero}  {rotulo}"));

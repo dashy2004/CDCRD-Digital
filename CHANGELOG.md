@@ -12,7 +12,7 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
 ### Aplicación nativa
 
 - `nativo/`: aplicación de escritorio en Rust, con ventana y consola, que trabaja sin internet,
-  sin Python y sin asistente de IA. Lee los listados de losas, corre seis verificaciones contra
+  sin Python y sin asistente de IA. Lee los listados de losas, corre siete verificaciones contra
   el CDCRD y escribe la memoria de cálculo en Word. Los límites normativos salen de
   `datos/machine/`. Aún no lleva a la memoria los resultados de SAFE.
 - Lectores de las hojas de cargas, espesores, espectro, cuasi permanente y Art. 38 en `.xlsx`,
