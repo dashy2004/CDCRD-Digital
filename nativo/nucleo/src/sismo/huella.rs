@@ -4,16 +4,18 @@
 //! Con los paños de «Floor Object Connectivity» la planta se lleva a una retícula con las
 //! coordenadas de sus nudos: una celda es piso si su centro cae dentro de un paño. Vale para
 //! plantas de lados paralelos a los ejes; un paño de lados inclinados se aproxima por celdas.
-//! Sin paños solo quedan los nudos del nivel: el entrante se mide como el mayor rectángulo sin
-//! nudos pegado a una esquina de la planta, y las aberturas no se pueden medir.
+//! El entrante se mide en cada esquina cóncava de esa retícula. Sin paños solo quedan los nudos
+//! del nivel: el entrante se mide como el mayor rectángulo sin nudos pegado a una esquina de la
+//! planta, y las aberturas no se pueden medir.
 
 use serde::Serialize;
 
 use super::planta::Planta;
+#[cfg(test)]
+use super::reticula::contiene;
+use super::reticula::{Reticula, MISMA_LINEA};
 use crate::etabs::Sismica;
 
-/// Distancia, en m, con que dos coordenadas son la misma línea de la retícula.
-const MISMA_LINEA: f64 = 0.01;
 const ESQUINAS: [(&str, usize, usize); 4] = [
     ("x mínima, y mínima", 0, 0),
     ("x máxima, y mínima", 1, 0),
@@ -24,7 +26,11 @@ const ESQUINAS: [(&str, usize, usize); 4] = [
 /// La esquina de la planta que más entra.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Entrante {
+    /// Hacia qué esquina de la planta se abre el entrante.
     pub esquina: &'static str,
+    /// Dónde está la esquina cóncava, en m; la de la planta si no se midió con los paños.
+    pub en_x_m: f64,
+    pub en_y_m: f64,
     /// Proyecciones más allá de la esquina reentrante, Xp e Yp, en m.
     pub proyeccion_x_m: f64,
     pub proyeccion_y_m: f64,
@@ -53,122 +59,6 @@ pub struct Aberturas {
     pub suma_m2: f64,
 }
 
-/// La retícula de una planta con paños: líneas en X y en Y y qué celdas son piso.
-struct Reticula {
-    xs: Vec<f64>,
-    ys: Vec<f64>,
-    piso: Vec<bool>,
-}
-
-fn lineas(mut valores: Vec<f64>) -> Vec<f64> {
-    valores.sort_by(f64::total_cmp);
-    valores.dedup_by(|b, a| (*b - *a).abs() <= MISMA_LINEA);
-    valores
-}
-
-fn contiene(contorno: &[[f64; 2]], p: [f64; 2]) -> bool {
-    let mut dentro = false;
-    for (i, a) in contorno.iter().enumerate() {
-        let b = contorno[(i + 1) % contorno.len()];
-        if (a[1] > p[1]) != (b[1] > p[1])
-            && p[0] < a[0] + (p[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0])
-        {
-            dentro = !dentro;
-        }
-    }
-    dentro
-}
-
-impl Reticula {
-    fn de(planta: &Planta, g: &Sismica) -> Option<Self> {
-        if planta.panos.is_empty() {
-            return None;
-        }
-        let puntos = planta.de_la_planta.iter().filter_map(|n| g.puntos.get(n));
-        let (xs, ys): (Vec<f64>, Vec<f64>) = puntos.map(|p| (p.x, p.y)).unzip();
-        let (xs, ys) = (lineas(xs), lineas(ys));
-        if xs.len() < 2 || ys.len() < 2 {
-            return None;
-        }
-        let mut piso = Vec::with_capacity((xs.len() - 1) * (ys.len() - 1));
-        for j in 0..ys.len() - 1 {
-            for i in 0..xs.len() - 1 {
-                let centro = [(xs[i] + xs[i + 1]) / 2.0, (ys[j] + ys[j + 1]) / 2.0];
-                piso.push(planta.panos.iter().any(|c| contiene(c, centro)));
-            }
-        }
-        Some(Self { xs, ys, piso })
-    }
-
-    fn ancho(&self) -> usize {
-        self.xs.len() - 1
-    }
-
-    fn area(&self, celda: usize) -> f64 {
-        let (i, j) = (celda % self.ancho(), celda / self.ancho());
-        (self.xs[i + 1] - self.xs[i]) * (self.ys[j + 1] - self.ys[j])
-    }
-
-    /// Las celdas vecinas de una celda, por sus cuatro lados.
-    fn vecinas(&self, celda: usize) -> impl Iterator<Item = usize> {
-        let (ancho, alto) = (self.ancho(), self.ys.len() - 1);
-        let (i, j) = (celda % ancho, celda / ancho);
-        let lados = [
-            (i > 0).then(|| celda - 1),
-            (i + 1 < ancho).then(|| celda + 1),
-            (j > 0).then(|| celda - ancho),
-            (j + 1 < alto).then(|| celda + ancho),
-        ];
-        lados.into_iter().flatten()
-    }
-
-    fn en_el_borde(&self, celda: usize) -> bool {
-        let (ancho, alto) = (self.ancho(), self.ys.len() - 1);
-        let (i, j) = (celda % ancho, celda / ancho);
-        i == 0 || j == 0 || i + 1 == ancho || j + 1 == alto
-    }
-
-    /// Área de cada grupo de celdas vacías unidas entre sí, y si el grupo toca el borde.
-    fn vacios(&self) -> Vec<(f64, bool)> {
-        let mut visto = self.piso.clone();
-        let mut grupos = Vec::new();
-        for inicio in 0..visto.len() {
-            if visto[inicio] {
-                continue;
-            }
-            visto[inicio] = true;
-            let (mut area, mut abierto, mut cola) = (0.0, false, vec![inicio]);
-            while let Some(celda) = cola.pop() {
-                area += self.area(celda);
-                abierto |= self.en_el_borde(celda);
-                for vecina in self.vecinas(celda) {
-                    if !visto[vecina] {
-                        visto[vecina] = true;
-                        cola.push(vecina);
-                    }
-                }
-            }
-            grupos.push((area, abierto));
-        }
-        grupos
-    }
-
-    /// Lo que estorba a un entrante desde una esquina: la distancia a cada celda de piso.
-    fn estorbos(&self, esquina: [f64; 2]) -> Vec<[f64; 2]> {
-        let cerca = |a: f64, b: f64, c: f64| (a - c).abs().min((b - c).abs());
-        let de_piso = self.piso.iter().enumerate().filter(|(_, es)| **es);
-        de_piso
-            .map(|(celda, _)| {
-                let (i, j) = (celda % self.ancho(), celda / self.ancho());
-                [
-                    cerca(self.xs[i], self.xs[i + 1], esquina[0]),
-                    cerca(self.ys[j], self.ys[j + 1], esquina[1]),
-                ]
-            })
-            .collect()
-    }
-}
-
 /// El mayor rectángulo sin estorbos pegado a la esquina: el que hace mayor la menor de sus dos
 /// partes, Xp / Dx e Yp / Dy.
 fn mayor_hueco(estorbos: &[[f64; 2]], dimension: [f64; 2]) -> [f64; 2] {
@@ -186,35 +76,59 @@ fn mayor_hueco(estorbos: &[[f64; 2]], dimension: [f64; 2]) -> [f64; 2] {
     mejor
 }
 
-/// La esquina que más entra en la planta; `None` si la planta no tiene área.
+/// El entrante que más entra en la planta; `None` si la planta no tiene área.
+///
+/// Con los paños se mide en cada esquina cóncava del contorno, esté donde esté: una U o una C
+/// tienen las cuatro esquinas de su caja ocupadas y aun así entran. Sin paños solo quedan los
+/// nudos, y se mide el mayor rectángulo vacío pegado a cada esquina de la caja.
 pub(super) fn entrante(planta: &Planta, g: &Sismica) -> Option<Entrante> {
     let dimension = [planta.x[1] - planta.x[0], planta.y[1] - planta.y[0]];
     if dimension.iter().any(|d| *d <= MISMA_LINEA) {
         return None;
     }
-    let reticula = Reticula::de(planta, g);
-    let mut peor: Option<Entrante> = None;
-    for (nombre, en_x, en_y) in ESQUINAS {
-        let esquina = [planta.x[en_x], planta.y[en_y]];
-        let estorbos = match &reticula {
-            Some(r) => r.estorbos(esquina),
-            None => {
-                let puntos = planta.de_la_planta.iter().filter_map(|n| g.puntos.get(n));
-                puntos
-                    .map(|p| [(p.x - esquina[0]).abs(), (p.y - esquina[1]).abs()])
-                    .collect()
+    let de = |esquina: &'static str, en: [f64; 2], [xp, yp]: [f64; 2]| Entrante {
+        esquina,
+        en_x_m: en[0],
+        en_y_m: en[1],
+        proyeccion_x_m: xp,
+        proyeccion_y_m: yp,
+        dimension_x_m: dimension[0],
+        dimension_y_m: dimension[1],
+        parte_x: xp / dimension[0],
+        parte_y: yp / dimension[1],
+    };
+    let candidatos: Vec<Entrante> = match Reticula::de(planta, g) {
+        Some(reticula) => {
+            let concavas = reticula.concavas().into_iter();
+            let mut medidos: Vec<Entrante> = concavas
+                .map(|(en, [sx, sy], proyecciones)| {
+                    let hacia = |(_, en_x, en_y): &&(&str, usize, usize)| {
+                        (*en_x == 1) == (sx > 0) && (*en_y == 1) == (sy > 0)
+                    };
+                    let nombre = ESQUINAS.iter().find(hacia).map_or(ESQUINAS[0].0, |e| e.0);
+                    de(nombre, en, proyecciones)
+                })
+                .collect();
+            if medidos.is_empty() {
+                medidos.push(de(ESQUINAS[0].0, [planta.x[0], planta.y[0]], [0.0, 0.0]));
             }
-        };
-        let [xp, yp] = mayor_hueco(&estorbos, dimension);
-        let hallado = Entrante {
-            esquina: nombre,
-            proyeccion_x_m: xp,
-            proyeccion_y_m: yp,
-            dimension_x_m: dimension[0],
-            dimension_y_m: dimension[1],
-            parte_x: xp / dimension[0],
-            parte_y: yp / dimension[1],
-        };
+            medidos
+        }
+        None => ESQUINAS
+            .iter()
+            .map(|(nombre, en_x, en_y)| {
+                let esquina = [planta.x[*en_x], planta.y[*en_y]];
+                let puntos = planta.de_la_planta.iter().filter_map(|n| g.puntos.get(n));
+                let estorbos: Vec<[f64; 2]> = puntos
+                    .map(|p| [(p.x - esquina[0]).abs(), (p.y - esquina[1]).abs()])
+                    .collect();
+                de(nombre, esquina, mayor_hueco(&estorbos, dimension))
+            })
+            .collect(),
+    };
+    // El primero de los que más entran: así una planta sin entrante da su primera esquina.
+    let mut peor: Option<Entrante> = None;
+    for hallado in candidatos {
         if peor
             .as_ref()
             .is_none_or(|p| hallado.menor_parte() > p.menor_parte())
@@ -315,6 +229,7 @@ mod pruebas_de_aberturas {
             grupos_de_vigas: 1,
             de_la_planta: nudos,
             contorno: Vec::new(),
+            huecos: Vec::new(),
             panos,
         };
         (planta, g)

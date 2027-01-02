@@ -65,7 +65,9 @@ mod periodo;
 mod periodo_fila;
 mod peso;
 mod planta;
+mod planta_panos;
 mod publico;
+mod reticula;
 mod rigidez;
 mod sin_losa;
 mod tablas;
@@ -95,6 +97,8 @@ mod pruebas_derivas_faltas;
 mod pruebas_faltas;
 #[cfg(test)]
 mod pruebas_giro;
+#[cfg(test)]
+mod pruebas_huella;
 #[cfg(test)]
 mod pruebas_irregulares;
 #[cfg(test)]

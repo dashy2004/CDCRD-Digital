@@ -49,15 +49,17 @@ pub(super) fn leer(libro: &Libro) -> Resultado<Sismica> {
         Some(t) => leer_secciones(t)?,
         None => HashMap::new(),
     };
+    let mut largos = HashMap::new();
     if let Some(t) = &columnas {
-        s.columnas = leer_barras(t, &seccion_de)?;
+        s.columnas = leer_barras(t, &seccion_de, &mut largos)?;
     }
     if let Some(t) = &vigas {
-        s.vigas = leer_barras(t, &seccion_de)?;
+        s.vigas = leer_barras(t, &seccion_de, &mut largos)?;
     }
     if let Some(t) = &riostras {
-        s.riostras = leer_barras(t, &seccion_de)?;
+        s.riostras = leer_barras(t, &seccion_de, &mut largos)?;
     }
+    s.largos_de_barra = largos;
     s.machones = machones.as_ref().map(leer_machones).transpose()?;
     if let Some(t) = &areas {
         s.areas = leer_areas(t)?;
@@ -123,9 +125,22 @@ fn leer_secciones(t: &Tabla) -> Resultado<HashMap<String, String>> {
         .collect())
 }
 
-fn leer_barras(t: &Tabla, seccion_de: &HashMap<String, String>) -> Resultado<Vec<Barra>> {
+fn leer_barras(
+    t: &Tabla,
+    seccion_de: &HashMap<String, String>,
+    largos: &mut HashMap<String, f64>,
+) -> Resultado<Vec<Barra>> {
     let (nombre, piso) = (t.texto(&["UniqueName"])?, t.texto(&["Story"])?);
     let (i, j) = (t.texto(&["UniquePtI"])?, t.texto(&["UniquePtJ"])?);
+    // El largo sirve para contrastar la tabla con los nudos; sin él, o sin su unidad, no hay
+    // contraste.
+    if let Ok(largo) = t.numero(&["Length"], Magnitud::Longitud) {
+        for f in t.filas() {
+            if let Some(valor) = largo.en(f, t)? {
+                largos.insert(texto_en(f, nombre), valor);
+            }
+        }
+    }
     let filas = t.filas();
     Ok(filas
         .map(|f| {
@@ -157,6 +172,7 @@ fn leer_losas(t: &Tabla) -> Resultado<Vec<Losa>> {
             (true, Some(anterior)) => anterior.puntos.extend(suyos),
             (true, None) => return Err(t.falla("la primera fila no nombra su objeto")),
             (false, _) => losas.push(Losa {
+                nombre: texto_en(f, nombre),
                 piso: texto_en(f, piso),
                 puntos: suyos,
             }),

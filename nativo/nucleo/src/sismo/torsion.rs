@@ -193,10 +193,10 @@ pub(super) fn torsion(en: &Entrada, r: &mut Registro) -> Option<Torsion> {
         Err((falta, lo_daria)) => return r.falta(dato, falta, lo_daria),
     };
     let caso = reparto.principal;
-    en_un_solo_sentido(en.g, caso, r)?;
     let planta_de = |piso: &str| en.plantas.iter().find(|p| normal(&p.piso) == normal(piso));
     // De abajo arriba, desde el nivel con losa más bajo.
     let pisos: Vec<&String> = en.e.stories.iter().rev().map(|(p, _)| p).collect();
+    en_un_solo_sentido(en.g, caso, &pisos, r)?;
     let desde = pisos.iter().position(|p| planta_de(p).is_some())?;
     let mut acumulado: Vec<Option<[f64; 3]>> = Vec::new();
     for piso in &pisos[desde..] {
@@ -380,7 +380,7 @@ pub(super) fn torsion(en: &Entrada, r: &mut Registro) -> Option<Torsion> {
     }
     r.avisos.extend(notas.iter().cloned());
     let estimacion = estimacion(caso, &niveles, &por_piso);
-    let otros = otros_casos(en.g, &reparto, &por_piso, r)?;
+    let otros = otros_casos(en.g, &reparto, &por_piso, &pisos, r)?;
     Some(Torsion {
         caso: caso.to_owned(),
         estaticos: [ex.to_owned(), ey.to_owned()],

@@ -38,6 +38,7 @@ fn una_columna_que_cruza_un_nivel_con_losa_sin_viga_pide_los_panos() {
     // Con los paños no hace falta declarar nada.
     let con_panos = |g: &mut Sismica| {
         let pano = |piso: &str, z: f64, columnas: [&str; 4]| Losa {
+            nombre: String::new(),
             piso: piso.to_owned(),
             puntos: columnas.iter().map(|c| nudo(c, z)).collect(),
         };
@@ -62,6 +63,7 @@ fn una_columna_que_cruza_un_nivel_con_losa_sin_viga_pide_los_panos() {
 
 pub(super) fn pano(piso: &str, z: f64, columnas: [&str; 4]) -> Losa {
     Losa {
+        nombre: String::new(),
         piso: piso.to_owned(),
         puntos: columnas.iter().map(|c| nudo(c, z)).collect(),
     }

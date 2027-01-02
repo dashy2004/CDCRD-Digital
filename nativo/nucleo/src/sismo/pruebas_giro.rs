@@ -253,6 +253,7 @@ fn la_irregularidad_extrema_en_las_dos_direcciones_pide_rho_1_3() {
 fn con_los_panos_de_floor_object_connectivity_da_lo_mismo() {
     let con_panos = |g: &mut Sismica| {
         let pano = |piso: &str, z: f64, columnas: [&str; 4]| Losa {
+            nombre: String::new(),
             piso: piso.to_owned(),
             puntos: columnas.iter().map(|c| format!("{c}{z}")).collect(),
         };

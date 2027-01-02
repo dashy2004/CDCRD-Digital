@@ -16,6 +16,7 @@ mod movimientos;
 mod partes;
 mod partes_muros;
 mod sueltas;
+mod sueltas_modelo;
 
 #[cfg(test)]
 mod pruebas;
@@ -91,6 +92,8 @@ pub struct Barra {
 /// Un paño de piso: los nudos de su contorno, en orden.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Losa {
+    /// Nombre único del objeto, para buscar su sección; vacío si no se conoce.
+    pub nombre: String,
     pub piso: String,
     pub puntos: Vec<String>,
 }
@@ -112,6 +115,8 @@ pub struct Machon {
 /// Un objeto de área con su sección y su tipo («Slab», «Deck», «Wall»…).
 #[derive(Debug, Clone, PartialEq)]
 pub struct AreaAsignada {
+    /// Nombre único del objeto; vacío si la tabla no lo trae.
+    pub nombre: String,
     pub piso: String,
     pub seccion: String,
     pub tipo: String,
@@ -175,6 +180,8 @@ pub struct Sismica {
     pub puntos: HashMap<String, Punto>,
     pub columnas: Vec<Barra>,
     pub vigas: Vec<Barra>,
+    /// Largo de cada columna, viga o riostra según su tabla, en m, por su nombre único.
+    pub largos_de_barra: HashMap<String, f64>,
     /// Riostras, de «Brace Object Connectivity»; vacío si el libro no la trae.
     pub riostras: Vec<Barra>,
     /// `None` si el libro no trae «Pier Section Properties».
@@ -234,9 +241,9 @@ pub fn leer_sismica(
             .is_some_and(|t| TABLAS.contains(&t.as_str()) && (del_libro || t != DESPLAZAMIENTOS))
     };
     let mut libro = hojas::abrir_exportacion(ruta, &quiere)?;
-    let puestas = match sueltas {
+    let (puestas, de_las_sueltas) = match sueltas {
         Some(tablas) => sueltas::anadir(&mut libro, tablas)?,
-        None => Vec::new(),
+        None => (Vec::new(), Vec::new()),
     };
     let leer = || {
         let mut s = partes::leer(&libro)?;
@@ -255,7 +262,8 @@ pub fn leer_sismica(
         Ok(s)
     };
     let mut s = leer().map_err(|e: ErrorNucleo| ErrorNucleo::formato(ruta, e))?;
-    sueltas::del_mismo_modelo(&s, &puestas)?;
+    sueltas_modelo::del_mismo_modelo(&s, &puestas)?;
+    s.avisos.extend(de_las_sueltas);
     if !puestas.is_empty() {
         s.avisos.push(format!(
             "Estas tablas se leyeron de archivos sueltos, además del libro: {}.",

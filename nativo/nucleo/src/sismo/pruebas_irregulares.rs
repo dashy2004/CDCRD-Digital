@@ -237,6 +237,7 @@ fn un_muro_corrido_fuera_de_su_plano_es_h_4_y_uno_girado_h_5() {
 fn con_losas_de_concreto(g: &mut Sismica) {
     for piso in ["N1", "N2", "N3", "Cubierta"] {
         g.areas.push(AreaAsignada {
+            nombre: String::new(),
             piso: piso.to_owned(),
             seccion: "Losa 20".to_owned(),
             tipo: "Slab".to_owned(),

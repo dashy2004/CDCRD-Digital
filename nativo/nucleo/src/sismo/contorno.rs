@@ -137,3 +137,12 @@ pub(super) fn contornos(panos: &[Vec<[f64; 2]>]) -> Option<Vec<Contorno>> {
     });
     Some(contornos.collect())
 }
+
+/// El lazo de una abertura dibujada como un objeto sobre la losa.
+pub(super) fn de_abertura(puntos: &[[f64; 2]]) -> Contorno {
+    Contorno {
+        puntos: puntos.to_vec(),
+        area_m2: area(puntos).abs(),
+        es_hueco: true,
+    }
+}

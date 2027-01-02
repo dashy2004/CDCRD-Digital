@@ -102,6 +102,7 @@ pub(super) fn otros_casos(
     g: &Sismica,
     reparto: &Reparto,
     por_piso: &[TorsionDePiso],
+    pisos_del_modelo: &[&String],
     r: &mut Registro,
 ) -> Option<Vec<OtroCaso>> {
     let mut salida = Vec::new();
@@ -113,7 +114,7 @@ pub(super) fn otros_casos(
     };
     let del_principal = torsor_de(reparto.principal);
     for (caso, pisos) in &reparto.otros {
-        en_un_solo_sentido(g, caso, r)?;
+        en_un_solo_sentido(g, caso, pisos_del_modelo, r)?;
         let con_signo = torsor_de(caso);
         let del_caso = con_signo.abs();
         if del_caso <= 0.0 {
@@ -230,16 +231,34 @@ impl Torsion {
 }
 
 /// Un caso de torsión accidental tiene que girar todos los pisos en el mismo sentido: si su
-/// torsor cambia de signo de un piso a otro, no es un momento del 5 % aplicado en un sentido y
+/// momento cambia de signo de un piso a otro, no es un momento del 5 % aplicado en un sentido y
 /// sus factores no valen. `None`, con la falta anotada, si cambia.
-pub(super) fn en_un_solo_sentido(g: &Sismica, caso: &str, r: &mut Registro) -> Option<()> {
-    let suyos = || g.fuerzas_de_piso.iter().filter(|f| f.caso == caso);
-    let mayor = suyos().map(|f| f.t.abs()).fold(0.0, f64::max);
+pub(super) fn en_un_solo_sentido(
+    g: &Sismica,
+    caso: &str,
+    pisos: &[&String],
+    r: &mut Registro,
+) -> Option<()> {
+    // «Story Forces» da el torsor acumulado al pie de cada piso: el momento puesto en un piso
+    // es lo que crece de un piso al de abajo. Es ese el que tiene que ir en un solo sentido.
+    let mut encima = 0.0;
+    let mut momentos: Vec<(&String, f64)> = Vec::new();
+    for piso in pisos.iter().rev() {
+        let suya =
+            |f: &&crate::etabs::FuerzaDePiso| f.caso == caso && normal(&f.piso) == normal(piso);
+        if let Some(fila) = g.fuerzas_de_piso.iter().find(suya) {
+            momentos.push((*piso, fila.t - encima));
+            encima = fila.t;
+        }
+    }
+    let mayor = momentos.iter().map(|(_, m)| m.abs()).fold(0.0, f64::max);
     let pisos_con = |positivo: bool| {
-        let con_torsor = suyos().filter(|f| f.t.abs() > SIN_TORSOR * mayor);
-        let de_ese_signo = con_torsor.filter(|f| (f.t > 0.0) == positivo);
+        let con_momento = momentos
+            .iter()
+            .filter(|(_, m)| m.abs() > SIN_TORSOR * mayor);
+        let de_ese_signo = con_momento.filter(|(_, m)| (*m > 0.0) == positivo);
         de_ese_signo
-            .map(|f| format!("«{}»", f.piso))
+            .map(|(piso, _)| format!("«{piso}»"))
             .collect::<Vec<String>>()
     };
     let (a_favor, en_contra) = (pisos_con(true), pisos_con(false));
@@ -254,8 +273,8 @@ pub(super) fn en_un_solo_sentido(g: &Sismica, caso: &str, r: &mut Registro) -> O
     r.falta(
         "torsión accidental",
         format!(
-            "el torsor del caso «{caso}» cambia de signo entre pisos: en {} va al revés que en \
-             los demás. Un caso de torsión accidental gira todos los pisos en el mismo sentido",
+            "el momento del caso «{caso}» cambia de signo entre pisos: el de {} va al revés que \
+             el de los demás (es lo que crece su torsor de un piso al de abajo). Un caso de torsión accidental gira todos los pisos en el mismo sentido",
             pisos.join(", ")
         ),
         "un caso de torsión con el momento del 5 % de cada nivel aplicado en un solo sentido, y \

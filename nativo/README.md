@@ -350,6 +350,13 @@ Otras claves opcionales:
   un nudo que no está es un error: las tablas no son del mismo modelo. Con los paños de
   «Floor Object Connectivity» la planta es la real, con sus aberturas y sus losas separadas, y
   `giro_y_derivas.plantas[].contorno` da su borde para dibujarla.
+  Entre el libro y el archivo las coordenadas de un nudo pueden diferir hasta 2 mm, con aviso;
+  el largo de cada columna, viga y riostra se contrasta con la distancia entre sus nudos, y si
+  no casan las tablas son de otra versión del modelo.
+  Un paño cuya sección es «Opening», «None» o «Null» se toma como una abertura dibujada sobre
+  la losa: se resta de ella y cuenta en H-3. Un paño sin sección de losa reconocida no cuenta
+  como piso, con aviso. **No comprobado:** no se ha visto todavía cómo exporta ETABS una
+  abertura dibujada como objeto; esos tres nombres son los que se esperan.
 - `desplazamientos`: los archivos `.csv` o `.csv.gz` con la tabla «Joint Displacements» y su
   `unidad` de longitud, cuando no va en el libro.
 - `diafragma_rigido`, con `motivo`: deja usar las tablas «Max Over Avg» de ETABS para el giro si

@@ -178,3 +178,35 @@ fn con_todas_las_losas_flexibles_por_decidir_la_irregularidad_torsional_no_sale_
         .unwrap();
     assert_eq!(en_x.veredicto, CUMPLE);
 }
+
+#[test]
+fn el_sentido_de_un_caso_de_torsion_se_mira_en_el_momento_de_cada_piso() {
+    // Torsor acumulado de «MT» al pie de cada piso, de arriba abajo: 3 000, 2 000, 5 000 y
+    // 6 000 kN·m. Todos del mismo signo, pero el momento de N3 es 2 000 − 3 000 = −1 000: va
+    // al revés que los de los demás.
+    let con_n3_al_reves = |g: &mut Sismica| {
+        for (piso, torsor) in [
+            ("Cubierta", 3000.0),
+            ("N3", 2000.0),
+            ("N2", 5000.0),
+            ("N1", 6000.0),
+        ] {
+            let suya = g
+                .fuerzas_de_piso
+                .iter_mut()
+                .find(|f| f.caso == "MT" && f.piso == piso);
+            suya.unwrap().t = torsor / super::edificio_pruebas::G;
+        }
+    };
+    let s = calcular_con_sismica(|_| {}, |_| {}, con_n3_al_reves).unwrap();
+    let falta = s
+        .faltas
+        .iter()
+        .find(|f| f.dato == "torsión accidental")
+        .expect("falta");
+    assert!(
+        falta.falta.contains("cambia de signo") && falta.falta.contains("«N3»"),
+        "{falta:?}"
+    );
+    assert!(!falta.falta.contains("«N2»"), "{falta:?}");
+}

@@ -62,9 +62,11 @@ pub(super) fn leer_areas(t: &Tabla) -> Resultado<Vec<AreaAsignada>> {
         t.texto(&["Section Property", "SectProp"])?,
     );
     let tipo = t.texto(&["Property Type", "PropType"])?;
+    let nombre = t.texto_opcional(&["UniqueName"]);
     let filas = t.filas();
     Ok(filas
         .map(|f| AreaAsignada {
+            nombre: nombre.map_or(String::new(), |n| texto_en(f, n)),
             piso: texto_en(f, piso),
             seccion: texto_en(f, seccion),
             tipo: texto_en(f, tipo),

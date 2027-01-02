@@ -8,10 +8,10 @@
 
 use serde::Serialize;
 
-use super::contorno::{contornos, Contorno};
-use super::partes_de_losa::grupos;
+use super::contorno::Contorno;
 use super::pasos::Registro;
 use super::peso::normal;
+use super::planta_panos::planta_de;
 use super::techo::cota_de_la_base;
 use crate::etabs::{Etabs, Punto, Sismica};
 
@@ -21,8 +21,9 @@ pub(super) const EN_LA_COTA: f64 = 0.02;
 pub(super) const EN_LA_VERTICAL: f64 = 0.05;
 pub(super) const EN_EL_BORDE: f64 = 0.10;
 
-const CON_PANOS: &str = "los paños de la tabla «Floor Object Connectivity»";
-const DEDUCIDA: &str = "deducida: nudos del nivel a los que llega una viga a la cota del piso \
+pub(super) const CON_PANOS: &str = "los paños de la tabla «Floor Object Connectivity»";
+pub(super) const DEDUCIDA: &str =
+    "deducida: nudos del nivel a los que llega una viga a la cota del piso \
                         (el libro no trae «Floor Object Connectivity»)";
 
 /// La planta de un nivel con losa.
@@ -51,6 +52,9 @@ pub struct Planta {
     /// El borde de la planta, para dibujarla: los lazos de fuera y los de las aberturas. Vacío
     /// si la planta se dedujo de las vigas o si sus paños no cierran.
     pub contorno: Vec<Contorno>,
+    /// Contorno de cada paño que es abertura: un objeto sin sección de losa dibujado sobre ella.
+    #[serde(skip)]
+    pub(super) huecos: Vec<Vec<[f64; 2]>>,
     /// Contorno de cada paño; vacío si la planta se dedujo de las vigas.
     #[serde(skip)]
     pub(super) panos: Vec<Vec<[f64; 2]>>,
@@ -129,7 +133,7 @@ impl<'a> Geometria<'a> {
             if !con_losa.contains(&normal(piso)) {
                 continue;
             }
-            match planta_de(g, piso, cota) {
+            match planta_de(g, piso, cota, r) {
                 Some(planta) => {
                     revisar(g, &planta, acepta_vigas, r);
                     plantas.push(planta);
@@ -193,6 +197,7 @@ impl<'a> Geometria<'a> {
             grupos_de_vigas: 1,
             de_la_planta: nudos,
             contorno: Vec::new(),
+            huecos: Vec::new(),
             panos: Vec::new(),
         });
         Some(Self {
@@ -286,6 +291,32 @@ fn revisar(g: &Sismica, planta: &Planta, acepta_vigas: bool, r: &mut Registro) {
              con su «motivo», si el nivel es una sola losa",
         );
     }
+    if !planta.panos.is_empty() {
+        let fuera = |nudo: &&String| {
+            let punto = g.puntos.get(nudo.as_str());
+            punto.is_some_and(|p| {
+                (p.z - planta.cota_m).abs() <= EN_LA_COTA
+                    && !planta.panos.iter().any(|c| dentro(c, [p.x, p.y]))
+            })
+        };
+        let mut sin_losa: Vec<&String> = g
+            .columnas
+            .iter()
+            .flat_map(|c| [&c.i, &c.j])
+            .filter(fuera)
+            .collect();
+        sin_losa.sort();
+        sin_losa.dedup();
+        if let Some(primero) = sin_losa.first() {
+            r.avisar(format!(
+                "En «{}», {} nudo(s) de columna a la cota del piso quedan fuera del contorno de \
+                 la losa (el primero, «{primero}»): o la columna cruza el nivel sin piso, o los \
+                 paños no son los de este modelo.",
+                planta.piso,
+                sin_losa.len()
+            ));
+        }
+    }
     if planta.losas_separadas > 1 {
         r.avisar(format!(
             "El nivel «{}» tiene {} losas separadas: grupos de paños sin ningún nudo en común. \
@@ -294,79 +325,6 @@ fn revisar(g: &Sismica, planta: &Planta, acepta_vigas: bool, r: &mut Registro) {
             planta.piso, planta.losas_separadas
         ));
     }
-}
-
-fn planta_de(g: &Sismica, piso: &str, cota: f64) -> Option<Planta> {
-    let en_la_cota = |nudo: &&String| {
-        g.puntos
-            .get(nudo.as_str())
-            .is_some_and(|p| (p.z - cota).abs() <= EN_LA_COTA)
-    };
-    let mut nudos: Vec<String> = Vec::new();
-    let mut panos = Vec::new();
-    // Lo que une unos nudos con otros: cada paño o, sin paños, cada viga del nivel.
-    let mut uniones: Vec<Vec<&String>> = Vec::new();
-    if g.losas.is_none() {
-        let del_nivel = g.vigas.iter().filter(|v| normal(&v.piso) == normal(piso));
-        for viga in del_nivel.filter(|v| en_la_cota(&&v.i) && en_la_cota(&&v.j)) {
-            uniones.push(vec![&viga.i, &viga.j]);
-        }
-    }
-    let origen = match &g.losas {
-        Some(losas) => {
-            for losa in losas.iter().filter(|l| normal(&l.piso) == normal(piso)) {
-                let vertices: Vec<&String> = losa.puntos.iter().filter(en_la_cota).collect();
-                if vertices.len() < 3 || vertices.len() != losa.puntos.len() {
-                    // Una rampa o un paño inclinado no es el piso del nivel.
-                    continue;
-                }
-                let de = |nudo: &&String| g.puntos.get(nudo.as_str()).map(|p| [p.x, p.y]);
-                panos.push(vertices.iter().filter_map(de).collect());
-                uniones.push(vertices.clone());
-                nudos.extend(vertices.into_iter().cloned());
-            }
-            CON_PANOS
-        }
-        None => {
-            let suyas = g.vigas.iter().filter(|v| normal(&v.piso) == normal(piso));
-            for viga in suyas {
-                if en_la_cota(&&viga.i) && en_la_cota(&&viga.j) {
-                    nudos.push(viga.i.clone());
-                    nudos.push(viga.j.clone());
-                }
-            }
-            DEDUCIDA
-        }
-    };
-    nudos.sort();
-    nudos.dedup();
-    let de = |eje: fn(&Punto) -> f64| {
-        let valores = nudos.iter().filter_map(|n| g.puntos.get(n)).map(eje);
-        valores.fold([f64::INFINITY, f64::NEG_INFINITY], |m, v| {
-            [m[0].min(v), m[1].max(v)]
-        })
-    };
-    let (x, y) = (de(|p| p.x), de(|p| p.y));
-    let unidos = grupos(&nudos, &uniones);
-    let (partes, grupos_de_vigas) = if panos.is_empty() {
-        (Vec::new(), unidos.len())
-    } else {
-        (unidos, 1)
-    };
-    (!nudos.is_empty()).then(|| Planta {
-        piso: piso.to_owned(),
-        cota_m: cota,
-        x,
-        y,
-        nudos: nudos.len(),
-        origen,
-        losas_separadas: partes.len().max(1),
-        partes,
-        grupos_de_vigas,
-        de_la_planta: nudos,
-        contorno: contornos(&panos).unwrap_or_default(),
-        panos,
-    })
 }
 
 #[cfg(test)]

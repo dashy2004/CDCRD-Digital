@@ -144,7 +144,7 @@ pub(super) fn acotado(cuenta: String, sale: f64, se_usa: f64) -> String {
 pub(super) fn n(x: f64) -> String {
     let texto = format!("{x:.4}");
     let texto = texto.trim_end_matches('0').trim_end_matches('.');
-    if texto.is_empty() || texto == "-" {
+    if texto.is_empty() || texto == "-" || texto == "-0" {
         "0".to_owned()
     } else {
         texto.to_owned()
@@ -161,7 +161,7 @@ mod pruebas {
         assert_eq!(n(18500.0), "18500");
         assert_eq!(n(0.390_400_000_1), "0.3904");
         assert_eq!(n(0.0), "0");
-        assert_eq!(n(-0.000_01), "-0");
+        assert_eq!(n(-0.000_01), "0");
     }
 
     #[test]
