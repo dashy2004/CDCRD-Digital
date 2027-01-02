@@ -11,6 +11,7 @@
 use serde::Serialize;
 
 use super::entrantes::Firme;
+use super::losas_juntas::losas_que_se_tocan;
 use super::planta::Planta;
 #[cfg(test)]
 use super::reticula::contiene;
@@ -52,6 +53,14 @@ pub struct Entrante {
     pub envolvente_donde: String,
     /// Lo que están girados los lados de la planta respecto de X, en grados: se mide en sus ejes.
     pub giro_grados: f64,
+    /// Qué losa del nivel es, por su caja, si el nivel tiene más de una; si no, vacío. Las
+    /// dimensiones y las partes son entonces las de esa losa.
+    pub losa: String,
+    /// Rendijas de menos de 5 cm que se rellenaron antes de medir.
+    pub rendijas: usize,
+    /// La lectura del nivel entero con las juntas de menos de 5 cm entre losas rellenas, si
+    /// losa a losa no hay entrante y con el conjunto sí lo habría o quedaría por decidir.
+    pub conjunto: Option<Box<Entrante>>,
 }
 
 /// Lo que dicen las dos medidas de un entrante contra el límite.
@@ -61,7 +70,8 @@ pub(super) enum Salida {
     Hay,
     /// La envolvente no pasa en alguna dirección: ni con la lectura más amplia hay entrante.
     NoHay,
-    /// La firme no pasa y la envolvente sí: lo decide quien proyecta.
+    /// La firme no pasa y la envolvente sí, o losa a losa no hay y con las juntas rellenas sí:
+    /// lo decide quien proyecta.
     PorDecidir,
 }
 
@@ -79,7 +89,7 @@ impl Entrante {
     pub(super) fn salida(&self, limite: f64) -> Salida {
         if self.menor_parte() > limite {
             Salida::Hay
-        } else if self.menor_envolvente() > limite {
+        } else if self.menor_envolvente() > limite || self.conjunto.is_some() {
             Salida::PorDecidir
         } else {
             Salida::NoHay
@@ -119,9 +129,65 @@ pub(super) fn mayor_hueco(estorbos: &[[f64; 2]], dimension: [f64; 2]) -> [f64; 2
 ///
 /// Con los paños se mide sobre la retícula, en los ejes de la planta y con las aberturas
 /// cerradas rellenas (`entrantes`). Sin paños solo quedan los nudos: se mide el mayor
-/// rectángulo vacío pegado a cada esquina de la caja, y no hay envolvente que dar.
-pub(super) fn entrante(planta: &Planta, g: &Sismica) -> Option<Entrante> {
-    let reticula = Reticula::de(planta, g).map(|r| r.rellena());
+/// rectángulo vacío pegado a cada esquina de la caja, y no hay envolvente que dar. `limite` es
+/// el de la Tabla 12: con varias losas en el nivel, dice cuál manda.
+pub(super) fn entrante(planta: &Planta, g: &Sismica, limite: f64) -> Option<Entrante> {
+    if planta.partes.len() < 2 || planta.panos.is_empty() {
+        return de_una(planta, g, Reticula::de(planta, g), String::new());
+    }
+    // Con varias losas separadas, cada una se mide con su caja, sus ejes y sus dimensiones, y
+    // manda la peor: primero la que da «hay», luego la que queda por decidir.
+    let mut peor: Option<Entrante> = None;
+    for partes in losas_que_se_tocan(planta, g) {
+        let Some(reticula) = Reticula::de_losa(planta, g, &partes) else {
+            continue;
+        };
+        let (a, b) = (
+            reticula.en_el_modelo([reticula.xs[0], reticula.ys[0]]),
+            reticula.dimension(),
+        );
+        let losa = format!(
+            "la losa que arranca en x = {:.2}, y = {:.2} m, de {:.2} × {:.2} m",
+            a[0], a[1], b[0], b[1]
+        );
+        let Some(suyo) = de_una(planta, g, Some(reticula), losa) else {
+            continue;
+        };
+        let orden = |e: &Entrante| {
+            let grado = match e.salida(limite) {
+                Salida::Hay => 2,
+                Salida::PorDecidir => 1,
+                Salida::NoHay => 0,
+            };
+            (grado, e.menor_parte(), e.menor_envolvente())
+        };
+        if peor.as_ref().is_none_or(|p| orden(&suyo) > orden(p)) {
+            peor = Some(suyo);
+        }
+    }
+    let mut peor = peor?;
+    // Losa a losa no hay entrante: si las separa una junta de menos de 5 cm, se mide también
+    // el nivel entero con la junta rellena. Si así sí lo habría, no se calla.
+    if peor.salida(limite) == Salida::NoHay {
+        let conjunto = Reticula::de(planta, g)
+            .map(|r| r.sin_juntas())
+            .filter(|(_, rellenas)| *rellenas > 0)
+            .and_then(|(sin_juntas, _)| de_una(planta, g, Some(sin_juntas), String::new()));
+        if let Some(del_nivel) = conjunto.filter(|c| c.salida(limite) != Salida::NoHay) {
+            peor.conjunto = Some(Box::new(del_nivel));
+        }
+    }
+    Some(peor)
+}
+
+/// El entrante de una retícula, o de los nudos de la planta si no hay retícula.
+fn de_una(
+    planta: &Planta,
+    g: &Sismica,
+    reticula: Option<Reticula>,
+    losa: String,
+) -> Option<Entrante> {
+    let reticula = reticula.map(|r| r.rellena());
     let dimension = match &reticula {
         Some(r) => r.dimension(),
         None => [planta.x[1] - planta.x[0], planta.y[1] - planta.y[0]],
@@ -178,6 +244,9 @@ pub(super) fn entrante(planta: &Planta, g: &Sismica) -> Option<Entrante> {
         envolvente_parte_y: limpio(ey / dimension[1]),
         envolvente_donde: donde,
         giro_grados: reticula.as_ref().map_or(0.0, |r| r.giro.to_degrees()),
+        losa,
+        rendijas: reticula.as_ref().map_or(0, |r| r.rendijas),
+        conjunto: None,
     })
 }
 
@@ -273,6 +342,7 @@ mod pruebas_de_aberturas {
             contorno: Vec::new(),
             huecos: Vec::new(),
             panos_sin_seccion: false,
+            nudo_de_pano: Vec::new(),
             panos,
         };
         (planta, g)
@@ -290,6 +360,6 @@ mod pruebas_de_aberturas {
         // Uno de 10 m × 10 m: 100 / 1 600 = 0.0625. Y la losa no tiene entrantes.
         let (planta, g) = con_hueco([0.0, 15.0, 25.0, 40.0]);
         assert_eq!(aberturas(&planta, &g).unwrap().suma_m2, 100.0);
-        assert_eq!(entrante(&planta, &g).unwrap().menor_parte(), 0.0);
+        assert_eq!(entrante(&planta, &g, 0.2).unwrap().menor_parte(), 0.0);
     }
 }

@@ -51,6 +51,7 @@ pub(super) fn planta_de(g: &Sismica, piso: &str, cota: f64, r: &mut Registro) ->
     };
     let mut nudos: Vec<String> = Vec::new();
     let mut panos = Vec::new();
+    let mut nudo_de_pano: Vec<String> = Vec::new();
     let mut huecos: Vec<Vec<[f64; 2]>> = Vec::new();
     let mut ajenos: Vec<String> = Vec::new();
     let mut los_nombra = false;
@@ -88,6 +89,7 @@ pub(super) fn planta_de(g: &Sismica, piso: &str, cota: f64, r: &mut Registro) ->
                     }
                 }
                 panos.push(vertices.iter().filter_map(de).collect());
+                nudo_de_pano.extend(vertices.first().map(|n| (*n).clone()));
                 uniones.push(vertices.clone());
                 nudos.extend(vertices.into_iter().cloned());
             }
@@ -162,6 +164,7 @@ pub(super) fn planta_de(g: &Sismica, piso: &str, cota: f64, r: &mut Registro) ->
         },
         huecos,
         panos_sin_seccion: !panos.is_empty() && !los_nombra,
+        nudo_de_pano,
         panos,
     })
 }

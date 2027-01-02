@@ -44,7 +44,7 @@ fn planta(rectangulos: &[Rectangulo]) -> (Planta, Sismica) {
 /// Las dos partes del entrante que más entra: Xp / Dx e Yp / Dy.
 fn partes(rectangulos: &[Rectangulo]) -> [f64; 2] {
     let (planta, g) = planta(rectangulos);
-    let e = entrante(&planta, &g).expect("se mide");
+    let e = entrante(&planta, &g, 0.2).expect("se mide");
     [e.parte_x, e.parte_y]
 }
 
@@ -74,7 +74,7 @@ fn los_seis_entrantes_de_siempre_se_miden_en_su_esquina_concava() {
     ];
     assert_eq!(partes(&en_u), [0.3, 0.5]);
     let (planta_u, g) = planta(&en_u);
-    let e = entrante(&planta_u, &g).unwrap();
+    let e = entrante(&planta_u, &g, 0.2).unwrap();
     assert_eq!(
         (e.proyeccion_x_m, e.proyeccion_y_m, e.en_y_m),
         (6.0, 5.0, 5.0)

@@ -60,7 +60,7 @@ fn sin_huecos(huecos: &[[f64; 4]], grados: f64) -> Entrante {
     }
     g.losas = Some(losas);
     let planta = planta_de(&g, "N1", 4.0, &mut Registro::default()).expect("hay planta");
-    entrante(&planta, &g).expect("se mide")
+    entrante(&planta, &g, 0.2).expect("se mide")
 }
 
 #[test]
@@ -261,4 +261,82 @@ fn una_planta_girada_se_mide_en_sus_ejes() {
         "{e:?}"
     );
     assert!((e.dimension_x_m - 20.0).abs() < 1e-6 && (e.dimension_y_m - 10.0).abs() < 1e-6);
+}
+
+#[test]
+fn en_un_nivel_con_dos_losas_cada_una_se_mide_con_su_caja() {
+    // Dos losas de 8 × 10 separadas 4 m. Un entrante de 3 × 5 en una: 3 m de 8, 0.375, y 5 m
+    // de 10, 0.50. Contra los 20 m del nivel entero serían 0.15 y no pasaría.
+    let separadas = [8.0, 0.0, 12.0, 10.0];
+    for (donde, hueco) in [
+        ("fuera", [0.0, 0.0, 3.0, 5.0]),
+        ("junto al vacío", [5.0, 0.0, 8.0, 5.0]),
+    ] {
+        let e = sin_huecos(&[separadas, hueco], 0.0);
+        assert_eq!(e.salida(0.20), HAY, "{donde}: {e:?}");
+        assert_eq!(
+            (e.parte_x, e.parte_y, e.dimension_x_m),
+            (0.375, 0.5, 8.0),
+            "{donde}"
+        );
+        assert!(
+            e.losa.contains("x = 0.00") && e.losa.contains("8.00 × 10.00"),
+            "{donde}: {}",
+            e.losa
+        );
+    }
+    // Dos L separadas por una junta de 2 cm, o de 1 m: en la de la izquierda, de 10 × 10, falta
+    // una esquina de 4 × 5: 0.40 y 0.50.
+    for junta in [[10.0, 0.0, 10.02, 10.0], [10.0, 0.0, 11.0, 10.0]] {
+        let e = sin_huecos(&[junta, [0.0, 0.0, 4.0, 5.0], [16.0, 5.0, 20.0, 10.0]], 0.0);
+        assert_eq!(e.salida(0.20), HAY, "{junta:?}: {e:?}");
+        // Manda la losa más estrecha: 4 m de 10, o de los 9.98 o 9 que deja la junta.
+        assert!(
+            (0.4..0.45).contains(&e.parte_x) && e.parte_y == 0.5,
+            "{junta:?}: {e:?}"
+        );
+    }
+    // Con una sola losa no se nombra ninguna.
+    assert!(sin_huecos(&[[0.0, 0.0, 6.0, 5.0]], 0.0).losa.is_empty());
+}
+
+#[test]
+fn una_rendija_de_menos_de_5_cm_se_rellena_y_se_cuenta() {
+    // Un corte de 3 cm de ancho y 6 m de largo desde un borde, que no separa la losa: no es un
+    // entrante, aunque por su largo tenga el 60 % de fondo.
+    let e = sin_huecos(&[[5.0, 0.0, 5.03, 6.0]], 0.0);
+    assert_eq!(e.salida(0.20), NO_HAY, "{e:?}");
+    assert_eq!((e.rendijas, e.menor_envolvente()), (1, 0.0));
+    // De 10 cm ya no es una rendija: corta un ala de 5 m de ancho, el 25 %, y 6 m de largo.
+    let e = sin_huecos(&[[5.0, 0.0, 5.10, 6.0]], 0.0);
+    assert_eq!((e.rendijas, e.salida(0.20)), (0, HAY));
+}
+
+#[test]
+fn una_junta_fina_entre_dos_losas_deja_por_decidir_lo_que_el_conjunto_si_tendria() {
+    // L de 6 × 5 con una junta de 2 cm que sube del entrante al borde de arriba, en x = 3. Losa
+    // a losa: un bloque de 3 × 5 y una losa de 16.99 m con un entrante de 2.99 m, el 17.6 %.
+    // Con la junta rellena es la L entera: 6 m de 20, 0.30, y 5 m de 10, 0.50.
+    let l = [0.0, 0.0, 6.0, 5.0];
+    let e = sin_huecos(&[l, [2.99, 5.0, 3.01, 10.0]], 0.0);
+    assert!(
+        e.menor_parte() < 0.20 && e.menor_envolvente() < 0.20,
+        "{e:?}"
+    );
+    let conjunto = e.conjunto.as_ref().expect("se mide el conjunto");
+    assert_eq!((conjunto.parte_x, conjunto.parte_y), (0.3, 0.5));
+    assert_eq!(e.salida(0.20), POR_DECIDIR);
+    // Una junta horizontal del entrante al borde derecho parte la planta en dos rectángulos.
+    let e = sin_huecos(&[l, [6.0, 4.98, 20.0, 5.0]], 0.0);
+    assert_eq!(
+        (e.menor_parte(), e.salida(0.20)),
+        (0.0, POR_DECIDIR),
+        "{e:?}"
+    );
+    // En un rectángulo sin entrantes la junta no cambia nada: no hay.
+    let e = sin_huecos(&[[9.99, 0.0, 10.01, 10.0]], 0.0);
+    assert!(e.conjunto.is_none() && e.salida(0.20) == NO_HAY, "{e:?}");
+    // Y si alguna losa ya da «hay», no hace falta el conjunto.
+    let e = sin_huecos(&[[10.0, 0.0, 10.02, 10.0], [0.0, 0.0, 4.0, 5.0]], 0.0);
+    assert!(e.conjunto.is_none() && e.salida(0.20) == HAY, "{e:?}");
 }

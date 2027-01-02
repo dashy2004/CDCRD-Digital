@@ -23,18 +23,30 @@ pub(super) fn h2(c: &Contexto, r: &mut Registro) -> (Irregularidad, Vec<(String,
     let entrantes: Vec<(String, Entrante)> = geo
         .plantas
         .iter()
-        .filter_map(|p| Some((p.piso.clone(), huella::entrante(p, c.g)?)))
+        .filter_map(|p| Some((p.piso.clone(), huella::entrante(p, c.g, limite)?)))
         .collect();
+    for (piso, x) in entrantes.iter().filter(|(_, x)| x.rendijas > 0) {
+        r.avisar(format!(
+            "En «{piso}», {} rendija(s) de menos de 5 cm entre paños se rellenaron antes de medir \
+             la esquina reentrante: son juntas, no entrantes.",
+            x.rendijas
+        ));
+    }
     let firme = |x: &Entrante| {
         format!(
-            "menor de Xp/Dx = {}/{} = {:.4} e Yp/Dy = {}/{} = {:.4}, en la esquina de {}",
+            "menor de Xp/Dx = {}/{} = {:.4} e Yp/Dy = {}/{} = {:.4}, en la esquina de {}{}",
             n(x.proyeccion_x_m),
             n(x.dimension_x_m),
             x.parte_x,
             n(x.proyeccion_y_m),
             n(x.dimension_y_m),
             x.parte_y,
-            x.esquina
+            x.esquina,
+            if x.losa.is_empty() {
+                String::new()
+            } else {
+                format!(", en {}, con sus dimensiones", x.losa)
+            }
         )
     };
     let envolvente = |x: &Entrante| {
@@ -89,18 +101,40 @@ pub(super) fn h2(c: &Contexto, r: &mut Registro) -> (Irregularidad, Vec<(String,
             100.0 * m.limite
         ),
         (_, Some((piso, x))) => {
-            // La medida firme no pasa y la envolvente sí: no se da un «no hay» callado.
-            let dicho = format!(
-                "en «{piso}» la medida firme no pasa del {:.0} % en las dos direcciones ({}) y \
-                 la envolvente sí.{}",
-                100.0 * limite,
-                firme(x),
-                envolvente(x)
-            );
+            // Ni «hay» ni «no hay»: no se da un «no hay» callado.
+            let (dicho, razon) = match &x.conjunto {
+                // Losa a losa no hay, y con la junta rellena sí: las dos lecturas a la vista.
+                Some(conjunto) => (
+                    format!(
+                        "en «{piso}» las losas están separadas por una junta de menos de 5 cm. \
+                         Losa a losa no hay ({}).{} Con la junta rellena, el nivel entero da \
+                         {}.{} Si la junta separa de verdad los dos cuerpos, no hay; si es un \
+                         corte del dibujo o del modelo, hay.",
+                        firme(x),
+                        envolvente(x),
+                        firme(conjunto),
+                        envolvente(conjunto)
+                    ),
+                    "",
+                ),
+                None => (
+                    format!(
+                        "en «{piso}» la medida firme no pasa del {:.0} % en las dos direcciones \
+                         ({}) y la envolvente sí.{}",
+                        100.0 * limite,
+                        firme(x),
+                        envolvente(x)
+                    ),
+                    " Un entrante escalonado, con alas estrechas o en medio de un lado no se \
+                     resuelve con una sola medida",
+                ),
+            };
             resultado.estado = SIN_COMPROBAR;
+            // La falta se escribe seguida de un punto: aquí va sin el suyo.
+            let sin_punto = format!("{dicho}{razon}");
             resultado.falta = Some(format!(
-                "hay que decidir si hay esquina reentrante: {dicho} Un entrante escalonado, con \
-                 alas estrechas o en medio de un lado no se resuelve con una sola medida"
+                "hay que decidir si hay esquina reentrante: {}",
+                sin_punto.trim_end_matches('.')
             ));
             format!("HAY QUE DECIDIR si hay esquina reentrante: {dicho}{origen}")
         }

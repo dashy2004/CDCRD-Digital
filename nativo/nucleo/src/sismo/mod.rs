@@ -57,6 +57,7 @@ mod irreg_entrante;
 mod irreg_planta;
 mod irregularidades;
 mod limite;
+mod losas_juntas;
 mod modelo;
 mod muros;
 mod niveles;

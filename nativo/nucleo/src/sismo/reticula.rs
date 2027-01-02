@@ -15,14 +15,19 @@ pub(super) struct Reticula {
     /// Lo que están girados los lados de la planta respecto de X, en radianes. La retícula va
     /// en los ejes de la planta: sus coordenadas son las del modelo giradas eso mismo al revés.
     pub giro: f64,
+    /// Rendijas de menos de `RENDIJA` m que se rellenaron.
+    pub rendijas: usize,
 }
+
+/// Ancho por debajo del cual un corte en la losa es una rendija, y no un entrante, en m.
+const RENDIJA: f64 = 0.05;
 
 /// Giro por debajo del cual la planta se toma como paralela a los ejes, en radianes.
 const SIN_GIRO: f64 = 1e-4;
 
 /// La dirección de los lados de los paños respecto de X, entre −45° y 45°, en radianes: la
 /// media de la de cada lado, pesada por su largo y tomada de cuatro en cuatro cuadrantes.
-fn giro_de(panos: &[Vec<[f64; 2]>]) -> f64 {
+fn giro_de(panos: &[&Vec<[f64; 2]>]) -> f64 {
     let (mut seno, mut coseno) = (0.0, 0.0);
     for pano in panos {
         for (i, a) in pano.iter().enumerate() {
@@ -61,12 +66,50 @@ pub(super) fn contiene(contorno: &[[f64; 2]], p: [f64; 2]) -> bool {
 }
 
 impl Reticula {
+    /// La retícula del nivel entero.
     pub fn de(planta: &Planta, g: &Sismica) -> Option<Self> {
-        if planta.panos.is_empty() {
+        let panos: Vec<&Vec<[f64; 2]>> = planta.panos.iter().collect();
+        let huecos: Vec<&Vec<[f64; 2]>> = planta.huecos.iter().collect();
+        Self::con(&panos, &huecos, &planta.de_la_planta, g)
+    }
+
+    /// La retícula de una sola losa del nivel, con su caja y sus ejes: la de los paños cuyos
+    /// nudos están en esas partes de la planta.
+    pub fn de_losa(planta: &Planta, g: &Sismica, partes: &[usize]) -> Option<Self> {
+        let nudos: Vec<String> = partes
+            .iter()
+            .filter_map(|k| planta.partes.get(*k))
+            .flatten()
+            .cloned()
+            .collect();
+        let suyo = |k: &usize| {
+            planta
+                .nudo_de_pano
+                .get(*k)
+                .is_some_and(|n| nudos.contains(n))
+        };
+        let indices = (0..planta.panos.len()).filter(suyo);
+        let panos: Vec<&Vec<[f64; 2]>> = indices.map(|k| &planta.panos[k]).collect();
+        // Las aberturas dibujadas sobre esta losa: las que empiezan dentro de uno de sus paños.
+        let sobre_ella = |h: &&Vec<[f64; 2]>| {
+            h.first()
+                .is_some_and(|p| panos.iter().any(|c| contiene(c, *p)))
+        };
+        let huecos: Vec<&Vec<[f64; 2]>> = planta.huecos.iter().filter(sobre_ella).collect();
+        Self::con(&panos, &huecos, &nudos, g)
+    }
+
+    fn con(
+        panos: &[&Vec<[f64; 2]>],
+        huecos: &[&Vec<[f64; 2]>],
+        nudos: &[String],
+        g: &Sismica,
+    ) -> Option<Self> {
+        if panos.is_empty() {
             return None;
         }
         // Todo se lleva a los ejes de la planta: una planta girada no tiene por eso entrantes.
-        let giro = giro_de(&planta.panos);
+        let giro = giro_de(panos);
         let (seno, coseno) = giro.sin_cos();
         let a_sus_ejes = |p: [f64; 2]| {
             if giro == 0.0 {
@@ -75,12 +118,12 @@ impl Reticula {
                 [p[0] * coseno + p[1] * seno, p[1] * coseno - p[0] * seno]
             }
         };
-        let girados = |lazos: &[Vec<[f64; 2]>]| -> Vec<Vec<[f64; 2]>> {
-            let de_lazo = |lazo: &Vec<[f64; 2]>| lazo.iter().map(|p| a_sus_ejes(*p)).collect();
+        let girados = |lazos: &[&Vec<[f64; 2]>]| -> Vec<Vec<[f64; 2]>> {
+            let de_lazo = |lazo: &&Vec<[f64; 2]>| lazo.iter().map(|p| a_sus_ejes(*p)).collect();
             lazos.iter().map(de_lazo).collect()
         };
-        let (panos, huecos) = (girados(&planta.panos), girados(&planta.huecos));
-        let puntos = planta.de_la_planta.iter().filter_map(|n| g.puntos.get(n));
+        let (panos, huecos) = (girados(panos), girados(huecos));
+        let puntos = nudos.iter().filter_map(|n| g.puntos.get(n));
         let de_losa = puntos.map(|p| a_sus_ejes([p.x, p.y]));
         // Las aberturas dibujadas sobre la losa ponen también sus líneas.
         let de_huecos = huecos.iter().flatten().copied();
@@ -97,14 +140,26 @@ impl Reticula {
                 piso.push(en(&panos) && !en(&huecos));
             }
         }
-        Some(Self { xs, ys, piso, giro })
+        Some(Self {
+            xs,
+            ys,
+            piso,
+            giro,
+            rendijas: 0,
+        })
     }
 
-    /// La misma retícula con las aberturas cerradas hechas piso: son de H-3 y no cortan un ala.
+    /// La misma retícula con las aberturas cerradas y las rendijas hechas piso: las primeras son
+    /// de H-3 y ninguna corta un ala.
     pub fn rellena(&self) -> Self {
         let mut piso = self.piso.clone();
+        let mut rendijas = 0;
         for (_, abierto, celdas) in self.grupos_vacios() {
-            if !abierto {
+            // Una rendija que entra desde el borde tampoco corta un ala: mide el ancho de una
+            // junta, no el de un entrante.
+            let es_rendija = abierto && self.ancho_menor(&celdas) < RENDIJA;
+            rendijas += usize::from(es_rendija);
+            if !abierto || es_rendija {
                 celdas.into_iter().for_each(|c| piso[c] = true);
             }
         }
@@ -113,7 +168,52 @@ impl Reticula {
             ys: self.ys.clone(),
             piso,
             giro: self.giro,
+            rendijas,
         }
+    }
+
+    /// La misma retícula con las juntas hechas piso: las celdas vacías de una fila o una columna
+    /// de menos de `RENDIJA` que tienen piso a sus dos lados. Con ella se mide el nivel como un
+    /// solo cuerpo. Devuelve también cuántas celdas rellenó.
+    pub fn sin_juntas(&self) -> (Self, usize) {
+        let (ancho, alto) = (self.ancho() as isize, self.ys.len() as isize - 1);
+        let mut piso = self.piso.clone();
+        let mut rellenas = 0;
+        for j in 0..alto {
+            for i in 0..ancho {
+                if self.es_piso(i, j) {
+                    continue;
+                }
+                let (a, b) = (i as usize, j as usize);
+                let fina_en_x = self.xs[a + 1] - self.xs[a] < RENDIJA;
+                let fina_en_y = self.ys[b + 1] - self.ys[b] < RENDIJA;
+                let entre_piso = (fina_en_x && self.es_piso(i - 1, j) && self.es_piso(i + 1, j))
+                    || (fina_en_y && self.es_piso(i, j - 1) && self.es_piso(i, j + 1));
+                if entre_piso {
+                    piso[(j * ancho + i) as usize] = true;
+                    rellenas += 1;
+                }
+            }
+        }
+        let sin_ellas = Self {
+            xs: self.xs.clone(),
+            ys: self.ys.clone(),
+            piso,
+            giro: self.giro,
+            rendijas: 0,
+        };
+        (sin_ellas, rellenas)
+    }
+
+    /// El menor de los dos lados de la caja de un grupo de celdas, en m.
+    fn ancho_menor(&self, celdas: &[usize]) -> f64 {
+        let lado = |lineas: &[f64], de: &dyn Fn(usize) -> usize| {
+            let indices = celdas.iter().map(|c| de(*c));
+            let (menor, mayor) = indices.fold((usize::MAX, 0), |m, k| (m.0.min(k), m.1.max(k)));
+            lineas[mayor + 1] - lineas[menor]
+        };
+        let ancho = self.ancho();
+        lado(&self.xs, &|c| c % ancho).min(lado(&self.ys, &|c| c / ancho))
     }
 
     /// Un punto de la retícula en las coordenadas del modelo.
