@@ -349,10 +349,17 @@ Otras claves opcionales:
   `dos_lineas_de_resistencia`: `true` o `false`; hace falta cuando el límite pasa de 0.010·hpx
   en las categorías D, E y F (2.10.11.2). Con un sistema de muros de mampostería o de ductilidad
   limitada la fila no se supone: hay que declararla.
+- `planta_por_vigas`, con `motivo`: acepta la planta de cada nivel deducida de sus vigas cuando el
+  libro no trae «Floor Object Connectivity». Sin ella, un nudo de columna sin viga a la cota de
+  un piso (puede ser una losa plana) o unas vigas que no unen todo el nivel (pueden ser dos
+  losas) dejan el resultado INCOMPLETO.
+- `tabla_16_motivo`: por qué la fila declarada en `tabla_16` no es la del sistema, cuando da un
+  período mayor. Sin él, falta. Un `cu` mayor que el de la Tabla 15 es NO CUMPLE.
 - `diafragmas`: una lista con lo que el libro no dice del diafragma de un nivel. Cada entrada
   lleva `pisos` (los de «Story Definitions»), su `motivo` y al menos una de estas: `lamina_metalica`
   (`true` si es una lámina acanalada sin losa de concreto, 2.10.3.2), `clase` (`flexible`,
-  `rigido` o `semirrigido`, que se adopta tal cual) o `dimension_x_m` y `dimension_y_m` (lo que
+  `rigido` o `semirrigido`, que se adopta tal cual; `clase_x` y `clase_y` si no es la misma con
+  el sismo en cada dirección) o `dimension_x_m` y `dimension_y_m` (lo que
   mide en planta un nivel sin losa, en vez de lo medido en sus barras).
 
 Un número que no puede ser (una altura de 1e300, una masa negativa, una participación modal mayor
@@ -439,11 +446,26 @@ Cómo se decide lo que el Código deja abierto:
 - **Con signo.** Las derivas y los desplazamientos de las esquinas van con su signo: un borde que
   retrocede resta en el promedio. Si el promedio no queda del lado del máximo, la irregularidad
   es extrema, el CIT se escribe 999 y Ax vale 3.
+- **Sin declaración, lo más desfavorable.** La torsión de un nivel sin losa solo deja de sumarse
+  si está declarado en `diafragmas` y resulta flexible, y solo en la dirección en que lo es. Si
+  no es flexible, tiene además su propio CIT (`giro[].de_cubierta`), medido en los bordes
+  extremos de sus barras: cada esquina contra el nudo de la losa más alta que esté en su
+  vertical y, si no lo hay, desde la base (la fila lo dice en `desde`). Va aparte: no entra en
+  el CIT de la dirección ni en Ax, ni pasa a las derivas. Si la clase está sin decidir (nadie la
+  declara y la ecuación 13 no decide, o solo hay la lectura entre extremos), la comprobación es
+  HAY QUE DECIDIR, con lo que pasa en cada caso, y el resultado queda INCOMPLETO.
+- **Ecuación 13.** De cada línea de nudos se toma la mediana, para que un nudo que se mueve
+  solo (una correa, un alero) no pase por deflexión del diafragma; el nudo que más se aparta se
+  da aparte y se avisa. Si el diafragma vuela más allá de la última línea de muros en más de un
+  10 % de la distancia entre las líneas de muro extremas, la lectura entre extremos no vale.
+- **Dos losas en un nivel.** Con los paños, los grupos de paños sin nudos en común son losas
+  separadas y el CIT se da en cada una («N2, losa 1 de 2»), con el factor de torsión del nivel.
 - **Sin quitar nudos.** Un nudo de borde, o un tramo, sin desplazamiento en alguno de los casos
   es una falta que nombra el nudo, el caso y la tabla; no sale de la cuenta.
 - **Unidad de los desplazamientos.** Si vienen de archivos, la unidad declarada se contrasta con
-  «Story Max Over Avg Displacements» del libro, piso a piso: si no cuadra es un error; si el
-  libro no trae la tabla, falta.
+  «Story Max Over Avg Displacements» del libro, piso a piso, o, si no está, con «Story Drifts»
+  (la mayor deriva de las columnas de cada piso): si no cuadra es un error; si el libro no trae
+  ninguna de las dos con esos casos, falta.
 - **Cerca de un límite** (a menos del 2 % de 1.20 o de 1.40) la salida da cuatro cifras y avisa
   de que el resultado cambia de lado con una diferencia muy pequeña.
 - **Derivas de diseño**, δ = Cd·δe/Ie (ecuación 32), por columna y entre nudos con piso. Un tramo
@@ -461,6 +483,15 @@ Cómo se decide lo que el Código deja abierto:
   (`con_ax_por_desplazamientos`); o, si el caso espectral de ETABS lleva su propia excentricidad,
   lo que sus desplazamientos pasan del CQC sin torsión, llevado al 5 %. Con H-1, esa parte se
   multiplica por Ax.
+- Cada tramo dice qué camino de la torsión rige (`camino_de_la_torsion`) y da al lado la deriva
+  solo por fuerzas (`con_ax_por_fuerzas`) y solo por desplazamientos.
+- Sin H-1 se da también la deriva entre centros de masa (2.10.8.1.18), `entre_centros_de_masa`,
+  con el centro de cada losa tomado como la media de sus nudos. No sustituye a la de las
+  columnas, que es la que se compara con el límite.
+- Los modos son los del caso modal declarado: si un caso espectral corrió con otro, falta.
+- Una riostra que sube al menos el doble de lo que se corre en planta es una columna inclinada:
+  su deriva se mide como la de una columna, con su altura vertical. Una pieza cuyo pie queda por
+  debajo de la losa más baja y no es de la base del modelo se mide desde ese pie.
 - Con S1 ≥ 0.6 g, δe lleva el factor de escala de las derivas de 2.10.8.2.1.7.
 - Con H-1 se miden también los nudos de los bordes extremos de cada losa que no tienen columna
   (2.10.8.1.19), contra el nudo de la losa de abajo que está en su vertical o, si no lo hay,

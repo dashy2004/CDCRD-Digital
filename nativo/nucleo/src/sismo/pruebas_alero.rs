@@ -1,0 +1,325 @@
+//! Un alero en voladizo, un nudo que se mueve solo, una columna inclinada y una cubierta cuya
+//! clase nadie decide. Todo sobre el edificio inventado, con las cuentas a mano a la vista.
+//!
+//! El techo de estas pruebas no tiene losa y está a la cota 19. Se apoya en dos muros en Y,
+//! en x = 20 y x = 40, y vuela 30 m a cada lado: va de x = −10 a x = 70.
+
+use serde_json::{json, Value};
+
+use super::edificio_pruebas::{calculado, calcular_con_sismica, cerca};
+use super::edificio_sismica::{cqc_de_dos, RHO_13};
+use super::pruebas_tercera::con_techo_sobre_las_puntas;
+use super::{Salida, HAY_QUE_DECIDIR, INCOMPLETO};
+use crate::etabs::{Barra, Etabs, Machon, Punto, Sismica};
+
+fn con_piso_de_techo(e: &mut Etabs) {
+    e.stories.insert(0, ("Techo".to_owned(), 3.0));
+}
+
+fn barra(nombre: &str, i: &str, j: &str) -> Barra {
+    Barra {
+        nombre: nombre.to_owned(),
+        piso: "Techo".to_owned(),
+        i: i.to_owned(),
+        j: j.to_owned(),
+        seccion: "W12".to_owned(),
+    }
+}
+
+/// El techo con alero: líneas de nudos en x = −10, 20, 30, 40 y 70, con lo que cada una se
+/// mueve en Y con el estático, en mm. Los muros están en x = 20 y x = 40.
+fn con_alero(movidos: [f64; 5]) -> impl Fn(&mut Sismica) {
+    move |g| {
+        let lineas = [-10.0, 20.0, 30.0, 40.0, 70.0];
+        for (k, x) in lineas.into_iter().enumerate() {
+            for y in [0.0, 20.0] {
+                let nombre = format!("V{k}-{y}");
+                let punto = Punto {
+                    x,
+                    y,
+                    z: 19.0,
+                    piso: "Techo".to_owned(),
+                };
+                g.puntos.insert(nombre.clone(), punto);
+                let de_y = g.movimientos.de_caso.get_mut("EY").unwrap();
+                de_y.insert(nombre, [0.0, movidos[k] / 1000.0]);
+            }
+            g.vigas.push(barra(
+                &format!("correa {k}"),
+                &format!("V{k}-0"),
+                &format!("V{k}-20"),
+            ));
+        }
+        // Una riostra en el plano: la cubierta trabaja como cercha y decide la ecuación 13.
+        g.riostras.push(barra("riostra", "V1-0", "V2-20"));
+        let muro = |x: f64| Machon {
+            piso: "Techo".to_owned(),
+            nombre: format!("M{x}"),
+            angulo: 90.0,
+            ancho: [20.0; 2],
+            espesor: [0.3; 2],
+            centro: [[x, 10.0, 16.0], [x, 10.0, 19.0]],
+        };
+        g.machones = Some(vec![muro(20.0), muro(40.0)]);
+    }
+}
+
+fn lamina(p: &mut Value) {
+    p["diafragmas"] = json!([{
+        "pisos": ["Techo"], "lamina_metalica": true, "motivo": "lámina sobre correas"
+    }]);
+}
+
+fn del_techo<'a>(s: &'a Salida, direccion: &str) -> &'a super::Diafragma {
+    let suyo = s.giro_y_derivas.diafragmas.iter();
+    let suyo = suyo
+        .filter(|d| d.nivel == "Techo")
+        .find(|d| d.direccion == direccion);
+    suyo.expect("diafragma del techo")
+}
+
+#[test]
+fn en_un_alero_en_voladizo_solo_vale_la_lectura_respecto_a_los_muros() {
+    // Los muros se mueven 10 mm; el centro, 12; las puntas del alero, 40. Entre extremos la
+    // recta pasa por las puntas libres: δMD = 40 − 10 = 30 en los muros, ΔPD = 40, cociente
+    // 0.75, que no mide nada. Respecto a los muros: la recta vale 10 mm, la punta se aparta
+    // 30 mm y ΔPD = 10 mm: cociente 3.0.
+    let s = calcular_con_sismica(
+        lamina,
+        con_piso_de_techo,
+        con_alero([40.0, 10.0, 12.0, 10.0, 40.0]),
+    );
+    let s = s.unwrap();
+    let en_y = del_techo(&s, "Y");
+    let e13 = en_y.ecuacion_13.as_ref().expect("se midió");
+    assert!(!e13.entre_extremos_vale);
+    assert!(e13.voladizo.as_ref().unwrap().contains("voladizo"));
+    assert!(cerca(e13.entre_muros.as_ref().unwrap().cociente, 3.0, 1e-9));
+    // Con la única lectura que vale, pasa de 2: flexible por la ecuación 13.
+    assert_eq!((en_y.clase, en_y.cita.numeral), ("flexible", "2.10.3.2.1"));
+    assert!(en_y.por_que.contains("voladizo"), "{}", en_y.por_que);
+}
+
+#[test]
+fn un_nudo_que_se_mueve_solo_no_es_la_deflexion_del_diafragma() {
+    // Todo el techo se mueve 10 mm y el centro 12. En la línea del centro se añade un tercer
+    // nudo, en y = 10, que se mueve 60 mm: flexión local de una correa. Con la mediana de la
+    // línea, 12 mm, la deflexión respecto a los muros es 2 mm y el cociente 0.2. Con la media,
+    // (12 + 12 + 60) / 3 = 28 mm, saldría 1.8.
+    let con_local = |g: &mut Sismica| {
+        con_alero([10.0, 10.0, 12.0, 10.0, 10.0])(g);
+        let punto = Punto {
+            x: 30.0,
+            y: 10.0,
+            z: 19.0,
+            piso: "Techo".to_owned(),
+        };
+        g.puntos.insert("LOCAL".to_owned(), punto);
+        g.vigas.push(barra("correa local", "V2-0", "LOCAL"));
+        let de_y = g.movimientos.de_caso.get_mut("EY").unwrap();
+        de_y.insert("LOCAL".to_owned(), [0.0, 0.060]);
+    };
+    let s = calcular_con_sismica(lamina, con_piso_de_techo, con_local).unwrap();
+    let en_y = del_techo(&s, "Y");
+    let e13 = en_y.ecuacion_13.as_ref().unwrap();
+    assert!(cerca(e13.entre_muros.as_ref().unwrap().cociente, 0.2, 1e-9));
+    let local = e13.nudo_local_mayor.as_ref().expect("se da el nudo local");
+    assert_eq!((local.x, local.y), (30.0, 10.0));
+    assert!(cerca(local.movido_mm, 60.0, 1e-9) && cerca(local.mediana_de_su_linea_mm, 12.0, 1e-9));
+    let aviso = s
+        .avisos
+        .iter()
+        .find(|a| a.contains("movimiento local") && a.contains("«Techo»"));
+    assert!(aviso.is_some(), "{:?}", s.avisos);
+    assert_eq!(en_y.clase, "semirrígido");
+}
+
+/// Un tubo inclinado del suelo a la cubierta, guardado como riostra: de (30, −5, 0.2) a
+/// (32, −3, 16.2). Sube 16 m y se corre 2.83 m en planta. Arriba se mueve 24 mm en el modo 1 y
+/// −1 mm en el modo 3; su pie no se mueve.
+fn con_tubo_inclinado(g: &mut Sismica) {
+    let pie = Punto {
+        x: 30.0,
+        y: -5.0,
+        z: 0.2,
+        piso: "N1".to_owned(),
+    };
+    let cabeza = Punto {
+        x: 32.0,
+        y: -3.0,
+        z: 16.2,
+        piso: "Cubierta".to_owned(),
+    };
+    g.puntos.insert("PIE".to_owned(), pie);
+    g.puntos.insert("CABEZA".to_owned(), cabeza);
+    g.riostras.push(Barra {
+        piso: "Cubierta".to_owned(),
+        ..barra("tubo", "PIE", "CABEZA")
+    });
+    // Una diagonal de arriostramiento corriente, de 4 m de alto en 20 m: no es una columna.
+    g.riostras.push(Barra {
+        piso: "N1".to_owned(),
+        ..barra("diagonal", "A0", "E4")
+    });
+    let combinado = cqc_de_dos(24.0, -1.0, RHO_13) / 1000.0;
+    for (caso, nudos) in g.movimientos.de_caso.iter_mut() {
+        let de_la_cabeza = match caso.as_str() {
+            "EY" => [0.0, 0.028],
+            "SY" => [0.0, combinado],
+            _ => [0.0, 0.0],
+        };
+        nudos.insert("PIE".to_owned(), [0.0; 2]);
+        nudos.insert("CABEZA".to_owned(), de_la_cabeza);
+    }
+    // Formas como en el libro: el desplazamiento entre la amplitud (0.02 m y 0.001 m) y entre 1000.
+    let modales = g.movimientos.modales.get_mut("Modal").unwrap();
+    modales.insert("PIE".to_owned(), vec![[0.0; 2]; 3]);
+    modales.insert(
+        "CABEZA".to_owned(),
+        vec![[0.0, 0.0012], [0.0, 0.0], [0.0, -0.001]],
+    );
+}
+
+#[test]
+fn una_columna_inclinada_guardada_como_riostra_tiene_su_deriva() {
+    let antes = calculado();
+    let s = calcular_con_sismica(|_| {}, |_| {}, con_tubo_inclinado).unwrap();
+    let de = |s: &Salida| {
+        s.giro_y_derivas
+            .derivas
+            .iter()
+            .find(|d| d.direccion == "Y")
+            .unwrap()
+            .clone()
+    };
+    let (y_antes, y) = (de(&antes), de(&s));
+    assert_eq!(
+        y.tramos,
+        y_antes.tramos + 1,
+        "entra el tubo y no la diagonal"
+    );
+    let mayor = y.mayor.as_ref().unwrap();
+    assert_eq!((mayor.x, mayor.y), (32.0, -3.0));
+    // Su altura es la vertical, 16 m, no su largo.
+    assert!(cerca(mayor.altura_m, 16.0, 1e-9), "{}", mayor.altura_m);
+    // 24 mm en 16 m es 1.5 mm/m; la mayor de las columnas rectas es 1.25 mm/m.
+    let elastica = cqc_de_dos(24.0, -1.0, RHO_13);
+    assert!(
+        cerca(mayor.elastica_mm, elastica, 1e-9),
+        "{}",
+        mayor.elastica_mm
+    );
+    assert!(cerca(
+        mayor.sin_torsion,
+        y.cd_sobre_ie * elastica / 1000.0 / 16.0,
+        1e-12
+    ));
+    assert_eq!(mayor.donde, "columna inclinada");
+}
+
+#[test]
+fn el_cit_de_una_cubierta_sin_clase_decidida_no_cumple_ni_incumple() {
+    // El techo sobre las puntas: cuatro nudos, dos líneas; la ecuación 13 no se puede medir y
+    // nadie lo declara. Su CIT se da aparte, con lo que pasa en cada caso.
+    let s = calcular_con_sismica(|_| {}, con_piso_de_techo, con_techo_sobre_las_puntas).unwrap();
+    assert_eq!(s.estado, INCOMPLETO);
+    assert!(del_techo(&s, "Y").sin_decidir);
+    let y = s
+        .giro_y_derivas
+        .giro
+        .iter()
+        .find(|g| g.direccion == "Y")
+        .unwrap();
+    assert!(!y.filas.iter().any(|f| f.nivel == "Techo"));
+    let fila = y
+        .de_cubierta
+        .iter()
+        .find(|f| f.nivel == "Techo" && f.signo == "+")
+        .unwrap();
+    let propia = s
+        .comprobaciones
+        .iter()
+        .find(|c| c.que.contains("cubierta «Techo» en Y"));
+    let propia = propia.expect("comprobación de la cubierta");
+    assert_eq!(propia.veredicto, HAY_QUE_DECIDIR);
+    assert!(
+        propia.detalle.contains(&format!("{:.4}", fila.cit)),
+        "{}",
+        propia.detalle
+    );
+    assert!(propia.detalle.contains("Si es flexible") && propia.detalle.contains("Si no lo es"));
+    assert!(s
+        .faltas
+        .iter()
+        .any(|f| f.dato.contains("«Techo»") && f.lo_daria.contains("clase_y")));
+    // El giro de las losas y su Ax no cambian por la cubierta.
+    let base = calculado();
+    let y_base = base
+        .giro_y_derivas
+        .giro
+        .iter()
+        .find(|g| g.direccion == "Y")
+        .unwrap();
+    assert_eq!((y.cit, y.ax_mayor), (y_base.cit, y_base.ax_mayor));
+    // Declarada semirrígida en Y, con su motivo, se aplica: su CIT tiene veredicto.
+    let declarar = |clase: &'static str| {
+        move |p: &mut Value| {
+            p["diafragmas"] = json!([{
+                "pisos": ["Techo"], "clase_y": clase, "clase_x": "flexible",
+                "motivo": "decisión de quien proyecta"
+            }]);
+        }
+    };
+    let s = calcular_con_sismica(
+        declarar("semirrigido"),
+        con_piso_de_techo,
+        con_techo_sobre_las_puntas,
+    );
+    let s = s.unwrap();
+    let propia = s
+        .comprobaciones
+        .iter()
+        .find(|c| c.que.contains("cubierta «Techo» en Y"))
+        .unwrap();
+    assert_eq!(propia.veredicto, super::CUMPLE);
+    assert!(propia.detalle.starts_with("NO HAY"), "{}", propia.detalle);
+    assert!(!s
+        .comprobaciones
+        .iter()
+        .any(|c| c.que.contains("cubierta «Techo» en X")));
+    assert!(
+        !s.faltas.iter().any(|f| f.dato.contains("«Techo»")),
+        "{:?}",
+        s.faltas
+    );
+    // Declarada flexible, no hay CIT que dar.
+    let s = calcular_con_sismica(
+        declarar("flexible"),
+        con_piso_de_techo,
+        con_techo_sobre_las_puntas,
+    );
+    let s = s.unwrap();
+    assert!(!s
+        .comprobaciones
+        .iter()
+        .any(|c| c.que.contains("cubierta «Techo»")));
+}
+
+#[test]
+fn lo_declarado_del_diafragma_se_rechaza_si_esta_mal() {
+    let con = |diafragmas: Value| {
+        calcular_con_sismica(|p| p["diafragmas"] = diafragmas, con_piso_de_techo, |_| {})
+            .unwrap_err()
+            .to_string()
+    };
+    let e = con(json!([{"pisos": ["Techo"], "lamina_metalica": true, "motivo": " "}]));
+    assert!(e.contains("«motivo»"), "{e}");
+    let e = con(json!([{"pisos": ["Techo"], "clase": "blando", "motivo": "x"}]));
+    assert!(e.contains("«blando»"), "{e}");
+    let e = con(json!([{"pisos": ["Techo"], "clase_y": "blando", "motivo": "x"}]));
+    assert!(e.contains("«blando»"), "{e}");
+    let e = con(json!([{"pisos": ["Techo"], "dimension_x_m": 80.0, "motivo": "x"}]));
+    assert!(e.contains("una sola dimensión"), "{e}");
+    let e = con(json!([{"pisos": ["Techo"], "motivo": "x"}]));
+    assert!(e.contains("no declara nada"), "{e}");
+}

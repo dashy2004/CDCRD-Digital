@@ -2,14 +2,15 @@
 //! de la dirección (Figura 9, p. 61 del PDF).
 //!
 //! El diafragma trabaja como una viga tendida a lo largo del eje perpendicular al sismo. Sus
-//! nudos se agrupan en líneas de igual coordenada sobre ese eje y de cada línea se toma el
-//! desplazamiento medio. La deflexión δMD es lo que la línea que más se aparta se separa de
+//! nudos se agrupan en líneas de igual coordenada sobre ese eje y de cada línea se toma la
+//! mediana de lo que se mueven. La deflexión δMD es lo que la línea que más se aparta se separa de
 //! una recta de referencia, y ΔPD, el desplazamiento promedio de los puntos que la definen.
 //! El Código no dice entre qué puntos se traza la recta, y el cociente cambia mucho con ello.
 //! Se dan las dos lecturas:
 //!
 //! - **entre los extremos del diafragma**, como dibuja la Figura 9: la recta une sus dos
 //!   líneas extremas y ΔPD es el promedio de las dos;
+//!   No vale si un extremo es un voladizo más allá de la última línea de muros;
 //! - **entre los muros**: la recta es la de mínimos cuadrados por los nudos que están sobre
 //!   los muros de esa dirección, y ΔPD, el promedio de esos nudos.
 
@@ -23,6 +24,9 @@ use crate::etabs::Machon;
 /// Distancia, en m, con que dos nudos están en la misma línea del diafragma.
 const MISMA_LINEA: f64 = 0.01;
 const A_MM: f64 = 1000.0;
+/// Parte de la distancia entre las líneas de muro extremas desde la que lo que queda fuera es
+/// un voladizo.
+const VOLADIZO: f64 = 0.10;
 
 /// Una lectura de la ecuación 13.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -37,6 +41,15 @@ pub struct Flecha {
     pub cociente: f64,
 }
 
+/// Un nudo que se mueve distinto que los de su misma línea.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct NudoLocal {
+    pub x: f64,
+    pub y: f64,
+    pub movido_mm: f64,
+    pub mediana_de_su_linea_mm: f64,
+}
+
 /// La ecuación 13 de un nivel en una dirección.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Ecuacion13 {
@@ -45,22 +58,43 @@ pub struct Ecuacion13 {
     pub eje_del_vano: &'static str,
     pub lineas: usize,
     pub entre_extremos: Flecha,
+    /// Si la lectura entre extremos vale: no, si un extremo es un voladizo que queda más allá
+    /// de la última línea de elementos resistentes.
+    pub entre_extremos_vale: bool,
+    /// Por qué no vale, si no vale.
+    pub voladizo: Option<String>,
+    /// El nudo que más se aparta de la mediana de su línea: un movimiento local, no del diafragma.
+    pub nudo_local_mayor: Option<NudoLocal>,
     /// `None` si no hay nudos del nivel sobre dos líneas de muro de esa dirección.
     pub entre_muros: Option<Flecha>,
 }
 
 impl Ecuacion13 {
-    /// Las lecturas que hay, la de los extremos primero.
+    /// Las lecturas que valen, la de los extremos primero.
     pub(super) fn lecturas(&self) -> impl Iterator<Item = &Flecha> {
-        std::iter::once(&self.entre_extremos).chain(&self.entre_muros)
+        let de_extremos = self.entre_extremos_vale.then_some(&self.entre_extremos);
+        de_extremos.into_iter().chain(&self.entre_muros)
     }
 }
 
-/// Un nudo del diafragma: su coordenada sobre el vano, lo que se mueve y si está sobre un muro.
+/// Un nudo del diafragma: dónde está, su coordenada sobre el vano, lo que se mueve y si está
+/// sobre un muro.
 struct Nudo {
+    x: f64,
+    y: f64,
     coordenada: f64,
     movido: f64,
     en_muro: bool,
+}
+
+fn mediana(valores: &mut [f64]) -> f64 {
+    valores.sort_by(f64::total_cmp);
+    let medio = valores.len() / 2;
+    if valores.len() % 2 == 1 {
+        valores[medio]
+    } else {
+        (valores[medio - 1] + valores[medio]) / 2.0
+    }
 }
 
 /// La mayor separación entre las líneas y una recta, con la coordenada en que se da.
@@ -70,7 +104,7 @@ fn mayor_separacion(lineas: &[(f64, f64)], recta: impl Fn(f64) -> f64) -> (f64, 
 }
 
 fn flecha(entre: String, (deflexion, en): (f64, f64), promedio: f64) -> Option<Flecha> {
-    (promedio > 0.0 && promedio.is_finite() && deflexion.is_finite()).then(|| Flecha {
+    (promedio > 0.0 && promedio.is_finite() && deflexion.is_finite()).then_some(Flecha {
         entre,
         deflexion_mm: deflexion * A_MM,
         en_m: en,
@@ -98,6 +132,8 @@ pub(super) fn medir(
             let p = geo.punto(nombre)?;
             let movido = geo.g.movimientos.de(caso, nombre)?[d.indice()];
             Some(Nudo {
+                x: p.x,
+                y: p.y,
                 coordenada: [p.x, p.y][eje],
                 movido,
                 en_muro: muros.iter().any(|m| sobre_el_muro(m, p.x, p.y)),
@@ -105,20 +141,37 @@ pub(super) fn medir(
         })
         .collect();
     medidos.sort_by(|a, b| a.coordenada.total_cmp(&b.coordenada));
-    // Cada línea: su coordenada y el desplazamiento medio de sus nudos.
+    // Cada línea: su coordenada y la mediana de lo que se mueven sus nudos. La mediana, y no la
+    // media, para que un nudo que se mueve solo (la flexión local de una correa) no pase por
+    // deflexión del diafragma. El nudo que más se aparta de su línea se da aparte.
     let mut lineas: Vec<(f64, f64)> = Vec::new();
-    let mut cuantos: Vec<f64> = Vec::new();
-    for nudo in &medidos {
-        match (lineas.last_mut(), cuantos.last_mut()) {
-            (Some(ultima), Some(k)) if nudo.coordenada - ultima.0 <= MISMA_LINEA => {
-                ultima.1 += (nudo.movido - ultima.1) / (*k + 1.0);
-                *k += 1.0;
-            }
-            _ => {
-                lineas.push((nudo.coordenada, nudo.movido));
-                cuantos.push(1.0);
+    let mut nudo_local_mayor: Option<NudoLocal> = None;
+    let mut desde = 0;
+    while desde < medidos.len() {
+        let coordenada = medidos[desde].coordenada;
+        let hasta = medidos[desde..]
+            .iter()
+            .position(|n| n.coordenada - coordenada > MISMA_LINEA)
+            .map_or(medidos.len(), |k| desde + k);
+        let suyos = &medidos[desde..hasta];
+        let mut movidos: Vec<f64> = suyos.iter().map(|n| n.movido).collect();
+        let de_la_linea = mediana(&mut movidos);
+        for n in suyos {
+            let aparte = (n.movido - de_la_linea).abs();
+            let mayor = nudo_local_mayor.as_ref().map_or(0.0, |x| {
+                (x.movido_mm - x.mediana_de_su_linea_mm).abs() / A_MM
+            });
+            if aparte > mayor {
+                nudo_local_mayor = Some(NudoLocal {
+                    x: n.x,
+                    y: n.y,
+                    movido_mm: n.movido * A_MM,
+                    mediana_de_su_linea_mm: de_la_linea * A_MM,
+                });
             }
         }
+        lineas.push((coordenada, de_la_linea));
+        desde = hasta;
     }
     if lineas.len() < 3 {
         return None;
@@ -148,11 +201,30 @@ pub(super) fn medir(
             media.abs(),
         )
     });
+    // Un extremo en voladizo: queda más allá de la última línea de muros en más de una décima
+    // parte de la distancia entre las líneas de muro extremas. Ahí la recta entre extremos pasa
+    // por la punta libre y no mide la flexión del diafragma.
+    let voladizo = recta_por(&de_muro).and_then(|(_, _, desde, hasta)| {
+        let margen = VOLADIZO * (hasta - desde);
+        let vuela = [desde - primera.0, ultima.0 - hasta];
+        vuela.iter().any(|v| *v > margen).then(|| {
+            format!(
+                "el diafragma vuela {:.2} m y {:.2} m más allá de las líneas de muro extremas, \
+                 {minuscula} = {desde:.2} m y {minuscula} = {hasta:.2} m: es un voladizo, la recta \
+                 entre sus extremos pasa por la punta libre y esa lectura no vale",
+                vuela[0].max(0.0),
+                vuela[1].max(0.0)
+            )
+        })
+    });
     Some(Ecuacion13 {
         caso: caso.to_owned(),
         eje_del_vano: letra,
         lineas: lineas.len(),
         entre_extremos,
+        entre_extremos_vale: voladizo.is_none(),
+        voladizo,
+        nudo_local_mayor,
         entre_muros,
     })
 }

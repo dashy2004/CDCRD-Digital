@@ -42,6 +42,7 @@ pub(super) fn resumir(
             cit_con_la_fuerza_de_encima: 1.0,
             cit_sin_la_fuerza_de_encima: 1.0,
             lectura_que_rige,
+            de_cubierta: Vec::new(),
             notas: Vec::new(),
             pasos: Vec::new(),
         });
@@ -148,6 +149,7 @@ pub(super) fn resumir(
         cit_con_la_fuerza_de_encima: del_modelo(|f| f.cit_con_la_fuerza_de_encima),
         cit_sin_la_fuerza_de_encima: del_modelo(|f| f.cit_sin_la_fuerza_de_encima),
         lectura_que_rige,
+        de_cubierta: Vec::new(),
         cit_con_la_torsion_del_modelo: cit_del_modelo,
         ax_con_la_torsion_del_modelo: if cit_del_modelo > CIT_IRREGULAR && aplica_ax {
             ax_del_modelo

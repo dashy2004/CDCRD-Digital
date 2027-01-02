@@ -131,6 +131,13 @@ pub struct Proyecto {
     /// «mamposteria_en_voladizo», «muros_de_ductilidad_limitada» o «demas».
     #[serde(default)]
     pub tabla_19: Option<String>,
+    /// Se acepta la planta deducida de las vigas aunque haya nudos de columna sin viga a la
+    /// cota de un piso: ahí no hay losa.
+    #[serde(default)]
+    pub planta_por_vigas: Option<Motivo>,
+    /// Por qué la fila declarada en «tabla_16» no es la del sistema de la Tabla 11.
+    #[serde(default)]
+    pub tabla_16_motivo: Option<String>,
     /// El diafragma de los pisos que el libro no deja clasificar, o su dimensión en planta.
     #[serde(default)]
     pub diafragmas: Vec<DiafragmaDeclarado>,

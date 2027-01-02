@@ -31,6 +31,11 @@ pub struct DiafragmaDeclarado {
     /// «semirrigido».
     #[serde(default)]
     pub clase: Option<String>,
+    /// La clase con el sismo en X o en Y, si no es la misma en las dos direcciones.
+    #[serde(default)]
+    pub clase_x: Option<String>,
+    #[serde(default)]
+    pub clase_y: Option<String>,
     /// Dimensión en planta del nivel a lo largo de X y de Y, en m, en vez de la medida.
     #[serde(default)]
     pub dimension_x_m: Option<f64>,
@@ -80,6 +85,14 @@ fn sin_motivo(motivo: &str) -> bool {
     motivo.trim().is_empty()
 }
 
+impl DiafragmaDeclarado {
+    /// La clase declarada para el sismo en esa dirección (0 es X y 1 es Y).
+    pub(super) fn clase_en(&self, direccion: usize) -> Option<&str> {
+        let propia = [&self.clase_x, &self.clase_y][direccion];
+        propia.as_deref().or(self.clase.as_deref())
+    }
+}
+
 impl Proyecto {
     /// El diafragma declarado para un piso del modelo.
     pub(super) fn diafragma_de(&self, piso: &str) -> Option<&DiafragmaDeclarado> {
@@ -107,7 +120,7 @@ impl Proyecto {
                     "en «diafragmas», lo declarado para «{nombres}» no dice por qué: falta su «motivo»"
                 ));
             }
-            if let Some(clase) = &d.clase {
+            for clase in [&d.clase, &d.clase_x, &d.clase_y].into_iter().flatten() {
                 if !CLASES.contains(&clase.as_str()) {
                     return error(format!(
                         "en «diafragmas», la clase «{clase}» de «{nombres}» no existe: es «flexible», \
@@ -129,7 +142,8 @@ impl Proyecto {
                      cero y de no más de {TOPE_DE_DIMENSION_M} m"
                 ));
             }
-            if !d.lamina_metalica && d.clase.is_none() && d.dimension_x_m.is_none() {
+            let con_clase = d.clase.is_some() || d.clase_x.is_some() || d.clase_y.is_some();
+            if !d.lamina_metalica && !con_clase && d.dimension_x_m.is_none() {
                 return error(format!(
                     "en «diafragmas», la entrada de «{nombres}» no declara nada: ni \
                      «lamina_metalica», ni «clase», ni dimensiones"

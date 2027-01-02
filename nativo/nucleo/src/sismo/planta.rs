@@ -8,6 +8,7 @@
 
 use serde::Serialize;
 
+use super::partes_de_losa::grupos;
 use super::pasos::Registro;
 use super::peso::normal;
 use super::techo::cota_de_la_base;
@@ -34,6 +35,15 @@ pub struct Planta {
     pub y: [f64; 2],
     pub nudos: usize,
     pub origen: &'static str,
+    /// Cuántas losas separadas tiene el nivel: grupos de paños sin ningún nudo en común.
+    pub losas_separadas: usize,
+    /// Los nudos de cada losa separada. Solo se separan con los paños: sin ellos, las vigas no
+    /// dicen si el nivel es una losa o varias.
+    #[serde(skip)]
+    pub(super) partes: Vec<Vec<String>>,
+    /// Grupos de nudos que las vigas del nivel unen entre sí, cuando la planta se dedujo.
+    #[serde(skip)]
+    pub(super) grupos_de_vigas: usize,
     /// Nudos de la planta, por su nombre.
     #[serde(skip)]
     pub(super) de_la_planta: Vec<String>,
@@ -82,7 +92,7 @@ fn dentro(contorno: &[[f64; 2]], p: [f64; 2]) -> bool {
 
 impl<'a> Geometria<'a> {
     /// `None` si el libro no deja saber qué niveles tienen losa ni dónde; queda anotado.
-    pub fn de(e: &Etabs, g: &'a Sismica, r: &mut Registro) -> Option<Self> {
+    pub fn de(e: &Etabs, g: &'a Sismica, acepta_vigas: bool, r: &mut Registro) -> Option<Self> {
         let dato = "planta de los niveles con losa";
         if g.puntos.is_empty() {
             return r.falta(
@@ -116,7 +126,10 @@ impl<'a> Geometria<'a> {
                 continue;
             }
             match planta_de(g, piso, cota) {
-                Some(planta) => plantas.push(planta),
+                Some(planta) => {
+                    revisar(g, &planta, acepta_vigas, r);
+                    plantas.push(planta);
+                }
                 None => {
                     let _: Option<()> = r.falta(
                         &format!("planta del nivel «{piso}»"),
@@ -138,6 +151,49 @@ impl<'a> Geometria<'a> {
             g,
             plantas,
             pisos: e.stories.iter().map(|(p, _)| normal(p)).collect(),
+        })
+    }
+
+    /// La misma geometría con un nivel sin losa puesto encima como una planta más, para medir
+    /// su giro. `None` si no queda por encima de todas las losas o no tiene nudos.
+    pub fn con_nivel_sin_losa(&self, piso: &str, nudos: Vec<String>) -> Option<Self> {
+        let puntos = nudos.iter().filter_map(|n| self.punto(n));
+        let caja = puntos.fold(None, |m: Option<[f64; 5]>, p| {
+            let m = m.unwrap_or([p.x, p.x, p.y, p.y, p.z]);
+            Some([
+                m[0].min(p.x),
+                m[1].max(p.x),
+                m[2].min(p.y),
+                m[3].max(p.y),
+                m[4].max(p.z),
+            ])
+        })?;
+        let mas_alta = self
+            .plantas
+            .iter()
+            .map(|p| p.cota_m)
+            .fold(f64::NEG_INFINITY, f64::max);
+        if caja[4] <= mas_alta + EN_LA_COTA {
+            return None;
+        }
+        let mut plantas = self.plantas.clone();
+        plantas.push(Planta {
+            piso: piso.to_owned(),
+            cota_m: caja[4],
+            x: [caja[0], caja[1]],
+            y: [caja[2], caja[3]],
+            nudos: nudos.len(),
+            origen: "nudos de las vigas y riostras del nivel, que no tiene losa",
+            losas_separadas: 1,
+            partes: Vec::new(),
+            grupos_de_vigas: 1,
+            de_la_planta: nudos,
+            panos: Vec::new(),
+        });
+        Some(Self {
+            g: self.g,
+            plantas,
+            pisos: self.pisos.clone(),
         })
     }
 
@@ -181,6 +237,60 @@ impl<'a> Geometria<'a> {
     }
 }
 
+/// Lo que la planta de un nivel no deja dar por bueno en silencio: columnas que cruzan el nivel
+/// sin viga cuando no hay paños, y losas separadas.
+fn revisar(g: &Sismica, planta: &Planta, acepta_vigas: bool, r: &mut Registro) {
+    if planta.panos.is_empty() && !acepta_vigas {
+        let en_la_cota = |nudo: &&String| {
+            let punto = g.puntos.get(nudo.as_str());
+            punto.is_some_and(|p| (p.z - planta.cota_m).abs() <= EN_LA_COTA)
+        };
+        let mut sueltos: Vec<&String> = g
+            .columnas
+            .iter()
+            .flat_map(|c| [&c.i, &c.j])
+            .filter(en_la_cota)
+            .filter(|n| !planta.de_la_planta.contains(n))
+            .collect();
+        sueltos.sort();
+        sueltos.dedup();
+        if let Some(primero) = sueltos.first() {
+            let _: Option<()> = r.falta(
+                &format!("planta del nivel «{}»", planta.piso),
+                format!(
+                    "{} nudos de columna a la cota del piso no tienen viga (el primero, «{primero}»): \
+                     con vigas solas no se sabe si allí hay losa, como en una losa plana, o no \
+                     hay piso y la columna cruza el nivel",
+                    sueltos.len()
+                ),
+                "tabla «Floor Object Connectivity» de ETABS; o «planta_por_vigas» en el proyecto, \
+                 con su «motivo», si donde no hay viga no hay losa",
+            );
+        }
+    }
+    if planta.grupos_de_vigas > 1 && !acepta_vigas {
+        let _: Option<()> = r.falta(
+            &format!("planta del nivel «{}»", planta.piso),
+            format!(
+                "las vigas del nivel forman {} grupos de nudos sin viga que los una: con vigas \
+                 solas no se sabe si es una sola losa o varias separadas, y el CIT se mide en \
+                 los extremos de cada losa",
+                planta.grupos_de_vigas
+            ),
+            "tabla «Floor Object Connectivity» de ETABS; o «planta_por_vigas» en el proyecto, \
+             con su «motivo», si el nivel es una sola losa",
+        );
+    }
+    if planta.losas_separadas > 1 {
+        r.avisar(format!(
+            "El nivel «{}» tiene {} losas separadas: grupos de paños sin ningún nudo en común. \
+             El CIT se calcula en cada una, con el factor de torsión del nivel entero, \
+             porque «Story Forces» no separa la fuerza de cada losa.",
+            planta.piso, planta.losas_separadas
+        ));
+    }
+}
+
 fn planta_de(g: &Sismica, piso: &str, cota: f64) -> Option<Planta> {
     let en_la_cota = |nudo: &&String| {
         g.puntos
@@ -189,6 +299,14 @@ fn planta_de(g: &Sismica, piso: &str, cota: f64) -> Option<Planta> {
     };
     let mut nudos: Vec<String> = Vec::new();
     let mut panos = Vec::new();
+    // Lo que une unos nudos con otros: cada paño o, sin paños, cada viga del nivel.
+    let mut uniones: Vec<Vec<&String>> = Vec::new();
+    if g.losas.is_none() {
+        let del_nivel = g.vigas.iter().filter(|v| normal(&v.piso) == normal(piso));
+        for viga in del_nivel.filter(|v| en_la_cota(&&v.i) && en_la_cota(&&v.j)) {
+            uniones.push(vec![&viga.i, &viga.j]);
+        }
+    }
     let origen = match &g.losas {
         Some(losas) => {
             for losa in losas.iter().filter(|l| normal(&l.piso) == normal(piso)) {
@@ -199,6 +317,7 @@ fn planta_de(g: &Sismica, piso: &str, cota: f64) -> Option<Planta> {
                 }
                 let de = |nudo: &&String| g.puntos.get(nudo.as_str()).map(|p| [p.x, p.y]);
                 panos.push(vertices.iter().filter_map(de).collect());
+                uniones.push(vertices.clone());
                 nudos.extend(vertices.into_iter().cloned());
             }
             CON_PANOS
@@ -223,6 +342,12 @@ fn planta_de(g: &Sismica, piso: &str, cota: f64) -> Option<Planta> {
         })
     };
     let (x, y) = (de(|p| p.x), de(|p| p.y));
+    let unidos = grupos(&nudos, &uniones);
+    let (partes, grupos_de_vigas) = if panos.is_empty() {
+        (Vec::new(), unidos.len())
+    } else {
+        (unidos, 1)
+    };
     (!nudos.is_empty()).then(|| Planta {
         piso: piso.to_owned(),
         cota_m: cota,
@@ -230,6 +355,9 @@ fn planta_de(g: &Sismica, piso: &str, cota: f64) -> Option<Planta> {
         y,
         nudos: nudos.len(),
         origen,
+        losas_separadas: partes.len().max(1),
+        partes,
+        grupos_de_vigas,
         de_la_planta: nudos,
         panos,
     })

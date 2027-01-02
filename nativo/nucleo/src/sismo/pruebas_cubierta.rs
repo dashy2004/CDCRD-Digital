@@ -255,14 +255,24 @@ fn con_la_ecuacion_13_por_encima_de_2_la_cubierta_arriostrada_es_flexible() {
         .entre
         .contains("x = -10.00 m y x = 70.00 m"));
     assert_eq!((en_y.clase, en_y.cita.numeral), ("flexible", "2.10.3.2.1"));
-    // En X no hay desplazamientos del techo: no se demuestra, y el nivel no es flexible en las
-    // dos direcciones. Su torsión se sigue sumando.
+    // En X no hay desplazamientos del techo: no se demuestra. El techo es flexible solo con el
+    // sismo en Y, y su torsión deja de sumarse en esa dirección y no en la otra.
     let en_x = del_techo
         .clone()
         .find(|d| d.nivel == "Techo" && d.direccion == "X")
         .unwrap();
     assert_eq!(en_x.clase, "semirrígido");
-    assert!(cerca(cubierta(&s).factor[1], 1.073_860, 1e-6));
+    let nivel = cubierta(&s);
+    assert!(
+        cerca(nivel.factor[1], 0.778_421, 1e-6),
+        "{}",
+        nivel.factor[1]
+    );
+    assert_eq!(nivel.factor[0], nivel.factor_con_la_fuerza_de_encima[0]);
+    assert!(nivel.factor[0] > nivel.factor_sin_la_fuerza_de_encima[0]);
+    let t = s.giro_y_derivas.torsion_accidental.as_ref().unwrap();
+    let techo = t.por_piso.iter().find(|x| x.piso == "Techo").unwrap();
+    assert_eq!(techo.se_suma_en, [true, false]);
 }
 
 #[test]
@@ -280,27 +290,6 @@ fn la_dimension_de_un_nivel_sin_losa_se_puede_declarar_con_motivo() {
     let techo = t.por_piso.iter().find(|x| x.piso == "Techo").unwrap();
     assert!(cerca(techo.momento_knm[1], 0.05 * 100.0 * 300.0, 1e-9));
     assert!(techo.origen_de_la_dimension.contains("alero"));
-}
-
-#[test]
-fn lo_declarado_del_diafragma_se_rechaza_si_esta_mal() {
-    let con = |diafragmas: Value| {
-        calcular_con_sismica(
-            |p| p["diafragmas"] = diafragmas,
-            con_piso_de_techo,
-            con_techo,
-        )
-        .unwrap_err()
-        .to_string()
-    };
-    let e = con(json!([{"pisos": ["Techo"], "lamina_metalica": true, "motivo": " "}]));
-    assert!(e.contains("«motivo»"), "{e}");
-    let e = con(json!([{"pisos": ["Techo"], "clase": "blando", "motivo": "x"}]));
-    assert!(e.contains("«blando»"), "{e}");
-    let e = con(json!([{"pisos": ["Techo"], "dimension_x_m": 80.0, "motivo": "x"}]));
-    assert!(e.contains("una sola dimensión"), "{e}");
-    let e = con(json!([{"pisos": ["Techo"], "motivo": "x"}]));
-    assert!(e.contains("no declara nada"), "{e}");
 }
 
 #[test]
@@ -350,4 +339,45 @@ fn si_story_forces_no_trae_el_nivel_sin_losa_su_fuerza_se_separa_con_el_reparto(
     ));
     // En Y el techo mide 80 m y la losa 60: el acumulado crece.
     assert!(de_la_cubierta.torsor_acumulado_pedido_knm[1] > 0.05 * 60.0 * 1_353.92 + 1.0);
+}
+
+#[test]
+fn sin_declararlo_un_techo_que_pasa_la_ecuacion_13_sigue_sumando_su_torsion() {
+    // El mismo techo que se comba 2.5 veces, sin nada en «diafragmas»: el programa dice que se
+    // puede idealizar como flexible, pero sin declaración rige la lectura más desfavorable.
+    let se_comba = |g: &mut Sismica| {
+        for (nombre, y) in [("R5", 0.0), ("R6", 20.0)] {
+            let punto = Punto {
+                x: 30.0,
+                y,
+                z: 19.0,
+                piso: "Techo".to_owned(),
+            };
+            g.puntos.insert(nombre.to_owned(), punto);
+        }
+        g.vigas.push(barra("correa central", "R5", "R6"));
+        let de_y = g.movimientos.de_caso.get_mut("EY").unwrap();
+        for (nudo, movido) in [
+            ("R1", 0.010),
+            ("R2", 0.010),
+            ("R3", 0.010),
+            ("R4", 0.010),
+            ("R5", 0.035),
+            ("R6", 0.035),
+        ] {
+            de_y.insert(nudo.to_owned(), [0.0, movido]);
+        }
+    };
+    let s = calcular(|_| {}, se_comba);
+    let mut del_techo = s.giro_y_derivas.diafragmas.iter();
+    let en_y = del_techo
+        .find(|d| d.nivel == "Techo" && d.direccion == "Y")
+        .unwrap();
+    assert_eq!(en_y.clase, "flexible");
+    assert!(cerca(cubierta(&s).factor[1], 1.073_860, 1e-6));
+    let aviso = s
+        .avisos
+        .iter()
+        .find(|a| a.contains("«Techo»") && a.contains("no está declarado"));
+    assert!(aviso.is_some(), "{:?}", s.avisos);
 }

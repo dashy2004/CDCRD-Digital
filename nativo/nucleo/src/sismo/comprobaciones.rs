@@ -17,6 +17,7 @@ pub const CUMPLE: &str = "CUMPLE";
 pub const NO_CUMPLE: &str = "NO CUMPLE";
 
 const ALTURA: Cita = cita("2.10.2", "Tabla 11, pp. 53 a 58", 53);
+const CU: Cita = cita("2.10.8.1.4", "Tabla 15", 74);
 const MODOS: Cita = cita("2.10.8.2.1.2", "", 79);
 const RHO_CON_GIRO_EXTREMO: Cita = cita("2.10.4.1.2.3", "", 66);
 
@@ -109,6 +110,30 @@ pub(super) fn altura(
         }
     };
     Some(comprobacion(que, veredicto, detalle, ALTURA))
+}
+
+/// Un Cu adoptado mayor que el de la Tabla 15 alarga el período límite y baja el cortante: el
+/// Código lo fija, y no se puede pasar de él.
+pub(super) fn cu_adoptado(adoptado: Option<f64>, sd1: f64) -> Option<Comprobacion> {
+    let adoptado = adoptado?;
+    let de_tabla = match super::tablas::cu(sd1).ok()? {
+        super::tablas::Cu::DeFila(x) | super::tablas::Cu::Interpolado(x) => x,
+        super::tablas::Cu::NoConsta { .. } => return None,
+    };
+    (adoptado > de_tabla + 1e-9).then(|| {
+        comprobacion(
+            "Coeficiente Cu del período límite",
+            NO_CUMPLE,
+            format!(
+                "El proyecto adopta Cu = {} y la Tabla 15 da {} para SD1 = {} g: un Cu mayor \
+                 alarga el período límite Cu·Ta y baja el cortante en la base.",
+                n(adoptado),
+                n(de_tabla),
+                n(sd1)
+            ),
+            CU,
+        )
+    })
 }
 
 /// Lo que dicen los verificadores de masa modal y de cortante dinámico.

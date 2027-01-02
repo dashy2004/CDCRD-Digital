@@ -198,6 +198,9 @@ pub(super) fn proyecto() -> Value {
             "qy": "EY",
             "torsion_accidental": "MT",
             "modal": "Modal"
+        },
+        "planta_por_vigas": {
+            "motivo": "en N3 solo hay losa entre los núcleos; las columnas de punta lo cruzan"
         }
     })
 }

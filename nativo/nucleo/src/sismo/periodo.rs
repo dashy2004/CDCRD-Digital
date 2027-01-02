@@ -88,6 +88,9 @@ pub(super) fn periodo(
 ) -> Resultado<Option<Periodo>> {
     let hn = altura_sismica(p, e, r);
     let fila = fila_de_la_tabla_16(p, sistema, r)?;
+    if let (Some(hn_m), Some(fila)) = (hn, &fila) {
+        super::periodo_fila::revisar_la_fila_declarada(p, sistema, hn_m, fila, r)?;
+    }
     let cu = coeficiente_cu(p, sd1, r)?;
     let (Some(hn_m), Some(fila), Some((cu, origen_de_cu))) = (hn, fila, cu) else {
         return Ok(None);

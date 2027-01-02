@@ -62,6 +62,10 @@ pub struct FilaDeDeriva {
     pub con_ax: Option<f64>,
     /// La misma, llevando la torsión al espectro por la proporción de desplazamientos.
     pub con_ax_por_desplazamientos: Option<f64>,
+    /// La misma, con la torsión llevada al espectro solo por la proporción de fuerzas de piso.
+    pub con_ax_por_fuerzas: Option<f64>,
+    /// Cuál de los caminos de la torsión accidental rige en este tramo.
+    pub camino_de_la_torsion: &'static str,
     pub porcentaje_del_limite: Option<f64>,
     /// Con torsión y con Ax, pero con el caso de torsión tal como está en el modelo, sin
     /// llevarlo al 5 % de la dimensión perpendicular: para ver cuánto pesa esa corrección.
@@ -113,6 +117,10 @@ pub(super) struct Datos<'a> {
 }
 
 const A_MM: f64 = 1000.0;
+const DEL_CASO_ESPECTRAL: &str = "la excentricidad que el caso espectral del modelo ya lleva";
+const POR_FUERZAS: &str = "el caso de torsión, por la proporción de fuerzas de piso (2.10.8.2.1.9)";
+const POR_DESPLAZAMIENTOS: &str = "el caso de torsión, por la proporción de desplazamientos: \
+                                   «Story Forces» no trae el cortante del caso espectral";
 
 /// Lo que vale una magnitud al pie del tramo: en su nudo o, si no hay nudo en la vertical,
 /// interpolada entre dos nudos de la losa de abajo. Desde el terreno vale cero.
@@ -196,7 +204,7 @@ impl Datos<'_> {
             .map(|(de_arriba, _, de_torsion)| de_torsion * u_arriba / de_arriba);
         let del_modelo_a_diseno = {
             let del_modelo = self.espectral.combinar(|k| arriba[k][i], false);
-            (del_modelo > 0.0).then(|| u_arriba / del_modelo)
+            (del_modelo > 0.0).then_some(u_arriba / del_modelo)
         };
         let por_fuerzas = self.torsion.and_then(|tor| {
             let proporcion = self.proporcion_de_fuerzas(t, tor)?;
@@ -255,6 +263,14 @@ impl Datos<'_> {
             con_torsion,
             con_ax,
             con_ax_por_desplazamientos: con(mayor_con(por_desplazamientos), self.ax),
+            con_ax_por_fuerzas: con(por_fuerzas, self.ax),
+            camino_de_la_torsion: match (trasladada, propia) {
+                (Some(a), Some(b)) if b > a => DEL_CASO_ESPECTRAL,
+                (None, Some(_)) => DEL_CASO_ESPECTRAL,
+                (Some(_), _) if por_fuerzas.is_some() => POR_FUERZAS,
+                (Some(_), _) => POR_DESPLAZAMIENTOS,
+                (None, None) => "ninguno: falta el caso de torsión",
+            },
             porcentaje_del_limite: con_ax.map(|x| 100.0 * x / self.limite),
             con_la_torsion_del_modelo: del_modelo,
             estatica,

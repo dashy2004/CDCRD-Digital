@@ -8,11 +8,14 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::planta::Geometria;
+use super::planta::{Geometria, EN_LA_COTA, EN_LA_VERTICAL};
 use crate::etabs::Barra;
 
 /// Altura, en m, por debajo de la cual una pieza no es un tramo.
 const ALTURA_MINIMA: f64 = 0.01;
+/// Veces que una riostra tiene que subir lo que se corre en planta para ser una columna
+/// inclinada: el doble, unos 27° con la vertical.
+const SUBIDA_DE_COLUMNA: f64 = 2.0;
 pub(super) const TERRENO: &str = "base";
 pub(super) const CUBIERTA: &str = "cubierta";
 
@@ -35,6 +38,8 @@ pub(super) struct Tramo {
     pub interpolado: Option<(String, f64)>,
     /// Si no es una columna, sino un nudo del borde de la losa.
     pub de_borde: bool,
+    /// Si es una pieza inclinada: su cabeza no está en la vertical de su pie.
+    pub inclinada: bool,
 }
 
 impl Tramo {
@@ -45,6 +50,8 @@ impl Tramo {
     pub fn donde(&self) -> &'static str {
         if self.de_borde {
             "nudo del borde de la losa"
+        } else if self.inclinada {
+            "columna inclinada"
         } else {
             "columna"
         }
@@ -80,11 +87,26 @@ fn orientada<'a>(geo: &Geometria, barra: &'a Barra) -> Option<Pieza<'a>> {
     })
 }
 
+/// Si una riostra es en realidad un elemento vertical: sube al menos el doble de lo que se
+/// corre en planta. Una diagonal de arriostramiento corriente no llega a eso.
+fn es_columna_inclinada(geo: &Geometria, barra: &Barra) -> bool {
+    let (Some(i), Some(j)) = (geo.punto(&barra.i), geo.punto(&barra.j)) else {
+        return false;
+    };
+    (j.z - i.z).abs() >= SUBIDA_DE_COLUMNA * (j.x - i.x).hypot(j.y - i.y)
+}
+
 pub(super) fn tramos(geo: &Geometria) -> Columnas {
+    let inclinadas = geo
+        .g
+        .riostras
+        .iter()
+        .filter(|b| es_columna_inclinada(geo, b));
     let piezas: Vec<Pieza> = geo
         .g
         .columnas
         .iter()
+        .chain(inclinadas)
         .filter_map(|b| orientada(geo, b))
         .collect();
     let por_abajo: HashMap<&str, &Pieza> = piezas.iter().map(|p| (p.abajo, p)).collect();
@@ -119,7 +141,13 @@ fn de_cadena(geo: &Geometria, cadena: &[&Pieza]) -> Option<Vec<Tramo>> {
     };
     let cima = cadena.len();
     let en_la_base = geo.es_de_la_base(nudo(0));
-    if !en_la_base && geo.piso_en(nudo(0)).is_none() {
+    // Un pie que queda por debajo de la losa más baja y no es de la base del modelo es un apoyo
+    // en el terreno a otra cota: se mide desde ese nudo.
+    let bajo_la_primera_losa = geo
+        .punto(nudo(0))
+        .zip(geo.plantas.first())
+        .is_some_and(|(p, l)| p.z < l.cota_m - EN_LA_COTA);
+    if !en_la_base && !bajo_la_primera_losa && geo.piso_en(nudo(0)).is_none() {
         return None;
     }
     let nombre_de = |k: usize| match geo.piso_en(nudo(k)) {
@@ -143,8 +171,8 @@ fn de_cadena(geo: &Geometria, cadena: &[&Pieza]) -> Option<Vec<Tramo>> {
             }
             let pc = geo.punto(nudo(c))?;
             tramos.push(Tramo {
-                x: pa.x,
-                y: pa.y,
+                x: pc.x,
+                y: pc.y,
                 abajo: (a > 0 || !en_la_base).then(|| nudo(a).to_owned()),
                 arriba: nudo(c).to_owned(),
                 z_abajo: pa.z,
@@ -157,6 +185,7 @@ fn de_cadena(geo: &Geometria, cadena: &[&Pieza]) -> Option<Vec<Tramo>> {
                 },
                 interpolado: None,
                 de_borde: false,
+                inclinada: (pc.x - pa.x).hypot(pc.y - pa.y) > EN_LA_VERTICAL,
             });
         }
     }

@@ -49,8 +49,10 @@ pub struct TorsionDePiso {
     pub origen_de_la_dimension: String,
     /// 0.05 × dimensión × fuerza, en kN·m.
     pub momento_knm: [f64; 2],
-    /// Si su torsión se suma: no, si su diafragma es flexible.
+    /// Si su torsión se suma en las dos direcciones: no, si su diafragma es flexible en alguna.
     pub se_suma: bool,
+    /// Lo mismo, para el sismo en X y en Y: un diafragma puede ser flexible en una sola.
+    pub se_suma_en: [bool; 2],
     /// Suma de los momentos de este nivel y de los de encima que se suman, en kN·m.
     pub torsor_acumulado_pedido_knm: [f64; 2],
     /// Torsor que el caso de torsión del modelo deja al pie del nivel, en kN·m.
@@ -107,11 +109,6 @@ impl Torsion {
             sin_lo_de_encima: suyo.factor_sin_la_fuerza_de_encima[i],
         })
     }
-
-    /// Si algún nivel sin losa con fuerza tiene su torsión fuera de la suma.
-    pub(super) fn con_cubierta_flexible(&self) -> bool {
-        self.por_piso.iter().any(|x| !x.con_losa && !x.se_suma)
-    }
 }
 
 /// El único caso de un papel.
@@ -130,7 +127,7 @@ pub(super) struct Entrada<'a> {
     pub papeles: &'a Papeles,
     pub plantas: &'a [Planta],
     /// Si el diafragma de un nivel sin losa es flexible.
-    pub es_flexible: &'a dyn Fn(&str) -> bool,
+    pub es_flexible: &'a dyn Fn(&str, usize) -> bool,
     /// Los niveles que reciben fuerza y la fuerza calculada de cada uno, en X y en Y: con ellos
     /// se separa la fuerza de un nivel sin losa que «Story Forces» no trae.
     pub niveles: &'a [Nivel],
@@ -227,7 +224,8 @@ pub(super) fn torsion(en: &Entrada, r: &mut Registro) -> Option<Torsion> {
             dimension_m: dimension,
             origen_de_la_dimension: origen,
             momento_knm: [0, 1].map(|i| EXCENTRICIDAD * dimension[i] * fuerza[i]),
-            se_suma: planta.is_some() || !(en.es_flexible)(piso),
+            se_suma: planta.is_some() || !(0..2).any(|i| (en.es_flexible)(piso, i)),
+            se_suma_en: [0, 1].map(|i| planta.is_some() || !(en.es_flexible)(piso, i)),
             torsor_acumulado_pedido_knm: [0.0; 2],
             torsor_acumulado_del_caso_knm: suyo[2].abs(),
         });
@@ -237,10 +235,10 @@ pub(super) fn torsion(en: &Entrada, r: &mut Registro) -> Option<Torsion> {
     let mut sumas = [[0.0; 2]; 3];
     let mut lecturas = vec![[[0.0; 2]; 3]; por_piso.len()];
     for (k, x) in por_piso.iter_mut().enumerate().rev() {
-        let entra = [x.se_suma, true, x.con_losa];
+        let entra = |i: usize| [x.se_suma_en[i], true, x.con_losa];
         for (lectura, suma) in sumas.iter_mut().enumerate() {
             for i in 0..2 {
-                suma[i] += if entra[lectura] {
+                suma[i] += if entra(i)[lectura] {
                     x.momento_knm[i]
                 } else {
                     0.0
@@ -320,7 +318,7 @@ pub(super) fn torsion(en: &Entrada, r: &mut Registro) -> Option<Torsion> {
                         n(x.dimension_m[i]),
                         n(x.fuerza_kn[i]),
                         n(x.momento_knm[i]),
-                        if x.se_suma {
+                        if x.se_suma_en[i] {
                             ""
                         } else {
                             " (no se suma: diafragma flexible)"

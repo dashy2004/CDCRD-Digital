@@ -17,6 +17,7 @@
 //! `nativo/README.md`).
 
 mod bordes;
+mod clase_de_sistema;
 mod columnas;
 mod combinaciones;
 mod combinaciones_libro;
@@ -25,10 +26,12 @@ mod comprobar_escala;
 mod cortante;
 mod cqc;
 mod derivas;
+mod derivas_centro;
 mod derivas_pasos;
 mod derivas_resumen;
 mod diafragma;
 mod diafragma_flecha;
+mod diafragma_lecturas;
 mod direccion;
 mod entrada;
 mod entrada_comprobar;
@@ -37,6 +40,8 @@ mod escala;
 mod espectral;
 mod etapa2;
 mod giro;
+mod giro_bordes;
+mod giro_de_cubierta;
 mod giro_resumen;
 mod huella;
 mod irregularidades;
@@ -44,8 +49,10 @@ mod limite;
 mod muros;
 mod niveles;
 mod parametros;
+mod partes_de_losa;
 mod pasos;
 mod periodo;
+mod periodo_fila;
 mod peso;
 mod planta;
 mod publico;
@@ -64,6 +71,8 @@ mod edificio_sismica;
 #[cfg(test)]
 mod pruebas;
 #[cfg(test)]
+mod pruebas_alero;
+#[cfg(test)]
 mod pruebas_cubierta;
 #[cfg(test)]
 mod pruebas_derivas;
@@ -81,6 +90,8 @@ mod pruebas_revision_combos;
 mod pruebas_segunda_revision;
 #[cfg(test)]
 mod pruebas_techo;
+#[cfg(test)]
+mod pruebas_tercera;
 
 use std::path::Path;
 
@@ -89,12 +100,12 @@ use serde_json::Value;
 
 pub use combinaciones::{Combinaciones, ComboDelLibro, FactoresDelCaso};
 pub use comprobaciones::{Comprobacion, CUMPLE, NO_CUMPLE};
-pub use comprobar_escala::HAY_QUE_APLICAR;
+pub use comprobar_escala::{HAY_QUE_APLICAR, HAY_QUE_DECIDIR};
 pub use cortante::{Cortante, FilaDeReparto, Reparto};
 pub use derivas::FilaDeDeriva;
 pub use derivas_resumen::{Contraste, Derivas};
 pub use diafragma::Diafragma;
-pub use diafragma_flecha::{Ecuacion13, Flecha};
+pub use diafragma_flecha::{Ecuacion13, Flecha, NudoLocal};
 pub use direccion::EnDireccion;
 pub use entrada::{
     Adopcion, ArchivosDeDesplazamientos, Excepcion, Motivo, NivelDeclarado, Proyecto,
@@ -219,7 +230,7 @@ pub fn calcular_archivo(ruta: &Path) -> Resultado<Salida> {
 pub fn calcular(p: &Proyecto, e: &Etabs, g: &Sismica) -> Resultado<Salida> {
     p.comprobar()?;
     let mut r = Registro::default();
-    unidad::contrastar(g, &mut r)?;
+    unidad::contrastar(e, g, &mut r)?;
     let papeles = papeles_del_modelo(p, e, &mut r)?;
     let sitio = parametros::sitio(&p.sitio, &mut r)?;
     let (diseno, sistema) = parametros::diseno(p, &sitio, &mut r)?;
@@ -227,6 +238,8 @@ pub fn calcular(p: &Proyecto, e: &Etabs, g: &Sismica) -> Resultado<Salida> {
     techo::revisar(e, g, &mut peso, &mut r);
     let periodo = periodo::periodo(p, e, &sistema.id, sitio.parametros.sd1, &mut r)?;
     let mut comprobaciones = Vec::new();
+    let cu = p.cu.as_ref().map(|a| a.valor);
+    comprobaciones.extend(comprobaciones::cu_adoptado(cu, sitio.parametros.sd1));
     if let Some(t) = &periodo {
         let categoria = diseno.categoria_de_diseno_sismico.as_deref();
         comprobaciones.extend(comprobaciones::altura(&sistema, categoria, t.hn_m, &mut r));

@@ -64,7 +64,7 @@ pub(super) fn separar_lo_que_falta(
                     fuerza_de(&nivel.nombre, i)?,
                     fuerza_de(&de_la_losa.nombre, i)?,
                 );
-                (suya + de_abajo > 0.0).then(|| suya / (suya + de_abajo))
+                (suya + de_abajo > 0.0).then_some(suya / (suya + de_abajo))
             });
             let [Some(en_x), Some(en_y)] = partes else {
                 r.avisar(format!(
@@ -123,7 +123,8 @@ pub(super) fn separar_lo_que_falta(
                     dimension_m: dimension,
                     origen_de_la_dimension: origen,
                     momento_knm: [0, 1].map(|i| EXCENTRICIDAD * dimension[i] * fuerza[i]),
-                    se_suma: !suyos.clone().all(|p| (en.es_flexible)(p)),
+                    se_suma: !(0..2).any(|i| suyos.clone().all(|p| (en.es_flexible)(p, i))),
+                    se_suma_en: [0, 1].map(|i| !suyos.clone().all(|p| (en.es_flexible)(p, i))),
                     torsor_acumulado_pedido_knm: [0.0; 2],
                     torsor_acumulado_del_caso_knm: 0.0,
                 },

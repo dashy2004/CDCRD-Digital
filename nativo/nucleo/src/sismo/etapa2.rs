@@ -13,6 +13,7 @@ use super::entrada::Proyecto;
 use super::escala::Escala;
 use super::espectral::{espectral, Espectral};
 use super::giro::{self, FilaDeGiro, Giro, AX, CIT, CIT_EXTREMO};
+use super::giro_de_cubierta;
 use super::giro_resumen::resumir;
 use super::limite::limite;
 use super::parametros::{Diseno, Sitio};
@@ -127,15 +128,15 @@ fn giro_de(
     en: &Entrada,
     geo: Option<&Geometria>,
     t: Option<&Torsion>,
-    d: Direccion,
+    (d, cubiertas): (Direccion, &[Diafragma]),
     r: &mut Registro,
 ) -> Option<Giro> {
     // Un nivel con losa cuyo diafragma se declara flexible no entra (2.10.8.1.13).
     let omitir = |piso: &str| {
-        let declarada = en.p.diafragma_de(piso).and_then(|x| x.clase.as_deref());
+        let declarada = en.p.diafragma_de(piso).and_then(|x| x.clase_en(d.indice()));
         declarada == Some("flexible")
     };
-    let lectura = t.map_or(String::new(), lectura_que_rige);
+    let lectura = t.map_or(String::new(), |t| lectura_que_rige(t, d.indice()));
     let categoria = en.diseno.categoria_de_diseno_sismico.as_deref();
     let aplica_ax = matches!(categoria, Some("C" | "D" | "E" | "F"));
     // Con los desplazamientos de los nudos se miden los extremos, aunque el diafragma sea
@@ -156,7 +157,11 @@ fn giro_de(
                  «diafragma_rigido» en el proyecto, con su motivo",
             );
         }
-        return resumir(d, CON_EXTREMOS, filas?, aplica_ax, lectura, r);
+        let mut giro = resumir(d, CON_EXTREMOS, filas?, aplica_ax, lectura, r)?;
+        if let (Some(geo), Some(t)) = (geo, t) {
+            giro.de_cubierta = giro_de_cubierta::medir(geo, t, d, cubiertas, r);
+        }
+        return Some(giro);
     }
     let filas = filas_de_las_tablas(en, d, r).or_else(|| {
         r.falta(
@@ -170,18 +175,21 @@ fn giro_de(
 }
 
 /// Cuál de las dos lecturas de la torsión de los niveles sin losa rige, y por qué.
-fn lectura_que_rige(t: &Torsion) -> String {
+fn lectura_que_rige(t: &Torsion, i: usize) -> String {
     let sin_losa: Vec<&torsion::TorsionDePiso> = t
         .por_piso
         .iter()
-        .filter(|x| !x.con_losa && x.momento_knm.iter().any(|m| *m > 0.0))
+        .filter(|x| !x.con_losa && x.momento_knm[i] > 0.0)
         .collect();
     let nombres = |suyos: &[&torsion::TorsionDePiso]| {
         let dichos: Vec<String> = suyos.iter().map(|x| format!("«{}»", x.piso)).collect();
         dichos.join(" y ")
     };
-    let fuera: Vec<&torsion::TorsionDePiso> =
-        sin_losa.iter().copied().filter(|x| !x.se_suma).collect();
+    let fuera: Vec<&torsion::TorsionDePiso> = sin_losa
+        .iter()
+        .copied()
+        .filter(|x| !x.se_suma_en[i])
+        .collect();
     if sin_losa.is_empty() {
         "no hay niveles sin losa con fuerza propia: las dos lecturas coinciden".to_owned()
     } else if fuera.is_empty() {
@@ -250,7 +258,7 @@ pub(super) fn calcular(
     en: &Entrada,
     r: &mut Registro,
 ) -> Resultado<(GiroYDerivas, Vec<Comprobacion>)> {
-    let geo = Geometria::de(en.e, en.g, r);
+    let geo = Geometria::de(en.e, en.g, en.p.planta_por_vigas.is_some(), r);
     let sistema = ClaseDeSistema::de(&en.diseno.sistema, &en.diseno.sistema_nombre);
     let estaticos = [Papel::EstaticoX, Papel::EstaticoY].map(|papel| unico(en.papeles, papel));
     let diafragmas = geo.as_ref().map_or(Vec::new(), |geo| {
@@ -264,7 +272,11 @@ pub(super) fn calcular(
         };
         entrada.de_cubiertas(r)
     });
-    let es_flexible = |piso: &str| diafragma::es_flexible(&diafragmas, piso);
+    // Sin declaración en «diafragmas» rige la lectura más desfavorable: la torsión de un nivel
+    // sin losa solo deja de sumarse si el proyecto lo declara y resulta flexible.
+    let es_flexible = |piso: &str, i: usize| {
+        en.p.diafragma_de(piso).is_some() && diafragma::es_flexible(&diafragmas, piso, i)
+    };
     let torsion = geo.as_ref().and_then(|geo| {
         let entrada = torsion::Entrada {
             p: en.p,
@@ -278,14 +290,20 @@ pub(super) fn calcular(
         };
         torsion(&entrada, r)
     });
-    for d in diafragmas
-        .iter()
-        .filter(|d| d.direccion == "X" && d.clase != FLEXIBLE)
-    {
+    for d in &diafragmas {
+        let declarado = en.p.diafragma_de(&d.nivel).is_some();
+        let dicho = match (d.clase == FLEXIBLE, declarado) {
+            (true, true) => continue,
+            (true, false) => {
+                "resulta flexible, pero no está declarado en «diafragmas»: sin \
+                              declaración rige la lectura más desfavorable y su torsión \
+                              accidental se suma"
+            }
+            (false, _) => "no se clasifica como flexible y su torsión accidental se suma",
+        };
         r.avisar(format!(
-            "El nivel sin losa «{}» no se clasifica como flexible y su torsión accidental se \
-             suma: {}",
-            d.nivel, d.por_que
+            "El nivel sin losa «{}», con el sismo en {}, {dicho}. {}",
+            d.nivel, d.direccion, d.por_que
         ));
     }
     let mut salida = GiroYDerivas {
@@ -296,8 +314,10 @@ pub(super) fn calcular(
     let mut comprobaciones = Vec::new();
     let categoria = en.diseno.categoria_de_diseno_sismico.as_deref();
     for d in DIRECCIONES {
-        if let Some(giro) = giro_de(en, geo.as_ref(), torsion.as_ref(), d, r) {
+        if let Some(giro) = giro_de(en, geo.as_ref(), torsion.as_ref(), (d, &diafragmas), r) {
             comprobaciones.push(comprobar_giro(&giro, categoria));
+            let de_cubierta = giro_de_cubierta::comprobar(&giro, &diafragmas, categoria, r);
+            comprobaciones.extend(de_cubierta);
             salida.giro.push(giro);
         }
     }

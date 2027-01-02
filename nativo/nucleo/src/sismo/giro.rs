@@ -20,11 +20,11 @@
 
 use serde::Serialize;
 
+use super::giro_bordes::{bordes, Campo, DeBorde};
 use super::pasos::{cita, Cita, Paso, Registro};
-use super::planta::{Geometria, Planta, EN_EL_BORDE};
+use super::planta::{Geometria, Planta};
 use super::torsion::Torsion;
 use super::Direccion;
-use crate::etabs::Movimientos;
 
 pub(super) const CIT: Cita = cita("2.10.8.1.13", "ecuación 30", 77);
 pub(super) const AX: Cita = cita("2.10.8.1.14", "ecuación 31", 78);
@@ -101,88 +101,10 @@ pub struct Giro {
     pub cit_sin_la_fuerza_de_encima: f64,
     /// Cuál de las dos rige y por qué.
     pub lectura_que_rige: String,
+    /// El giro propio de los niveles sin losa que no son flexibles. No entra en `cit` ni en Ax.
+    pub de_cubierta: Vec<FilaDeGiro>,
     pub notas: Vec<String>,
     pub pasos: Vec<Paso>,
-}
-
-/// Lo que se mueve un nudo en la dirección, con la torsión por `factor` y con su signo.
-struct Campo<'a> {
-    m: &'a Movimientos,
-    estatico: &'a str,
-    torsion: &'a str,
-    eje: usize,
-}
-
-impl Campo<'_> {
-    fn en(&self, nudo: &str, signo: f64, factor: f64) -> Option<f64> {
-        let e = self.m.de(self.estatico, nudo)?[self.eje];
-        let t = self.m.de(self.torsion, nudo)?[self.eje];
-        Some(e + signo * factor * t)
-    }
-
-    /// El caso en que el nudo no trae desplazamiento, si falta en alguno.
-    fn caso_sin(&self, nudo: &str) -> Option<&str> {
-        let casos = [self.estatico, self.torsion];
-        casos
-            .into_iter()
-            .find(|caso| self.m.de(caso, nudo).is_none())
-    }
-}
-
-/// Un nudo de borde: dónde está y desde qué nudo de abajo se mide su deriva.
-struct DeBorde<'a> {
-    nudo: &'a str,
-    x: f64,
-    y: f64,
-    abajo: Option<&'a str>,
-    planta_de_abajo: Option<usize>,
-}
-
-/// Los nudos de los dos bordes extremos de la planta para esa dirección. El error dice qué
-/// nudo de borde no trae desplazamiento y en qué caso.
-fn bordes<'a>(
-    geo: &'a Geometria,
-    i: usize,
-    d: Direccion,
-    c: &Campo,
-) -> Result<[Vec<DeBorde<'a>>; 2], String> {
-    let planta = &geo.plantas[i];
-    // El sismo en Y separa la planta a lo largo de X: sus extremos son x mínima y x máxima.
-    let eje_del_borde = 1 - d.indice();
-    let [menor, mayor] = [planta.x, planta.y][eje_del_borde];
-    let mut lados = [Vec::new(), Vec::new()];
-    for (lado, extremo) in [menor, mayor].into_iter().enumerate() {
-        for nudo in &planta.de_la_planta {
-            let Some(p) = geo.punto(nudo) else { continue };
-            if ([p.x, p.y][eje_del_borde] - extremo).abs() > EN_EL_BORDE {
-                continue;
-            }
-            let debajo = geo.debajo(nudo, i);
-            let con_falta = [Some(nudo.as_str()), debajo.map(|(abajo, _)| abajo)]
-                .into_iter()
-                .flatten()
-                .find_map(|x| Some((x, c.caso_sin(x)?)));
-            if let Some((sin_dato, caso)) = con_falta {
-                return Err(format!(
-                    "el nudo «{sin_dato}», del borde {} = {extremo} m de «{}» (x = {}, y = {}) o \
-                     debajo de él, no trae desplazamiento en el caso «{caso}»: sin él no se \
-                     conoce el giro de ese borde, y no se quita de la cuenta",
-                    ["x", "y"][eje_del_borde],
-                    planta.piso,
-                    p.x,
-                    p.y
-                ));
-            }
-            lados[lado].push(DeBorde {
-                nudo: nudo.as_str(),
-                x: p.x,
-                y: p.y,
-                abajo: debajo.map(|(abajo, _)| abajo),
-                planta_de_abajo: debajo.map(|(_, planta)| planta),
-            });
-        }
-    }
-    Ok(lados)
 }
 
 /// El máximo y el mínimo de unos valores con signo, en el sentido del de mayor magnitud.
@@ -280,6 +202,7 @@ pub(super) struct Factores {
     pub sin_lo_de_encima: f64,
 }
 
+/// Las filas de un nivel: las de cada una de sus losas, si tiene varias separadas.
 fn filas_de(
     geo: &Geometria,
     (i, d): (usize, Direccion),
@@ -287,7 +210,31 @@ fn filas_de(
     f: Factores,
 ) -> Result<Vec<FilaDeGiro>, String> {
     let planta: &Planta = &geo.plantas[i];
-    let bordes = bordes(geo, i, d, c)?;
+    if planta.partes.len() < 2 {
+        return de_losa(
+            geo,
+            (i, d),
+            c,
+            f,
+            (&planta.de_la_planta, planta.piso.clone()),
+        );
+    }
+    let mut filas = Vec::new();
+    for (k, parte) in planta.partes.iter().enumerate() {
+        let nombre = format!("{}, losa {} de {}", planta.piso, k + 1, planta.partes.len());
+        filas.extend(de_losa(geo, (i, d), c, f, (parte, nombre))?);
+    }
+    Ok(filas)
+}
+
+fn de_losa(
+    geo: &Geometria,
+    (i, d): (usize, Direccion),
+    c: &Campo,
+    f: Factores,
+    (nudos, nombre): (&[String], String),
+) -> Result<Vec<FilaDeGiro>, String> {
+    let bordes = bordes(geo, (i, d), nudos, c)?;
     let a_lo_largo = d.indice();
     // Todos los nudos se miden desde la misma planta de abajo, la de la primera esquina.
     let referencia = bordes[0].first().and_then(|b| b.planta_de_abajo);
@@ -310,7 +257,7 @@ fn filas_de(
         let (Some(primera), Some(ultima)) = (primera, ultima) else {
             return Err(format!(
                 "en «{}» uno de los dos bordes extremos no tiene nudos con la misma losa debajo",
-                planta.piso
+                nombre
             ));
         };
         nivel.de_los_extremos.push(primera);
@@ -325,14 +272,14 @@ fn filas_de(
             lectura(&nivel, c, signo, factor).ok_or_else(|| {
                 format!(
                     "en «{}» el caso estático no mueve las esquinas de sus dos bordes extremos",
-                    planta.piso
+                    nombre
                 )
             })
         };
         let (rige, del_modelo) = (de(f.rige)?, de(1.0)?);
         let (con, sin) = (de(f.con_lo_de_encima)?, de(f.sin_lo_de_encima)?);
         filas.push(FilaDeGiro {
-            nivel: planta.piso.clone(),
+            nivel: nombre.clone(),
             desde: referencia.map_or("base".to_owned(), |k| geo.plantas[k].piso.clone()),
             signo: if signo > 0.0 { "+" } else { "−" },
             factor_de_torsion: f.rige,
@@ -392,4 +339,20 @@ pub(super) fn con_extremos(
         }
     }
     Some(filas)
+}
+
+/// Las filas de un nivel sin losa, que se mide como una planta más con los nudos de sus barras.
+pub(super) fn de_nivel_sin_losa(
+    geo: &Geometria,
+    t: &Torsion,
+    d: Direccion,
+    f: Factores,
+) -> Result<Vec<FilaDeGiro>, String> {
+    let campo = Campo {
+        m: &geo.g.movimientos,
+        estatico: &t.estaticos[d.indice()],
+        torsion: &t.caso,
+        eje: d.indice(),
+    };
+    filas_de(geo, (geo.plantas.len() - 1, d), &campo, f)
 }

@@ -11,6 +11,9 @@
 use super::columnas::{Columnas, Tramo, TERRENO};
 use super::planta::{Geometria, EN_EL_BORDE};
 
+/// Un nudo de la losa de abajo y su posición a lo largo del borde.
+type Vecino<'a> = Option<(&'a String, f64)>;
+
 /// Los tramos de los nudos de borde sin columna y cuántos quedaron sin punto debajo.
 pub(super) fn tramos_de_borde(geo: &Geometria, columnas: &Columnas) -> (Vec<Tramo>, usize) {
     let con_columna = |nudo: &str| columnas.tramos.iter().any(|t| t.arriba == nudo);
@@ -43,6 +46,7 @@ pub(super) fn tramos_de_borde(geo: &Geometria, columnas: &Columnas) -> (Vec<Tram
                 termina_en: planta.piso.clone(),
                 interpolado,
                 de_borde: true,
+                inclinada: false,
             };
             if i == 0 {
                 tramos.push(nuevo(None, None, cota_de_la_base, TERRENO));
@@ -67,8 +71,7 @@ pub(super) fn tramos_de_borde(geo: &Geometria, columnas: &Columnas) -> (Vec<Tram
                 let sobre = ([q.x, q.y][eje] - fijo).abs() <= EN_EL_BORDE;
                 sobre.then_some((otro, [q.y, q.x][eje]))
             });
-            let (mut antes, mut despues): (Option<(&String, f64)>, Option<(&String, f64)>) =
-                (None, None);
+            let (mut antes, mut despues): (Vecino, Vecino) = (None, None);
             for (otro, s) in en_la_linea {
                 if s <= a_lo_largo && antes.is_none_or(|(_, mejor)| s > mejor) {
                     antes = Some((otro, s));

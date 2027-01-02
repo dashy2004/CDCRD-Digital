@@ -10,6 +10,8 @@ use super::peso::TOLERANCIA;
 
 /// Veredicto de lo que no cumple ni incumple todavía: el libro no deja ver si se aplicó.
 pub const HAY_QUE_APLICAR: &str = "HAY QUE APLICAR";
+/// Veredicto de lo que depende de algo que solo puede decidir quien proyecta.
+pub const HAY_QUE_DECIDIR: &str = "HAY QUE DECIDIR";
 const ESCALADO: Cita = cita("2.10.8.2.1.6", "", 80);
 /// Cuántas combinaciones se nombran de las que no llevan el factor.
 const NOMBRADAS: usize = 4;

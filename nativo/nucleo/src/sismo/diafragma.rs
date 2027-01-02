@@ -14,7 +14,9 @@
 
 use serde::Serialize;
 
+pub(super) use super::clase_de_sistema::ClaseDeSistema;
 use super::diafragma_flecha::{medir, Ecuacion13};
+use super::diafragma_lecturas::{por_la_ecuacion, COCIENTE_FLEXIBLE};
 use super::entrada::Proyecto;
 use super::irregularidades::{CERCA_DEL_LIMITE, HAY, NO_HAY};
 use super::pasos::{cita, Cita, Registro};
@@ -32,34 +34,7 @@ const LAMINA: Cita = cita("2.10.3.2", "condición 1", 60);
 const EXCEPCION: Cita = cita("2.10.3.2.1", "ecuación 13", 61);
 const LOSA: Cita = cita("2.10.3.3", "", 61);
 /// Límites de 2.10.3.2.1 y de 2.10.3.3.
-const COCIENTE_FLEXIBLE: f64 = 2.0;
 const ASPECTO_RIGIDO: f64 = 3.0;
-
-/// De qué está hecho el sistema de la Tabla 11, por su clave y su nombre.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct ClaseDeSistema {
-    pub muros: bool,
-    /// Tiene columnas que son del sistema: pórticos, duales y columnas en voladizo.
-    pub porticos: bool,
-    pub arriostrado: bool,
-}
-
-impl ClaseDeSistema {
-    pub(super) fn de(id: &str, nombre: &str) -> Self {
-        let nombre = nombre.to_lowercase();
-        Self {
-            muros: nombre.contains("muros"),
-            porticos: !id.trim().to_uppercase().starts_with("M-"),
-            arriostrado: nombre.contains("arriostr"),
-        }
-    }
-
-    /// La condición 1 de 2.10.3.2: pórticos de acero arriostrados o muros de corte.
-    fn admite_lamina_flexible(self, id: &str) -> bool {
-        let id = id.trim().to_uppercase();
-        id.starts_with("M-") || id.starts_with("PA-")
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Diafragma {
@@ -75,6 +50,9 @@ pub struct Diafragma {
     pub ecuacion_13: Option<Ecuacion13>,
     /// El motivo de lo declarado en «diafragmas», si decidió.
     pub declarado: Option<String>,
+    /// Si la clase quedó sin decidir: nadie la declara y la ecuación 13 no se pudo medir o sus
+    /// lecturas no coinciden. Entonces «semirrígido» es solo lo que dice el Código por defecto.
+    pub sin_decidir: bool,
     pub cita: Cita,
 }
 
@@ -98,66 +76,31 @@ pub(super) struct Entrada<'a> {
     pub estaticos: [Option<&'a str>; 2],
 }
 
+/// De una losa: su relación de aspecto y, si no puede ser rígida, si es porque algo lo impide
+/// (`true`) o porque no se pudo comprobar, con el texto.
+type DeLosa = (f64, Result<(), (bool, String)>);
+
 fn decidir(x: &mut Diafragma, clase: &'static str, cita: Cita, por_que: String) {
     x.clase = clase;
     x.cita = cita;
     x.por_que = por_que;
 }
 
-/// Lo que dice la ecuación 13: `Some(true)` si todas las lecturas pasan de 2, `Some(false)`
-/// si ninguna, `None` si no coinciden o no se midió.
-fn por_la_ecuacion(
-    e13: Option<&Ecuacion13>,
-    donde: &str,
-    r: &mut Registro,
-) -> (Option<bool>, String) {
-    let Some(e13) = e13 else {
-        return (
-            None,
-            "La ecuación 13 no se pudo medir: faltan los desplazamientos del caso \
-                       estático en los nudos del nivel, o hay menos de tres líneas de nudos."
-                .to_owned(),
+/// Marca la clase de un nivel sin losa como sin decidir: si la ecuación 13 no decide, o si dice
+/// que no es flexible con la sola lectura entre extremos, que sin la de los elementos verticales
+/// no distingue la flexión del diafragma del vuelo de un alero.
+fn sin_decidir(x: &mut Diafragma, por_ecuacion: Option<bool>) {
+    let sin_muros = x
+        .ecuacion_13
+        .as_ref()
+        .is_none_or(|e| e.entre_muros.is_none());
+    if por_ecuacion == Some(false) && sin_muros {
+        x.por_que.push_str(
+            " No hay lectura respecto a los elementos verticales (el nivel no tiene muros de esa \
+             dirección en «Pier Section Properties»): la de los extremos sola no decide.",
         );
-    };
-    let lecturas: Vec<String> = e13
-        .lecturas()
-        .map(|f| {
-            format!(
-                "entre {}, δMD / ΔPD = {:.3} / {:.3} mm = {:.4}",
-                f.entre, f.deflexion_mm, f.promedio_mm, f.cociente
-            )
-        })
-        .collect();
-    for f in e13.lecturas() {
-        if (f.cociente / COCIENTE_FLEXIBLE - 1.0).abs() <= CERCA_DEL_LIMITE {
-            r.avisar(format!(
-                "Diafragma de {donde}: δMD / ΔPD = {:.4} entre {}, a menos del 2 % del límite de \
-                 {COCIENTE_FLEXIBLE}. El resultado cambia de lado con una diferencia muy pequeña.",
-                f.cociente, f.entre
-            ));
-        }
     }
-    let pasan = e13
-        .lecturas()
-        .filter(|f| f.cociente > COCIENTE_FLEXIBLE)
-        .count();
-    let todas = e13.lecturas().count();
-    let dicho = format!(
-        "Ecuación 13 con el caso «{}»: {}.",
-        e13.caso,
-        lecturas.join("; ")
-    );
-    match pasan {
-        0 => (Some(false), dicho),
-        k if k == todas => (Some(true), dicho),
-        _ => (
-            None,
-            format!(
-                "{dicho} Una lectura pasa de {COCIENTE_FLEXIBLE} y la otra no: el Código no dice \
-             entre qué puntos se mide y no se decide."
-            ),
-        ),
-    }
+    x.sin_decidir = por_ecuacion.is_none() || (por_ecuacion == Some(false) && sin_muros);
 }
 
 impl Entrada<'_> {
@@ -179,7 +122,7 @@ impl Entrada<'_> {
         piso: &str,
         d: Direccion,
         nudos: &[String],
-        de_losa: Option<(f64, Result<(), (bool, String)>)>,
+        de_losa: Option<DeLosa>,
         r: &mut Registro,
     ) -> Diafragma {
         let declarado = self.p.diafragma_de(piso);
@@ -195,10 +138,11 @@ impl Entrada<'_> {
             relacion_de_aspecto: de_losa.as_ref().map(|x| x.0),
             ecuacion_13: e13,
             declarado: None,
+            sin_decidir: false,
             cita: SEMI,
         };
         if let Some((clase, motivo)) =
-            declarado.and_then(|x| Some((x.clase.as_deref()?, &x.motivo)))
+            declarado.and_then(|x| Some((x.clase_en(d.indice())?, &x.motivo)))
         {
             let (clase, cita) = match clase {
                 "flexible" => (FLEXIBLE, EXCEPCION),
@@ -261,6 +205,7 @@ impl Entrada<'_> {
                     "{estorbo} {de_la_ecuacion} No se demuestra que sea flexible: queda semirrígido."
                 )),
             }
+            sin_decidir(&mut resultado, por_ecuacion);
             return resultado;
         }
         match (de_losa, por_ecuacion) {
@@ -302,6 +247,9 @@ impl Entrada<'_> {
                  torsión accidental se suma."
             ),
             ),
+        }
+        if !resultado.con_losa {
+            sin_decidir(&mut resultado, por_ecuacion);
         }
         resultado
     }
@@ -403,11 +351,14 @@ impl Entrada<'_> {
     }
 }
 
-/// Si el diafragma del nivel es flexible en las dos direcciones.
-pub(super) fn es_flexible(diafragmas: &[Diafragma], piso: &str) -> bool {
-    let mut suyos = diafragmas
+/// Si el diafragma del nivel es flexible con el sismo en esa dirección (0 es X y 1 es Y). La
+/// ecuación 13 se mide en cada dirección, y la torsión accidental también: el Código no pide
+/// que lo sea en las dos.
+pub(super) fn es_flexible(diafragmas: &[Diafragma], piso: &str, direccion: usize) -> bool {
+    let letra = ["X", "Y"][direccion];
+    let suyo = |x: &&Diafragma| normal(&x.nivel) == normal(piso) && x.direccion == letra;
+    diafragmas
         .iter()
-        .filter(|x| normal(&x.nivel) == normal(piso))
-        .peekable();
-    suyos.peek().is_some() && suyos.all(|x| x.clase == FLEXIBLE)
+        .find(suyo)
+        .is_some_and(|x| x.clase == FLEXIBLE)
 }

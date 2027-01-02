@@ -19,9 +19,9 @@ use super::cqc::Correlacion;
 use super::escala::Escala;
 use super::parametros::{Diseno, Sitio};
 use super::pasos::{n, Registro};
-use super::peso::{GRAVEDAD, KN_POR_TONF};
+use super::peso::{normal, GRAVEDAD, KN_POR_TONF};
 use super::Direccion;
-use crate::bloques::{en_mapa, Papeles};
+use crate::bloques::{en_mapa, Papel, Papeles};
 use crate::etabs::{Etabs, Sismica};
 
 /// Diferencia con que el cortante combinado de las reacciones modales reproduce el del caso.
@@ -99,6 +99,21 @@ pub(super) fn espectral(
             TABLA_DE_CASOS,
         );
     };
+    // Los modos son los del caso modal declarado: si el espectral corrió con otro, no se usan.
+    if let Some(declarado) = papeles.de(Papel::Modal).first() {
+        if normal(declarado) != normal(&definicion.caso_modal) {
+            return r.falta(
+                &dato,
+                format!(
+                    "el caso «{caso}» corrió con el caso modal «{}» y el proyecto declara «{}» \
+                     como modal: los períodos y la masa salen de uno y los desplazamientos \
+                     saldrían del otro",
+                    definicion.caso_modal, declarado
+                ),
+                "«casos.modal» en el proyecto con el caso modal con que corrieron los espectrales",
+            );
+        }
+    }
     let carga = ["U1", "U2"][d.indice()];
     if definicion.cargas != [carga] || definicion.angulo != 0.0 {
         return r.falta(

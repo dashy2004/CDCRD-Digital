@@ -7,6 +7,7 @@ use super::bordes::tramos_de_borde;
 use super::columnas::{Columnas, Tramo};
 use super::comprobaciones::{CUMPLE, NO_CUMPLE};
 use super::derivas::{Datos, FilaDeDeriva};
+use super::derivas_centro::{entre_centros, DerivaEntreCentros};
 use super::derivas_pasos::pasos_de;
 use super::limite::Limite;
 use super::pasos::{cita, n, Cita, Paso, Registro};
@@ -48,6 +49,8 @@ pub struct Derivas {
     /// Columnas que no arrancan en la base ni en un piso y quedan fuera de la cuenta.
     pub columnas_sin_piso_al_pie: usize,
     pub contraste_con_el_caso_espectral: Option<Contraste>,
+    /// Deriva entre los centros de masa de cada piso (2.10.8.1.18), cuando no hay H-1.
+    pub entre_centros_de_masa: Vec<DerivaEntreCentros>,
     /// El tramo con la mayor deriva.
     pub mayor: Option<FilaDeDeriva>,
     /// La mayor de cada entrepiso, de abajo arriba.
@@ -256,6 +259,10 @@ pub(super) fn derivas(
             datos.espectral.caso
         ));
     }
+    let centros = match con_h1 {
+        Some(false) => entre_centros(datos),
+        _ => Vec::new(),
+    };
     let por_piso = por_piso(&filas);
     let mayor = por_piso
         .iter()
@@ -292,10 +299,21 @@ pub(super) fn derivas(
                 ),
             }
         ),
-        Some(false) => "En todas las columnas. Sin irregularidad H-1, 2.10.8.1.18 permite medir \
-                        entre los centros de masa de los pisos, que da igual o menos; no se usó: \
-                        la columna que más se mueve está del lado seguro."
-            .to_owned(),
+        Some(false) => {
+            let mayor = centros.iter().max_by(|a, b| a.deriva.total_cmp(&b.deriva));
+            let de_centros = mayor.map_or("no se pudo calcular esa otra medida".to_owned(), |f| {
+                format!(
+                    "entre centros de masa la mayor es {:.5}, de {} (sin torsión accidental; el \
+                     centro de cada losa es la media de sus nudos)",
+                    f.deriva, f.piso
+                )
+            });
+            format!(
+                "En todas las columnas, que es lo que se compara con el límite y queda del lado \
+                 seguro. Sin irregularidad H-1, 2.10.8.1.18 permite medir entre los centros de \
+                 masa de los pisos: {de_centros}."
+            )
+        }
         None => "En todas las columnas. No se pudo saber si hay irregularidad H-1.".to_owned(),
     };
     Derivas {
@@ -316,6 +334,7 @@ pub(super) fn derivas(
         factor_de_escala: datos.factor_de_escala,
         columnas_sin_piso_al_pie: columnas.sin_piso_al_pie,
         contraste_con_el_caso_espectral: contraste,
+        entre_centros_de_masa: centros,
         mayor,
         por_piso,
         notas: datos.espectral.notas.clone(),

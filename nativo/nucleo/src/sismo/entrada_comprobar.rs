@@ -75,6 +75,7 @@ impl Proyecto {
         let con_motivo = [
             ("usar_la_rampa", self.usar_la_rampa.as_ref()),
             ("diafragma_rigido", self.diafragma_rigido.as_ref()),
+            ("planta_por_vigas", self.planta_por_vigas.as_ref()),
         ];
         for (clave, declarado) in con_motivo {
             if declarado.is_some_and(|m: &Motivo| m.motivo.trim().is_empty()) {
