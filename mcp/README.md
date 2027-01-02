@@ -11,6 +11,7 @@ catálogo `$script:CatalogoCdcrd` de `instalacion/registro-ia.ps1`.
 | [safe/](safe/README.md) | `safe` | SAFE (OAPI) | [README](safe/README.md) |
 | [bridge/](bridge/README.md) | `csibridge` | CSiBridge 27 (OAPI) | [README](bridge/README.md) |
 | [civil3d/](civil3d/README.md) | `civil3d` | Civil 3D / AutoCAD 2027, con puente .NET dentro del programa | [README](civil3d/README.md) |
+| [autorebar/](autorebar/README.md) | `autorebar` | AutoRebar 2027 sobre AutoCAD (acero de refuerzo y planilla de despiece), por ActiveX y accesibilidad | [README](autorebar/README.md), [comandos](autorebar/docs/COMANDOS.md) |
 | [revit/](revit/README.md) | `revit` | Revit 2027 vía pyRevit Routes (requiere emparejar: **MCP → Bridge → Connect**) | [README](revit/README.md) |
 | [revit-write/](revit-write/README.md) | `revit-write` | Escritura en Revit y botones de pyRevit (RevitWrite) | [README](revit-write/README.md) |
 | [tekla/](tekla/README.md) | `tekla` | Tekla Structures (Open API) | [README](tekla/README.md) |

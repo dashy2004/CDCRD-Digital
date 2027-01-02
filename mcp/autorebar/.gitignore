@@ -1,0 +1,9 @@
+__pycache__/
+*.log
+.pytest_cache/
+ejemplos/*.bak
+ejemplos/*.dwl*
+# El DWG guarda el usuario de Windows que lo grabo y el resultado trae rutas del equipo:
+# se regeneran con pruebas/prueba_viga_columna.py y no van al repositorio publico.
+ejemplos/*.dwg
+ejemplos/resultado_prueba.json

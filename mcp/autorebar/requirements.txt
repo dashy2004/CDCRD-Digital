@@ -1,0 +1,6 @@
+# AutoRebar MCP
+# El pin de mcp<2 no es opcional: el SDK 2.0.0 elimino mcp.server.fastmcp.
+mcp>=1.10,<2
+pydantic>=2.14.4
+# COM de AutoCAD (ActiveX) y ventanas de Windows.
+pywin32>=306

@@ -1,0 +1,8 @@
+Mark,Grade,Dia [mm],Cutting length 1 [mm],Variable,Cutting length 2 [mm],Mass of each bar 1 [kg],Mass of each bar 2 [kg],Total number,Total length [mm],Total mass [kg],%,Note,
+C1E1,G60,10,1428,No,,0.8,,30,42846,23.97,0.1121,C1 estribos,
+C1L1,G60,19,3900,No,,8.73,,8,31200,69.81,0.3264,C1 longitudinal,
+V1A1,G60,19,1960,No,,4.39,,2,3920,8.77,0.041,V1 adic. sup. 1,
+V1A2,G60,19,1960,No,,4.39,,2,3920,8.77,0.041,V1 adic. sup. 2,
+V1E1,G60,10,1428,No,,0.8,,40,57128,31.96,0.1494,V1 estribos,
+V1I1,G60,19,6312,No,,14.12,,2,12624,28.24,0.1321,V1 corrido inf.,
+V1S1,G60,19,6312,No,,14.12,,3,18935,42.37,0.1981,V1 corrido sup.,

@@ -1,0 +1,20 @@
+{
+  "descripcion": "Ejemplo inventado para la prueba: una viga V1 de 30x50 y 6.00 m y una columna C1 de 40x40 y 3.00 m. Unidades mm. No es de ningun proyecto.",
+  "elementos": [
+    {
+      "tipo": "viga", "nombre": "V1", "x": 0, "y": 0, "largo": 6000, "b": 300, "h": 500, "recubrimiento": 40,
+      "superior": {"cantidad": 3, "diametro": "3/4\""},
+      "inferior": {"cantidad": 2, "diametro": "3/4\""},
+      "adicionales": [
+        {"cara": "sup", "cantidad": 2, "diametro": "3/4\"", "desde": 40, "hasta": 2000},
+        {"cara": "sup", "cantidad": 2, "diametro": "3/4\"", "desde": 4000, "hasta": 5960}
+      ],
+      "estribo": {"diametro": "3/8\"", "separacion": 150}
+    },
+    {
+      "tipo": "columna", "nombre": "C1", "x": 9000, "y": 0, "b": 400, "h": 400, "altura": 3000, "recubrimiento": 40,
+      "longitudinal": {"cantidad": 8, "diametro": "3/4\"", "empalme": 900},
+      "estribo": {"diametro": "3/8\"", "separacion": 100}
+    }
+  ]
+}
