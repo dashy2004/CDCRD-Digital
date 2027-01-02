@@ -1,0 +1,6 @@
+{
+  "server_name": "AutoRebar MCP",
+  "server_version": "0.1.0",
+  "prog_id": "AutoCAD.Application",
+  "espera_comando_s": 25
+}
