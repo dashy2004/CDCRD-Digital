@@ -559,7 +559,8 @@ categoría de diseño sísmico y NO CUMPLE si está prohibida.
   sus dimensiones, y manda la peor; el detalle dice cuál es. Dos grupos de paños sin nudo
   común cuentan como una sola losa si uno se apoya en el lado del otro; una junta los separa.
   Una rendija de menos de 5 cm se rellena antes de medir, con aviso.
-  Si dos losas están separadas por una junta de menos de 5 cm y losa a losa no hay entrante,
+  Si dos losas quedan a menos de 5 cm una de otra (la distancia real entre ellas, la vea o no
+  la retícula; también si solo se tocan sin unirse) y losa a losa no hay entrante,
   se mide también el nivel entero con la junta rellena: si así lo habría, queda por decidir,
   con las dos lecturas.
 - Si «Area Assignments - Section Properties» no nombra ningún paño de un piso, no se sabe

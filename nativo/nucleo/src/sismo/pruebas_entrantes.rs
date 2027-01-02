@@ -340,3 +340,23 @@ fn una_junta_fina_entre_dos_losas_deja_por_decidir_lo_que_el_conjunto_si_tendria
     let e = sin_huecos(&[[10.0, 0.0, 10.02, 10.0], [0.0, 0.0, 4.0, 5.0]], 0.0);
     assert!(e.conjunto.is_none() && e.salida(0.20) == HAY, "{e:?}");
 }
+
+#[test]
+fn una_separacion_de_menos_de_5_cm_nunca_da_un_no_hay_a_secas() {
+    // La misma L partida por una junta vertical en x = 3, de medio milímetro a 49 mm de ancho:
+    // la vea o no la retícula, que junta las líneas a menos de 1 cm. Con 51 mm ya son dos
+    // cuerpos, y el mayor tiene un entrante del 17.6 %.
+    for milimetros in [0.5, 1.1, 2.0, 5.0, 9.0, 11.0, 20.0, 49.0] {
+        let medio = milimetros / 2000.0;
+        let e = sin_huecos(
+            &[[0.0, 0.0, 6.0, 5.0], [3.0 - medio, 5.0, 3.0 + medio, 10.0]],
+            0.0,
+        );
+        assert_ne!(e.salida(0.20), NO_HAY, "{milimetros} mm: {e:?}");
+    }
+    let e = sin_huecos(&[[0.0, 0.0, 6.0, 5.0], [2.9745, 5.0, 3.0255, 10.0]], 0.0);
+    assert_eq!(e.salida(0.20), NO_HAY, "51 mm: {e:?}");
+    // Dos cuerpos que se tocan en un solo vértice y juntos forman una L: tampoco.
+    let e = sin_huecos(&[[0.0, 0.0, 6.0, 5.0], [6.0, 5.0, 20.0, 10.0]], 0.0);
+    assert_ne!(e.salida(0.20), NO_HAY, "un vértice: {e:?}");
+}

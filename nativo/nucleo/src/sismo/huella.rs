@@ -11,11 +11,11 @@
 use serde::Serialize;
 
 use super::entrantes::Firme;
-use super::losas_juntas::losas_que_se_tocan;
+use super::losas_juntas::{hay_junta, losas_que_se_tocan};
 use super::planta::Planta;
 #[cfg(test)]
 use super::reticula::contiene;
-use super::reticula::{Reticula, MISMA_LINEA};
+use super::reticula::{Reticula, MISMA_LINEA, RENDIJA};
 use crate::etabs::Sismica;
 
 pub(super) const ESQUINAS: [(&str, usize, usize); 4] = [
@@ -138,8 +138,9 @@ pub(super) fn entrante(planta: &Planta, g: &Sismica, limite: f64) -> Option<Entr
     // Con varias losas separadas, cada una se mide con su caja, sus ejes y sus dimensiones, y
     // manda la peor: primero la que da «hay», luego la que queda por decidir.
     let mut peor: Option<Entrante> = None;
-    for partes in losas_que_se_tocan(planta, g) {
-        let Some(reticula) = Reticula::de_losa(planta, g, &partes) else {
+    let losas = losas_que_se_tocan(planta, g);
+    for partes in &losas {
+        let Some(reticula) = Reticula::de_losa(planta, g, partes) else {
             continue;
         };
         let (a, b) = (
@@ -166,13 +167,13 @@ pub(super) fn entrante(planta: &Planta, g: &Sismica, limite: f64) -> Option<Entr
         }
     }
     let mut peor = peor?;
-    // Losa a losa no hay entrante: si las separa una junta de menos de 5 cm, se mide también
-    // el nivel entero con la junta rellena. Si así sí lo habría, no se calla.
-    if peor.salida(limite) == Salida::NoHay {
+    // Losa a losa no hay entrante: si dos losas quedan a menos de 5 cm, se mide también el
+    // nivel entero con la junta rellena. Si así sí lo habría, no se calla. La junta se busca
+    // con la distancia real entre losas: la retícula junta las líneas a menos de 1 cm y no la ve.
+    if peor.salida(limite) == Salida::NoHay && hay_junta(planta, g, &losas, RENDIJA) {
         let conjunto = Reticula::de(planta, g)
-            .map(|r| r.sin_juntas())
-            .filter(|(_, rellenas)| *rellenas > 0)
-            .and_then(|(sin_juntas, _)| de_una(planta, g, Some(sin_juntas), String::new()));
+            .map(|r| r.sin_juntas().0)
+            .and_then(|sin_juntas| de_una(planta, g, Some(sin_juntas), String::new()));
         if let Some(del_nivel) = conjunto.filter(|c| c.salida(limite) != Salida::NoHay) {
             peor.conjunto = Some(Box::new(del_nivel));
         }

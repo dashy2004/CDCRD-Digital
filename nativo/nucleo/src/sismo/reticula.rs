@@ -20,7 +20,7 @@ pub(super) struct Reticula {
 }
 
 /// Ancho por debajo del cual un corte en la losa es una rendija, y no un entrante, en m.
-const RENDIJA: f64 = 0.05;
+pub(super) const RENDIJA: f64 = 0.05;
 
 /// Giro por debajo del cual la planta se toma como paralela a los ejes, en radianes.
 const SIN_GIRO: f64 = 1e-4;
