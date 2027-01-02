@@ -92,12 +92,6 @@ fn decidir(x: &mut Diafragma, clase: &'static str, cita: Cita, por_que: String) 
     x.por_que = por_que;
 }
 
-/// Marca la clase de un nivel sin losa como sin decidir si la ecuación 13 no se pudo medir o
-/// sus lecturas no coinciden. Medida en el cuerpo apoyado, una sola lectura ya decide.
-fn sin_decidir(x: &mut Diafragma, por_ecuacion: Option<bool>) {
-    x.sin_decidir = por_ecuacion.is_none();
-}
-
 impl Entrada<'_> {
     fn medir(&self, piso: &str, nudos: &[String], d: Direccion) -> Option<Ecuacion13> {
         let machones = self.g.machones.as_deref().unwrap_or(&[]);
@@ -172,6 +166,12 @@ impl Entrada<'_> {
                     } else {
                         (SEMIRRIGIDO, SEMI)
                     };
+                    if otra == "rigido" && d.indice() == 0 {
+                        r.avisar(format!(
+                            "El diafragma de «{piso}» se declara rígido ({motivo}) y se acepta \
+                             así: no se contrastó con las condiciones de 2.10.3.3."
+                        ));
+                    }
                     let dicho = format!("Declarado en «diafragmas»: {motivo}. {de_la_ecuacion}");
                     decidir(&mut resultado, clase, cita, dicho);
                     return resultado;
@@ -222,19 +222,24 @@ impl Entrada<'_> {
                     "{estorbo} {de_la_ecuacion} No se demuestra que sea flexible: queda semirrígido."
                 )),
             }
-            sin_decidir(&mut resultado, por_ecuacion);
             return resultado;
         }
+        // El programa no pasa un nivel a flexible por su cuenta: hace falta declararlo. Si la
+        // medida pasa de 2, se avisa y el nivel conserva su CIT y su torsión.
+        let pasa = if por_ecuacion == Some(true) {
+            {
+                r.avisar(format!(
+                    "Diafragma de {donde}: la ecuación 13 pasa de {COCIENTE_FLEXIBLE} y nadie lo \
+                     declara flexible. Se trata como no flexible: conserva su CIT y su torsión \
+                     accidental. Si lo es, declárelo en «diafragmas» con «clase» y su «motivo»."
+                ));
+            }
+            " La medida pasa de 2, pero sin declararlo no se trata como flexible."
+        } else {
+            ""
+        };
+        let de_la_ecuacion = format!("{de_la_ecuacion}{pasa}");
         match (de_losa, por_ecuacion) {
-            (_, Some(true)) => decidir(
-                &mut resultado,
-                FLEXIBLE,
-                EXCEPCION,
-                format!(
-                    "{de_la_ecuacion} Pasa de {COCIENTE_FLEXIBLE} en todas las lecturas: se puede \
-                 idealizar como flexible."
-                ),
-            ),
             (Some((aspecto, Ok(()))), _) => decidir(
                 &mut resultado,
                 RIGIDO,
@@ -264,9 +269,6 @@ impl Entrada<'_> {
                  torsión accidental se suma."
             ),
             ),
-        }
-        if !resultado.con_losa {
-            sin_decidir(&mut resultado, por_ecuacion);
         }
         resultado
     }

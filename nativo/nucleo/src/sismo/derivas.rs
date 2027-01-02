@@ -19,6 +19,8 @@
 //! El tramo que arranca en la base se mide desde el terreno: si el pie tiene resortes, su giro
 //! y su corrimiento quedan dentro.
 
+use std::collections::HashSet;
+
 use serde::Serialize;
 
 use super::columnas::Tramo;
@@ -112,6 +114,8 @@ pub(super) struct Datos<'a> {
     pub limite: f64,
     /// Factor de escala de las derivas de 2.10.8.2.1.7: 1 si S1 < 0.6 g.
     pub factor_de_escala: f64,
+    /// Los nudos que el diafragma marca como de movimiento local en esta dirección.
+    pub locales: &'a HashSet<String>,
     /// Los pisos del modelo, de arriba abajo, como en «Story Definitions».
     pub pisos: &'a [(String, f64)],
 }
@@ -190,11 +194,19 @@ impl Datos<'_> {
                 let pie = al_pie(t, |nudo| de(caso, nudo))?;
                 Some((de(caso, &t.arriba)? - pie).abs())
             };
-            let factor = tor.factor_del_conjunto[i];
+            // La torsión de todos los casos, cada uno con su factor y todos con su signo.
+            let de_torsion = |nudo: &str| {
+                let mut suma = tor.factor_del_conjunto[i] * de(&tor.caso, nudo)?;
+                for otro in &tor.otros {
+                    suma += otro.factor[i] * de(&otro.caso, nudo)?;
+                }
+                Some(suma)
+            };
+            let pie_de_torsion = al_pie(t, de_torsion)?;
             Some((
                 de(&tor.estaticos[i], &t.arriba)?.abs(),
                 relativo(&tor.estaticos[i])?,
-                factor * relativo(&tor.caso)?,
+                (de_torsion(&t.arriba)? - pie_de_torsion).abs(),
             ))
         });
         // La torsión estática se lleva al espectro por la proporción de fuerzas de piso

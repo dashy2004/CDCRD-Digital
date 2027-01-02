@@ -107,6 +107,7 @@ pub(super) fn separar_lo_que_falta(
                 k,
                 TorsionDePiso {
                     piso: nivel.pisos.join(" y "),
+                    caso: String::new(),
                     con_losa: false,
                     fuerza_kn: fuerza,
                     origen_de_la_fuerza: format!(

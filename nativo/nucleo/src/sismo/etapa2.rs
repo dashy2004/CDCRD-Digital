@@ -2,6 +2,8 @@
 //! respuesta espectral modo a modo y los tramos de columna, y da lo que resulta con su veredicto.
 //! Lo que falta para una parte deja INCOMPLETA solo esa parte.
 
+use std::collections::HashSet;
+
 use serde::Serialize;
 
 use super::columnas::{self, Columnas};
@@ -161,7 +163,8 @@ fn giro_de(
                  «diafragma_rigido» en el proyecto, con su motivo",
             );
         }
-        let mut giro = resumir(d, CON_EXTREMOS, filas?, aplica_ax, lectura, r)?;
+        let estimacion = t.and_then(|t| t.estimacion[d.indice()].clone());
+        let mut giro = resumir(d, CON_EXTREMOS, filas?, aplica_ax, lectura, estimacion, r)?;
         if let (Some(geo), Some(t)) = (geo, t) {
             giro.de_cubierta = giro_de_cubierta::medir(geo, t, d, cubiertas, r);
         }
@@ -175,7 +178,7 @@ fn giro_de(
             "tabla «Story Max Over Avg Drifts» de ETABS, con los casos estáticos",
         )
     })?;
-    resumir(d, CON_TABLAS, filas, aplica_ax, lectura, r)
+    resumir(d, CON_TABLAS, filas, aplica_ax, lectura, None, r)
 }
 
 /// Lo que el giro de una dirección dice contra el Código. El veredicto es de lo permitido, no
@@ -289,7 +292,11 @@ pub(super) fn calcular(
     for d in DIRECCIONES {
         if let Some(giro) = giro_de(en, geo.as_ref(), torsion.as_ref(), (d, &diafragmas), r) {
             comprobaciones.push(comprobar_giro(&giro, categoria));
-            let de_cubierta = giro_de_cubierta::comprobar(&giro, &diafragmas, categoria, r);
+            let estimacion = torsion
+                .as_ref()
+                .and_then(|t| t.estimacion[d.indice()].as_deref());
+            let de_cubierta =
+                giro_de_cubierta::comprobar(&giro, &diafragmas, (categoria, estimacion), r);
             comprobaciones.extend(de_cubierta);
             salida.giro.push(giro);
         }
@@ -306,6 +313,11 @@ pub(super) fn calcular(
             continue;
         };
         let giro = salida.giro_en(d);
+        let de_la_direccion = diafragmas.iter().filter(|x| x.direccion == d.letra());
+        let locales: HashSet<String> = de_la_direccion
+            .filter_map(|x| x.ecuacion_13.as_ref())
+            .flat_map(|e13| e13.locales.iter().cloned())
+            .collect();
         let datos = Datos {
             geo,
             espectral: &modos,
@@ -317,6 +329,7 @@ pub(super) fn calcular(
             limite: limite.fraccion,
             factor_de_escala: en.factores_de_derivas[d.indice()],
             pisos: &en.e.stories,
+            locales: &locales,
         };
         let resultado = derivas(&datos, columnas, limite, giro.map(|x| x.h1), r);
         if let Some(mayor) = resultado
@@ -329,7 +342,7 @@ pub(super) fn calcular(
                 resultado.veredicto,
                 format!(
                     "{:.5} en x = {}, y = {}, de {} m a {} m ({}, h = {} m, en {}): el {:.1} % \
-                     del límite, {}·h.",
+                     del límite, {}·h.{}",
                     mayor.la_que_rige(),
                     n(mayor.x),
                     n(mayor.y),
@@ -339,7 +352,18 @@ pub(super) fn calcular(
                     n(mayor.altura_m),
                     mayor.donde,
                     100.0 * mayor.la_que_rige() / resultado.limite.fraccion,
-                    resultado.limite.fraccion
+                    resultado.limite.fraccion,
+                    resultado
+                        .mayor_no_local
+                        .as_ref()
+                        .map_or(String::new(), |otra| format!(
+                            " Ese nudo tiene un movimiento local, según la medida del diafragma; \
+                         fuera de esos nudos la mayor es {:.5}, en x = {}, y = {} ({}).",
+                            otra.la_que_rige(),
+                            n(otra.x),
+                            n(otra.y),
+                            otra.piso
+                        ))
                 ),
                 ADMISIBLE,
             ));

@@ -311,10 +311,12 @@ pub(super) fn con_extremos(
     omitir: &dyn Fn(&str) -> bool,
     r: &mut Registro,
 ) -> Option<Vec<FilaDeGiro>> {
+    let otros = t.otros_en(d.indice());
     let campo = Campo {
         m: &geo.g.movimientos,
         estatico: &t.estaticos[d.indice()],
         torsion: &t.caso,
+        otros: &otros,
         eje: d.indice(),
     };
     let dato = format!("giro de la planta en {}", d.letra());
@@ -348,10 +350,12 @@ pub(super) fn de_nivel_sin_losa(
     d: Direccion,
     f: Factores,
 ) -> Result<Vec<FilaDeGiro>, String> {
+    let otros = t.otros_en(d.indice());
     let campo = Campo {
         m: &geo.g.movimientos,
         estatico: &t.estaticos[d.indice()],
         torsion: &t.caso,
+        otros: &otros,
         eje: d.indice(),
     };
     filas_de(geo, (geo.plantas.len() - 1, d), &campo, f)

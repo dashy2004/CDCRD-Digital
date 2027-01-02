@@ -226,6 +226,14 @@ fn del_libro(
     let (mut leidas, mut sin_abrir) = (Vec::new(), Vec::new());
     for (nombre, combo) in &e.combos {
         let anidada = combo.terms.iter().any(|(t, _)| e.combos.contains_key(t));
+        // Una pieza que otra combinación suma dentro de sí se juzga ya abierta, en esa otra.
+        let es_pieza = e
+            .combos
+            .values()
+            .any(|otra| es_suma(otra) && otra.terms.iter().any(|(t, _)| t == nombre));
+        if es_pieza {
+            continue;
+        }
         if anidada && !es_suma(combo) {
             // Una envolvente: cada combinación que nombra se revisa por su cuenta.
             continue;
@@ -237,7 +245,22 @@ fn del_libro(
         if !abierta.iter().any(|(caso, _)| espectral(caso)) {
             continue;
         }
-        leidas.push(esperado.leer(nombre, anidada, &abierta));
+        let mut leida = esperado.leer(nombre, anidada, &abierta);
+        if !es_suma(combo) {
+            // Una suma de valores absolutos o un rango de casos no es una combinación lineal.
+            leida.concuerda = false;
+            leida.lectura = None;
+            leida.cubre = None;
+            leida.desacuerdos.insert(
+                0,
+                format!(
+                    "es de tipo «{}», que no suma sus términos con su signo: las del Código son \
+                     combinaciones lineales",
+                    combo.tipo.trim()
+                ),
+            );
+        }
+        leidas.push(leida);
     }
     if !sin_abrir.is_empty() {
         r.avisar(format!(

@@ -19,6 +19,8 @@
 //! la base (no un poste apoyado en otra estructura ni un tubo inclinado). Lo que queda fuera (un alero, un ala en
 //! voladizo) no es el diafragma que reparte la fuerza entre los elementos verticales: se mide
 //! aparte, como aviso, y nunca decide la clase. Si no se conoce ningún apoyo, entran todos.
+//! Dentro del cuerpo, una línea solo cuenta si tiene un apoyo vertical o al menos tres nudos:
+//! una correa de uno o dos nudos que se mueve sola no es el diafragma.
 
 use serde::Serialize;
 
@@ -31,6 +33,11 @@ use crate::etabs::Machon;
 /// Distancia, en m, con que dos nudos están en la misma línea del diafragma.
 const MISMA_LINEA: f64 = 0.01;
 const A_MM: f64 = 1000.0;
+/// Parte de lo que se mueve su línea desde la que lo que un nudo se aparta de ella es un
+/// movimiento local.
+pub(super) const NUDO_LOCAL: f64 = 0.5;
+/// Nudos que hacen falta en una línea sin apoyo vertical para que cuente.
+const NUDOS_DE_UNA_LINEA: usize = 3;
 
 /// Una lectura de la ecuación 13.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -69,6 +76,10 @@ pub struct Ecuacion13 {
     pub voladizo: Option<String>,
     /// El nudo que más se aparta de la mediana de su línea: un movimiento local, no del diafragma.
     pub nudo_local_mayor: Option<NudoLocal>,
+    /// Los nudos que se apartan de su línea, o de la cuerda si quedan fuera del cuerpo, más de
+    /// la mitad de lo que esta se mueve: su movimiento es local.
+    #[serde(skip)]
+    pub(super) locales: Vec<String>,
     /// Lo que se apartan de la cuerda los nudos que quedan fuera del cuerpo apoyado del
     /// diafragma (un alero, un ala en voladizo): se da aparte y no decide la clase.
     pub fuera_del_cuerpo: Option<Flecha>,
@@ -209,8 +220,12 @@ pub(super) fn medir(
     // diafragma. El nudo que más se aparta se da aparte.
     let mut lineas: Vec<(f64, f64)> = Vec::new();
     let mut local: Option<(f64, NudoLocal)> = None;
+    let mut locales: Vec<String> = Vec::new();
     let mut anotar = |n: &Nudo, referencia: f64| {
         let aparte = (n.movido - referencia).abs();
+        if aparte > NUDO_LOCAL * referencia.abs() {
+            locales.push(n.nombre.clone());
+        }
         if local.as_ref().is_none_or(|(mayor, _)| aparte > *mayor) {
             let dicho = NudoLocal {
                 x: n.x,
@@ -221,6 +236,7 @@ pub(super) fn medir(
             local = Some((aparte, dicho));
         }
     };
+    let mut sueltos: Vec<&Nudo> = Vec::new();
     let mut desde = 0;
     while desde < cuerpo.len() {
         let coordenada = cuerpo[desde].coordenada;
@@ -229,11 +245,17 @@ pub(super) fn medir(
             .position(|n| n.coordenada - coordenada > MISMA_LINEA);
         let hasta = fin.map_or(cuerpo.len(), |k| desde + k);
         let suyos = &cuerpo[desde..hasta];
+        desde = hasta;
+        // Una línea cuenta si tiene un apoyo vertical o al menos tres nudos: con uno o dos
+        // nudos sueltos (una correa interior) su mediana es el propio movimiento local.
+        if !suyos.iter().any(|n| n.apoyo) && suyos.len() < NUDOS_DE_UNA_LINEA {
+            sueltos.extend(suyos.iter().copied());
+            continue;
+        }
         let mut movidos: Vec<f64> = suyos.iter().map(|n| n.movido).collect();
         let de_la_linea = mediana(&mut movidos);
         suyos.iter().for_each(|n| anotar(n, de_la_linea));
         lineas.push((coordenada, de_la_linea));
-        desde = hasta;
     }
     if lineas.len() < 3 {
         return None;
@@ -274,6 +296,7 @@ pub(super) fn medir(
     });
     // Lo que queda fuera del cuerpo apoyado: aleros y alas en voladizo. Se da aparte.
     fuera.iter().for_each(|n| anotar(n, cuerda(n.coordenada)));
+    sueltos.iter().for_each(|n| anotar(n, cuerda(n.coordenada)));
     let de_fuera: Vec<(f64, f64)> = fuera.iter().map(|n| (n.coordenada, n.movido)).collect();
     let fuera_del_cuerpo = (!de_fuera.is_empty())
         .then(|| {
@@ -303,6 +326,7 @@ pub(super) fn medir(
         entre_extremos_vale: true,
         voladizo,
         nudo_local_mayor: local.map(|(_, dicho)| dicho),
+        locales,
         fuera_del_cuerpo,
         entre_muros,
     })

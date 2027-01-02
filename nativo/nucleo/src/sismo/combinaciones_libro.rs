@@ -32,6 +32,9 @@ pub struct ComboDelLibro {
     /// Cuál de las que el Código pide cubre: la 6 o la 7, con X (0) o con Y (1) al 100 %.
     #[serde(skip)]
     pub(super) cubre: Option<(u8, usize)>,
+    /// Si lleva las dos direcciones al 100 %: cubre también la otra, y cubre de más.
+    #[serde(skip)]
+    pub(super) las_dos_al_100: bool,
 }
 
 /// Lo que hace falta para leer una combinación.
@@ -46,6 +49,9 @@ pub(super) struct Esperado<'a> {
     /// El factor declarado de cada caso espectral, que el libro tiene que llevar dentro.
     pub declarados: [f64; 2],
 }
+
+/// Índice de dirección de una combinación que lleva las dos al 100 %.
+const LAS_DOS: usize = 2;
 
 fn cerca(a: f64, b: f64) -> bool {
     b != 0.0 && (a / b - 1.0).abs() <= TOLERANCIA
@@ -74,8 +80,25 @@ impl Esperado<'_> {
             .iter()
             .map(|(caso, f)| (caso.clone(), *f, papel_de(caso)))
             .collect();
+        // Las de esfuerzos admisibles de 2.4.3.1.2 tienen otra forma: se prueban si no es la 6
+        // ni la 7.
+        let admisible = if desacuerdos.is_empty() {
+            None
+        } else {
+            self.admisible(abierta)
+        };
+        if admisible.is_some() {
+            desacuerdos.clear();
+        }
         let concuerda = desacuerdos.is_empty();
         let (mut lectura, mut cubre) = (None, None);
+        let mut las_dos_al_100 = false;
+        if let Some((numero, direccion)) = admisible {
+            lectura = Some(format!(
+                "combinación {numero} de esfuerzos admisibles (2.4.3.1.2), {} al 100 %",
+                ["X", "Y"][direccion]
+            ));
+        }
         if let (true, Some((numero, sin_ev)), Some((direccion, con_omega))) =
             (concuerda, tipo, sismo)
         {
@@ -90,11 +113,15 @@ impl Esperado<'_> {
             } else {
                 ""
             };
-            lectura = Some(format!(
-                "combinación {en_el_codigo}, {} al 100 %{ev}{sola}",
-                ["X", "Y"][direccion]
-            ));
-            cubre = (!sin_ev && !con_omega).then_some((numero, direccion));
+            las_dos_al_100 = direccion == LAS_DOS;
+            let cual = match direccion {
+                LAS_DOS => "X e Y al 100 %, que cubre de más: 2.10.7.1.1 pide el 100 % de una y \
+                            el 30 % de la otra"
+                    .to_owned(),
+                una => format!("{} al 100 %", ["X", "Y"][una]),
+            };
+            lectura = Some(format!("combinación {en_el_codigo}, {cual}{ev}{sola}"));
+            cubre = (!sin_ev && !con_omega).then_some((numero, direccion.min(1)));
         }
         ComboDelLibro {
             nombre: nombre.to_owned(),
@@ -104,6 +131,7 @@ impl Esperado<'_> {
             concuerda,
             desacuerdos,
             cubre,
+            las_dos_al_100,
         }
     }
 
@@ -200,6 +228,10 @@ impl Esperado<'_> {
         if let Some((direccion, con_omega, _, _)) = hallada {
             return Some((*direccion, *con_omega));
         }
+        // Las dos al 100 % cubren de más: no es un desacuerdo.
+        if cerca(a, lecturas[0].2) && cerca(b, lecturas[1].3) {
+            return Some((LAS_DOS, false));
+        }
         let (_, _, x100, y30) = lecturas[0];
         let (_, _, x30, y100) = lecturas[1];
         desacuerdos.push(if a == 0.0 || b == 0.0 {
@@ -207,9 +239,6 @@ impl Esperado<'_> {
             format!("no lleva «{falta}»: falta el 30 % de la dirección ortogonal (2.10.7.1.1)")
         } else if cerca(a, x30) && cerca(b, y30) {
             "las dos direcciones van al 30 %: ninguna va al 100 %".to_owned()
-        } else if cerca(a, x100) && cerca(b, y100) {
-            "las dos direcciones van al 100 %: 2.10.7.1.1 pide el 100 % de una y el 30 % de la otra"
-                .to_owned()
         } else {
             format!(
                 "el sismo va con {} de «{}» y {} de «{}»; corresponden {} y {} con X al 100 %, o \
@@ -230,11 +259,55 @@ impl Esperado<'_> {
 
 /// Las combinaciones que el Código pide y ninguna del libro cubre: la 6 y la 7, cada una con
 /// cada dirección al 100 %.
+impl Esperado<'_> {
+    /// Si es una combinación de esfuerzos admisibles con sismo (2.4.3.1.2, p. 29 del PDF):
+    /// 8) 1.0·D + 0.7·Ev + 0.7·Eh; 9) 1.0·D + 0.525·Ev + 0.75·L + 0.525·Eh; 10) 0.6·D − 0.7·Ev +
+    /// 0.7·Eh. Devuelve su número y la dirección que va al 100 %.
+    fn admisible(&self, abierta: &[(String, f64)]) -> Option<(u8, usize)> {
+        let [x, y] = self.casos else {
+            return None;
+        };
+        let ev = self.carga - MUERTA_QUE_CARGA;
+        let formas = [
+            (8, 1.0 + 0.7 * ev, 0.7),
+            (9, 1.0 + 0.525 * ev, 0.525),
+            (10, 0.6 - 0.7 * ev, 0.7),
+        ];
+        let del_libro = |caso: &str| {
+            let suyo = abierta.iter().find(|(c, _)| c == caso);
+            suyo.map_or(0.0, |(_, f)| f.abs())
+        };
+        let (a, b) = (del_libro(&x.caso), del_libro(&y.caso));
+        let [fx, fy] = self.declarados;
+        formas
+            .into_iter()
+            .find_map(|(numero, de_muerta, de_sismo)| {
+                let con_la_muerta = self.muertas.iter().all(|(caso, declarado)| {
+                    let suyo = abierta.iter().find(|(c, _)| c == caso);
+                    suyo.is_some_and(|(_, f)| cerca(f / declarado, de_muerta))
+                });
+                let en_x = cerca(a, de_sismo * x.al_100 * fx) && cerca(b, de_sismo * y.al_30 * fy);
+                let en_y = cerca(a, de_sismo * x.al_30 * fx) && cerca(b, de_sismo * y.al_100 * fy);
+                match (con_la_muerta, en_x, en_y) {
+                    (true, true, _) => Some((numero, 0)),
+                    (true, _, true) => Some((numero, 1)),
+                    _ => None,
+                }
+            })
+    }
+}
+
 pub(super) fn sin_cubrir(del_libro: &[ComboDelLibro]) -> Vec<String> {
     let pedidas = [(6, 0), (6, 1), (7, 0), (7, 1)];
     pedidas
         .into_iter()
-        .filter(|pedida| !del_libro.iter().any(|c| c.cubre == Some(*pedida)))
+        .filter(|pedida| {
+            let la_cubre = |c: &ComboDelLibro| {
+                c.cubre == Some(*pedida)
+                    || (c.las_dos_al_100 && c.cubre.is_some_and(|x| x.0 == pedida.0))
+            };
+            !del_libro.iter().any(la_cubre)
+        })
         .map(|(numero, d)| format!("la {numero} con {} al 100 %", ["X", "Y"][d]))
         .collect()
 }

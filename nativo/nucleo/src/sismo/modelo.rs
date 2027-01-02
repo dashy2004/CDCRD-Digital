@@ -57,3 +57,29 @@ pub(super) fn papeles_del_modelo(p: &Proyecto, e: &Etabs, r: &mut Registro) -> R
         .extend(papeles.avisos().iter().map(|a| format!("Casos: {a}")));
     Ok(papeles)
 }
+
+/// Una hn adoptada menor que la altura de un nivel que recibe fuerza no puede ser: falta.
+pub(super) fn hn_bajo_los_niveles(p: &Proyecto, peso: &Peso, hn_m: f64, r: &mut Registro) {
+    let mas_alto = peso
+        .niveles
+        .iter()
+        .max_by(|a, b| a.altura_m.total_cmp(&b.altura_m));
+    let (Some(_), Some(alto)) = (&p.hn, mas_alto) else {
+        return;
+    };
+    if alto.altura_m <= hn_m + COTA_IGUAL {
+        return;
+    }
+    let _: Option<()> = r.falta(
+        "altura sísmica hn",
+        format!(
+            "la altura sísmica adoptada, hn = {} m, es menor que la del nivel más alto que \
+             recibe fuerza, «{}», a {} m: el período y el reparto salen de alturas que se \
+             contradicen",
+            pasos::n(hn_m),
+            alto.nombre,
+            pasos::n(alto.altura_m)
+        ),
+        "«hn» y la altura de cada nivel en «niveles», medidas desde la misma base",
+    );
+}

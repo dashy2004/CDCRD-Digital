@@ -10,19 +10,27 @@ pub(super) struct Campo<'a> {
     pub m: &'a Movimientos,
     pub estatico: &'a str,
     pub torsion: &'a str,
+    /// Los demás casos de torsión, cada uno con su factor.
+    pub otros: &'a [(String, f64)],
     pub eje: usize,
 }
 
 impl Campo<'_> {
     pub fn en(&self, nudo: &str, signo: f64, factor: f64) -> Option<f64> {
         let e = self.m.de(self.estatico, nudo)?[self.eje];
-        let t = self.m.de(self.torsion, nudo)?[self.eje];
-        Some(e + signo * factor * t)
+        let mut t = factor * self.m.de(self.torsion, nudo)?[self.eje];
+        for (caso, suyo) in self.otros {
+            t += suyo * self.m.de(caso, nudo)?[self.eje];
+        }
+        Some(e + signo * t)
     }
 
     /// El caso en que el nudo no trae desplazamiento, si falta en alguno.
     fn caso_sin(&self, nudo: &str) -> Option<&str> {
-        let casos = [self.estatico, self.torsion];
+        let de_los_otros = self.otros.iter().map(|(caso, _)| caso.as_str());
+        let casos = [self.estatico, self.torsion]
+            .into_iter()
+            .chain(de_los_otros);
         casos
             .into_iter()
             .find(|caso| self.m.de(caso, nudo).is_none())

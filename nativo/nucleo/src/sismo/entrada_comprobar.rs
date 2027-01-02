@@ -20,6 +20,10 @@ const REDUNDANCIAS: [f64; 2] = [1.0, 1.3];
 /// Topes físicos, amplios: por encima el dato es un error de escritura o de unidad.
 const TOPE_DE_ACELERACION_G: f64 = 10.0;
 pub(super) const TOPE_DE_ALTURA_M: f64 = 2000.0;
+/// Altura por debajo de la cual un nivel no lo es: un número en otra unidad.
+const PISO_DE_ALTURA_M: f64 = 0.10;
+/// Entre qué valores puede estar el factor declarado de un caso.
+const FACTORES_POSIBLES: [f64; 2] = [0.01, 100.0];
 const TOPE_DE_CU: f64 = 10.0;
 pub(super) const TOPE_DE_PESO_KN: f64 = 1e9;
 
@@ -50,6 +54,28 @@ impl Proyecto {
             }
         }
         self.comprobar_declaraciones()?;
+        let con_papel = [
+            Papel::Muerta,
+            Papel::EspectralX,
+            Papel::EspectralY,
+            Papel::EstaticoX,
+            Papel::EstaticoY,
+            Papel::TorsionAccidental,
+            Papel::Modal,
+        ];
+        for asignado in con_papel
+            .into_iter()
+            .flat_map(|papel| self.casos.asignados(papel))
+        {
+            let fuera = |f: &f64| *f < FACTORES_POSIBLES[0] || *f > FACTORES_POSIBLES[1];
+            if let Some(factor) = asignado.factor.filter(fuera) {
+                return error(format!(
+                    "el factor del caso «{}» es {factor:e}: debe estar entre {} y {}, que son \
+                     topes amplios y no del Código; un factor así da un resultado absurdo",
+                    asignado.caso, FACTORES_POSIBLES[0], FACTORES_POSIBLES[1]
+                ));
+            }
+        }
         self.comprobar_irregulares()?;
         if let Some(rho) = &self.redundancia {
             if !REDUNDANCIAS.contains(&rho.valor) {
@@ -148,6 +174,12 @@ impl Proyecto {
             if nivel.altura_m.is_some_and(|h| !h.is_finite() || h <= 0.0) {
                 return error(format!(
                     "la altura del nivel «{nombre}» debe ser un número de metros mayor que cero"
+                ));
+            }
+            if let Some(h) = nivel.altura_m.filter(|h| *h < PISO_DE_ALTURA_M) {
+                return error(format!(
+                    "la altura del nivel «{nombre}» es {h} m, menos de {PISO_DE_ALTURA_M} m: no \
+                     es la altura de un nivel sobre la base; revise el número y su unidad"
                 ));
             }
             if nivel.altura_m.is_some_and(|h| h > TOPE_DE_ALTURA_M) {

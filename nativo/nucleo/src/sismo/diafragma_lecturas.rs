@@ -1,15 +1,12 @@
 //! Lo que dicen las lecturas de la ecuación 13 de un nivel: si pasan de 2, si no, o si no
 //! coinciden; con el aviso de lo que queda pegado al límite y del nudo que se mueve solo.
 
-use super::diafragma_flecha::Ecuacion13;
+use super::diafragma_flecha::{Ecuacion13, NUDO_LOCAL};
 use super::irregularidades::CERCA_DEL_LIMITE;
 use super::pasos::Registro;
 
 /// Límite de 2.10.3.2.1.
 pub(super) const COCIENTE_FLEXIBLE: f64 = 2.0;
-/// Parte de la mediana de su línea desde la que lo que un nudo se aparta de ella es un
-/// movimiento local del que se avisa.
-const NUDO_LOCAL: f64 = 0.5;
 
 /// Lo que dice la ecuación 13: `Some(true)` si todas las lecturas pasan de 2, `Some(false)`
 /// si ninguna, `None` si no coinciden o no se midió.
@@ -66,9 +63,10 @@ pub(super) fn por_la_ecuacion(
         let aparte = (local.movido_mm - local.mediana_de_su_linea_mm).abs();
         if aparte > NUDO_LOCAL * local.mediana_de_su_linea_mm.abs() {
             r.avisar(format!(
-                "Diafragma de {donde}: el nudo de x = {}, y = {} se mueve {:.3} mm y la mediana \
-                 de su línea es {:.3} mm. Es un movimiento local, de una correa o de un alero, y \
-                 no entra en la deflexión del diafragma, que se mide con la mediana de cada línea.",
+                "Diafragma de {donde}: el nudo de x = {}, y = {} se mueve {:.3} mm y su \
+                 línea (la mediana de sus nudos; o la cuerda del diafragma, si la línea no tiene \
+                 apoyo vertical ni tres nudos) se mueve {:.3} mm. Es un movimiento local, de una \
+                 correa o de un alero, y no entra en la deflexión del diafragma.",
                 local.x, local.y, local.movido_mm, local.mediana_de_su_linea_mm
             ));
         }

@@ -9,8 +9,6 @@ const TABLA_12: Cita = cita("2.10.4.1", "Tablas 12 y 13", 62);
 /// Cercanía a un límite, en tanto por uno, con que se avisa de que el resultado cambia de lado
 /// con una diferencia muy pequeña.
 const CERCA_DEL_LIMITE: f64 = 0.02;
-/// Diferencia del factor de torsión con 1 hasta la que el caso del modelo es el pedido.
-const FACTOR_EXACTO: f64 = 0.01;
 /// Cercanía a un límite con que un CIT estimado no se clasifica en firme.
 const MARGEN_DE_LA_ESTIMACION: f64 = 0.05;
 const CIT_TOPE: f64 = 1.60;
@@ -22,6 +20,7 @@ pub(super) fn resumir(
     filas: Vec<FilaDeGiro>,
     aplica_ax: bool,
     lectura_que_rige: String,
+    estimacion: Option<String>,
     r: &mut Registro,
 ) -> Option<Giro> {
     let peor = |f: &FilaDeGiro| f.cit.max(f.cit_con_bordes_medios);
@@ -64,29 +63,26 @@ pub(super) fn resumir(
     let cit_del_modelo = del_modelo(|f| f.cit_con_la_torsion_del_modelo);
     let ax_del_modelo = del_modelo(|f| f.ax_con_la_torsion_del_modelo);
     let mut notas = Vec::new();
-    // Si el caso de torsión no lleva la torsión pedida y se corrige con un factor, el CIT es
-    // una estimación: el momento no dobla igual los elementos puesto en otro nivel.
-    let estimado = (mayor.factor_de_torsion - 1.0).abs() > FACTOR_EXACTO;
-    if estimado {
+    // Con la torsión de algún nivel fuera de su sitio, o un caso escalado nivel por nivel, el
+    // CIT es una estimación: pegado a un límite no se clasifica en firme.
+    if let Some(razon) = &estimacion {
         notas.push(format!(
-            "El CIT en {} es una estimación: el caso de torsión del modelo se multiplicó por {:.4} \
-             para llevarlo a la torsión accidental pedida. Puede quedar corto; lo exacto es una \
-             corrida con el momento del 5 % aplicado en cada nivel.",
-            d.letra(),
-            mayor.factor_de_torsion
+            "El CIT en {} es una estimación: {razon}; puede quedar corto. Lo exacto es una \
+             corrida con la torsión accidental de cada nivel aplicada en ese nivel, cada grupo en \
+             su caso («torsion_por_niveles»).",
+            d.letra()
         ));
         for limite in [CIT_IRREGULAR, CIT_EXTREMO, CIT_TOPE] {
             if (cit / limite - 1.0).abs() <= MARGEN_DE_LA_ESTIMACION {
                 let _: Option<()> = r.falta(
                     &format!("giro de la planta en {}", d.letra()),
                     format!(
-                        "el CIT, {cit:.4}, es una estimación (el caso de torsión se multiplicó \
-                         por {:.4}) y queda a menos del 5 % del límite de {limite:.2}: no se \
-                         clasifica en firme",
-                        mayor.factor_de_torsion
+                        "el CIT, {cit:.4}, es una estimación ({razon}) y queda a menos del 5 % \
+                         del límite de {limite:.2}: no se clasifica en firme"
                     ),
-                    "una corrida con la torsión accidental del 5 % aplicada en cada nivel, y sus \
-                     «Joint Displacements» y «Story Forces»",
+                    "una corrida con la torsión accidental del 5 % de cada nivel aplicada en ese \
+                     nivel, con sus «Joint Displacements» y «Story Forces», y \
+                     «torsion_por_niveles» en el proyecto",
                 );
             }
         }

@@ -91,6 +91,41 @@ fn lamina(p: &mut Value) {
     }]);
 }
 
+/// El techo con una línea más en el centro, x = 30, y tres nudos por línea (y = 0, 10 y 20):
+/// con dos nudos sin apoyo una línea no cuenta. Los extremos se mueven 10 mm y el centro 35.
+fn se_comba(g: &mut Sismica) {
+    let nuevos = [
+        ("R5", 30.0, 0.0),
+        ("R6", 30.0, 20.0),
+        ("R7", -10.0, 10.0),
+        ("R8", 70.0, 10.0),
+        ("R9", 30.0, 10.0),
+    ];
+    for (nombre, x, y) in nuevos {
+        let piso = "Techo".to_owned();
+        g.puntos.insert(
+            nombre.to_owned(),
+            Punto {
+                x,
+                y,
+                z: 19.0,
+                piso,
+            },
+        );
+        if nombre != "R5" {
+            g.vigas
+                .push(barra(&format!("correa {nombre}"), "R5", nombre));
+        }
+    }
+    let de_y = g.movimientos.de_caso.get_mut("EY").unwrap();
+    for nudo in ["R1", "R2", "R3", "R4", "R7", "R8"] {
+        de_y.insert(nudo.to_owned(), [0.0, 0.010]);
+    }
+    for nudo in ["R5", "R6", "R9"] {
+        de_y.insert(nudo.to_owned(), [0.0, 0.035]);
+    }
+}
+
 #[test]
 fn la_fuerza_de_un_nivel_sin_losa_entra_con_su_propia_dimension() {
     let s = calcular(|_| {}, |_| {});
@@ -224,23 +259,7 @@ fn con_la_ecuacion_13_por_encima_de_2_la_cubierta_arriostrada_es_flexible() {
     // mueven 10 mm y el centro 35 mm: δMD = 35 − 10 = 25 mm, ΔPD = 10 mm, cociente 2.5.
     let flexible = |g: &mut Sismica| {
         g.riostras.push(barra("riostra", "R1", "R4"));
-        for (nombre, y) in [("R5", 0.0), ("R6", 20.0)] {
-            let punto = Punto {
-                x: 30.0,
-                y,
-                z: 19.0,
-                piso: "Techo".to_owned(),
-            };
-            g.puntos.insert(nombre.to_owned(), punto);
-        }
-        g.vigas.push(barra("correa central", "R5", "R6"));
-        let de_y = g.movimientos.de_caso.get_mut("EY").unwrap();
-        for nudo in ["R1", "R2", "R3", "R4"] {
-            de_y.insert(nudo.to_owned(), [0.0, 0.010]);
-        }
-        for nudo in ["R5", "R6"] {
-            de_y.insert(nudo.to_owned(), [0.0, 0.035]);
-        }
+        se_comba(g);
     };
     let s = calcular(lamina, flexible);
     let del_techo = s.giro_y_derivas.diafragmas.iter();
@@ -343,41 +362,24 @@ fn si_story_forces_no_trae_el_nivel_sin_losa_su_fuerza_se_separa_con_el_reparto(
 
 #[test]
 fn sin_declararlo_un_techo_que_pasa_la_ecuacion_13_sigue_sumando_su_torsion() {
-    // El mismo techo que se comba 2.5 veces, sin nada en «diafragmas»: el programa dice que se
-    // puede idealizar como flexible, pero sin declaración rige la lectura más desfavorable.
-    let se_comba = |g: &mut Sismica| {
-        for (nombre, y) in [("R5", 0.0), ("R6", 20.0)] {
-            let punto = Punto {
-                x: 30.0,
-                y,
-                z: 19.0,
-                piso: "Techo".to_owned(),
-            };
-            g.puntos.insert(nombre.to_owned(), punto);
-        }
-        g.vigas.push(barra("correa central", "R5", "R6"));
-        let de_y = g.movimientos.de_caso.get_mut("EY").unwrap();
-        for (nudo, movido) in [
-            ("R1", 0.010),
-            ("R2", 0.010),
-            ("R3", 0.010),
-            ("R4", 0.010),
-            ("R5", 0.035),
-            ("R6", 0.035),
-        ] {
-            de_y.insert(nudo.to_owned(), [0.0, movido]);
-        }
-    };
+    // El mismo techo que se comba 2.5 veces, sin nada en «diafragmas»: sin declaración se trata
+    // como no flexible, aunque la medida pase de 2.
     let s = calcular(|_| {}, se_comba);
     let mut del_techo = s.giro_y_derivas.diafragmas.iter();
     let en_y = del_techo
         .find(|d| d.nivel == "Techo" && d.direccion == "Y")
         .unwrap();
-    assert_eq!(en_y.clase, "flexible");
+    // El programa no lo pasa a flexible por su cuenta: conserva su torsión, y avisa.
+    assert_eq!(en_y.clase, "semirrígido");
+    assert!(cerca(
+        en_y.ecuacion_13.as_ref().unwrap().entre_extremos.cociente,
+        2.5,
+        1e-9
+    ));
     assert!(cerca(cubierta(&s).factor[1], 1.073_860, 1e-6));
     let aviso = s
         .avisos
         .iter()
-        .find(|a| a.contains("«Techo»") && a.contains("no está declarado"));
+        .find(|a| a.contains("«Techo»") && a.contains("pasa de 2") && a.contains("declár"));
     assert!(aviso.is_some(), "{:?}", s.avisos);
 }

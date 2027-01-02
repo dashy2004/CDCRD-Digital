@@ -212,6 +212,11 @@ impl Irregularidad {
             (SIN_COMPROBAR, hay) => {
                 self.estado = if hay { HAY } else { NO_HAY };
                 self.falta = None;
+                self.detalle = format!(
+                    "{} {}, según lo declarado en el proyecto: {motivo}. No se midió.",
+                    if hay { "HAY" } else { "NO HAY" },
+                    self.nombre
+                );
             }
             (NO_HAY, true) => self.estado = HAY,
             (HAY, false) => {

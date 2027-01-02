@@ -68,6 +68,7 @@ mod sin_losa;
 mod tablas;
 mod techo;
 mod torsion;
+mod torsion_casos;
 mod torsion_sin_fila;
 mod unidad;
 
@@ -93,6 +94,10 @@ mod pruebas_faltas;
 mod pruebas_giro;
 #[cfg(test)]
 mod pruebas_irregulares;
+#[cfg(test)]
+mod pruebas_quinta;
+#[cfg(test)]
+mod pruebas_quinta_cortos;
 #[cfg(test)]
 mod pruebas_revision;
 #[cfg(test)]
@@ -120,6 +125,7 @@ pub use derivas_resumen::{Contraste, Derivas};
 pub use diafragma::Diafragma;
 pub use diafragma_flecha::{Ecuacion13, Flecha, NudoLocal};
 pub use direccion::EnDireccion;
+pub use entrada::TorsionDeclarada;
 pub use entrada::{
     Adopcion, ArchivosDeDesplazamientos, Excepcion, Motivo, NivelDeclarado, Proyecto,
     SitioDeclarado,
@@ -146,7 +152,7 @@ pub use publico::{
 pub use rigidez::RigidezDePiso;
 pub use sin_losa::Dimension;
 pub use techo::CotaDelTecho;
-pub use torsion::{Torsion, TorsionDeNivel, TorsionDePiso};
+pub use torsion::{OtroCaso, Torsion, TorsionDeNivel, TorsionDePiso};
 
 use crate::etabs::{Etabs, Sismica};
 use crate::{ErrorNucleo, Resultado};
@@ -278,6 +284,7 @@ pub fn calcular(p: &Proyecto, e: &Etabs, g: &Sismica) -> Resultado<Salida> {
                 pasos::n(t.hn_m)
             )));
         }
+        modelo::hn_bajo_los_niveles(p, &peso, t.hn_m, &mut r);
     }
     if let Some(rampa) = &p.usar_la_rampa {
         r.avisar(format!(

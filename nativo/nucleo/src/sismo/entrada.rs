@@ -58,6 +58,14 @@ pub struct SitioDeclarado {
     pub s1: Option<Adopcion>,
 }
 
+/// Un caso de torsión accidental y los pisos del modelo cuya torsión lleva.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TorsionDeclarada {
+    pub caso: String,
+    pub pisos: Vec<String>,
+}
+
 /// Un nivel que recibe fuerza: uno o varios pisos del modelo a una altura.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -138,6 +146,9 @@ pub struct Proyecto {
     /// Por qué la fila declarada en «tabla_16» no es la del sistema de la Tabla 11.
     #[serde(default)]
     pub tabla_16_motivo: Option<String>,
+    /// Qué niveles cubre cada caso de torsión accidental, cuando hay más de uno.
+    #[serde(default)]
+    pub torsion_por_niveles: Vec<TorsionDeclarada>,
     /// El diafragma de los pisos que el libro no deja clasificar, o su dimensión en planta.
     #[serde(default)]
     pub diafragmas: Vec<DiafragmaDeclarado>,

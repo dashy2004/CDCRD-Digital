@@ -9,14 +9,14 @@ use serde_json::{json, Value};
 use super::edificio_pruebas::{calculado, calcular_con_sismica, cerca};
 use super::edificio_sismica::{cqc_de_dos, RHO_13};
 use super::pruebas_tercera::con_techo_sobre_las_puntas;
-use super::{Salida, HAY_QUE_DECIDIR, INCOMPLETO};
+use super::{Salida, INCOMPLETO};
 use crate::etabs::{Barra, Etabs, Machon, Punto, Sismica};
 
-fn con_piso_de_techo(e: &mut Etabs) {
+pub(super) fn con_piso_de_techo(e: &mut Etabs) {
     e.stories.insert(0, ("Techo".to_owned(), 3.0));
 }
 
-fn barra(nombre: &str, i: &str, j: &str) -> Barra {
+pub(super) fn barra(nombre: &str, i: &str, j: &str) -> Barra {
     Barra {
         nombre: nombre.to_owned(),
         piso: "Techo".to_owned(),
@@ -28,11 +28,17 @@ fn barra(nombre: &str, i: &str, j: &str) -> Barra {
 
 /// El techo con alero: líneas de nudos en x = −10, 20, 30, 40 y 70, con lo que cada una se
 /// mueve en Y con el estático, en mm. Los muros están en x = 20 y x = 40.
-fn con_alero(movidos: [f64; 5]) -> impl Fn(&mut Sismica) {
+pub(super) fn con_alero(movidos: [f64; 5]) -> impl Fn(&mut Sismica) {
     move |g| {
         let lineas = [-10.0, 20.0, 30.0, 40.0, 70.0];
         for (k, x) in lineas.into_iter().enumerate() {
-            for y in [0.0, 20.0] {
+            // La línea del centro, que no tiene apoyo, lleva tres nudos: con dos no contaría.
+            let suyos: &[f64] = if k == 2 {
+                &[0.0, 10.0, 20.0]
+            } else {
+                &[0.0, 20.0]
+            };
+            for y in suyos.iter().copied() {
                 let nombre = format!("V{k}-{y}");
                 let punto = Punto {
                     x,
@@ -43,6 +49,9 @@ fn con_alero(movidos: [f64; 5]) -> impl Fn(&mut Sismica) {
                 g.puntos.insert(nombre.clone(), punto);
                 let de_y = g.movimientos.de_caso.get_mut("EY").unwrap();
                 de_y.insert(nombre, [0.0, movidos[k] / 1000.0]);
+            }
+            if k == 2 {
+                g.vigas.push(barra("correa del centro", "V2-0", "V2-10"));
             }
             g.vigas.push(barra(
                 &format!("correa {k}"),
@@ -64,7 +73,7 @@ fn con_alero(movidos: [f64; 5]) -> impl Fn(&mut Sismica) {
     }
 }
 
-fn lamina(p: &mut Value) {
+pub(super) fn lamina(p: &mut Value) {
     p["diafragmas"] = json!([{
         "pisos": ["Techo"], "lamina_metalica": true, "motivo": "lámina sobre correas"
     }]);
@@ -233,12 +242,54 @@ fn una_columna_inclinada_guardada_como_riostra_tiene_su_deriva() {
 }
 
 #[test]
-fn el_cit_de_una_cubierta_sin_clase_decidida_no_cumple_ni_incumple() {
+fn una_correa_interior_de_dos_nudos_no_hace_flexible_a_la_cubierta() {
+    // Todo el techo se mueve 10 mm y el centro 12. Entre los muros hay además una correa de dos
+    // nudos, en x = 25, que se mueve 60 mm: seis veces lo del nivel. No tiene apoyo vertical ni
+    // tres nudos: no cuenta como línea del diafragma. El cociente sigue en 0.2, no en 5.
+    let con_correa = |g: &mut Sismica| {
+        con_alero([10.0, 10.0, 12.0, 10.0, 10.0])(g);
+        for (nombre, y) in [("CORREA1", 5.0), ("CORREA2", 15.0)] {
+            let punto = Punto {
+                x: 25.0,
+                y,
+                z: 19.0,
+                piso: "Techo".to_owned(),
+            };
+            g.puntos.insert(nombre.to_owned(), punto);
+            let de_y = g.movimientos.de_caso.get_mut("EY").unwrap();
+            de_y.insert(nombre.to_owned(), [0.0, 0.060]);
+        }
+        g.vigas.push(barra("correa suelta", "CORREA1", "CORREA2"));
+    };
+    for declarar in [true, false] {
+        let proyecto = |p: &mut Value| {
+            if declarar {
+                lamina(p)
+            }
+        };
+        let s = calcular_con_sismica(proyecto, con_piso_de_techo, con_correa).unwrap();
+        let en_y = del_techo(&s, "Y");
+        let e13 = en_y.ecuacion_13.as_ref().unwrap();
+        assert!(
+            cerca(e13.entre_extremos.cociente, 0.2, 1e-9),
+            "{}",
+            e13.entre_extremos.cociente
+        );
+        assert_eq!(en_y.clase, "semirrígido");
+        let aviso = s
+            .avisos
+            .iter()
+            .find(|a| a.contains("movimiento local") && a.contains("x = 25"));
+        assert!(aviso.is_some(), "{:?}", s.avisos);
+    }
+}
+
+#[test]
+fn el_cit_de_una_cubierta_sin_declarar_tiene_veredicto_como_no_flexible() {
     // El techo sobre las puntas: cuatro nudos, dos líneas; la ecuación 13 no se puede medir y
-    // nadie lo declara. Su CIT se da aparte, con lo que pasa en cada caso.
+    // nadie lo declara. Sin declaración se trata como no flexible: su CIT cuenta, aparte.
     let s = calcular_con_sismica(|_| {}, con_piso_de_techo, con_techo_sobre_las_puntas).unwrap();
-    assert_eq!(s.estado, INCOMPLETO);
-    assert!(del_techo(&s, "Y").sin_decidir);
+    assert!(!del_techo(&s, "Y").sin_decidir);
     let y = s
         .giro_y_derivas
         .giro
@@ -256,17 +307,17 @@ fn el_cit_de_una_cubierta_sin_clase_decidida_no_cumple_ni_incumple() {
         .iter()
         .find(|c| c.que.contains("cubierta «Techo» en Y"));
     let propia = propia.expect("comprobación de la cubierta");
-    assert_eq!(propia.veredicto, HAY_QUE_DECIDIR);
+    assert_eq!(propia.veredicto, super::CUMPLE);
     assert!(
         propia.detalle.contains(&format!("{:.4}", fila.cit)),
         "{}",
         propia.detalle
     );
-    assert!(propia.detalle.contains("Si es flexible") && propia.detalle.contains("Si no lo es"));
-    assert!(s
-        .faltas
-        .iter()
-        .any(|f| f.dato.contains("«Techo»") && f.lo_daria.contains("clase_y")));
+    assert!(
+        !s.faltas.iter().any(|f| f.dato.contains("«Techo»")),
+        "{:?}",
+        s.faltas
+    );
     // El giro de las losas y su Ax no cambian por la cubierta.
     let base = calculado();
     let y_base = base
@@ -309,7 +360,7 @@ fn el_cit_de_una_cubierta_sin_clase_decidida_no_cumple_ni_incumple() {
         s.faltas
     );
     // Declarada flexible sin que la ecuación 13 se pueda medir: no se acepta a ciegas. Falta,
-    // y el CIT sigue por decidir.
+    // y su CIT sigue contando.
     let s = calcular_con_sismica(
         declarar("flexible"),
         con_piso_de_techo,
@@ -326,7 +377,7 @@ fn el_cit_de_una_cubierta_sin_clase_decidida_no_cumple_ni_incumple() {
         .comprobaciones
         .iter()
         .find(|c| c.que.contains("cubierta «Techo» en Y"));
-    assert_eq!(propia.expect("sigue su CIT").veredicto, HAY_QUE_DECIDIR);
+    assert_eq!(propia.expect("sigue su CIT").veredicto, super::CUMPLE);
 }
 
 #[test]

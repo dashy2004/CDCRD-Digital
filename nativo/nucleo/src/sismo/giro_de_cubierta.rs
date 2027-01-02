@@ -26,6 +26,8 @@ use super::Direccion;
 const EXTREMA_PROHIBIDA: Cita = cita("2.10.4.1.2.2", "", 66);
 const TOPE_DEL_CIT: Cita = cita("2.10.4.1.2.1", "", 66);
 const CIT_TOPE: f64 = 1.60;
+/// Cercanía a un límite con que un CIT estimado no se clasifica en firme.
+const MARGEN_DE_LA_ESTIMACION: f64 = 0.05;
 
 fn suyas<'a>(cubiertas: &'a [Diafragma], letra: &'a str) -> impl Iterator<Item = &'a Diafragma> {
     let de_la_direccion = cubiertas.iter().filter(move |x| x.direccion == letra);
@@ -113,7 +115,7 @@ fn consecuencia(cit: f64, categoria: Option<&str>) -> (bool, String, Cita) {
 pub(super) fn comprobar(
     giro: &Giro,
     cubiertas: &[Diafragma],
-    categoria: Option<&str>,
+    (categoria, estimacion): (Option<&str>, Option<&str>),
     r: &mut Registro,
 ) -> Vec<Comprobacion> {
     let mut salida = Vec::new();
@@ -131,11 +133,33 @@ pub(super) fn comprobar(
             "Irregularidad torsional de la cubierta «{}» en {}",
             cubierta.nivel, giro.direccion
         );
+        // Las esquinas son un nudo de cada borde: al lado va la cifra con el promedio del borde.
+        let de_estimacion = estimacion.map_or(String::new(), |razon| {
+            format!("; es una estimación ({razon}) y puede quedar corto")
+        });
         let medido = format!(
             "CIT propio = {cit:.4}, torsión {}, medido desde «{}» con el factor de torsión de la \
-             losa de abajo",
-            fila.signo, fila.desde
+             losa de abajo; con las esquinas da {:.4} y con el promedio de cada borde, \
+             {:.4}{de_estimacion}",
+            fila.signo, fila.desde, fila.cit, fila.cit_con_bordes_medios
         );
+        // Estimado y pegado a un límite, no se clasifica en firme: el mismo margen que las losas.
+        for limite in [CIT_IRREGULAR, CIT_EXTREMO, CIT_TOPE] {
+            if estimacion.is_some() && (cit / limite - 1.0).abs() <= MARGEN_DE_LA_ESTIMACION {
+                let _: Option<()> = r.falta(
+                    &format!(
+                        "giro de la cubierta «{}» en {}",
+                        cubierta.nivel, giro.direccion
+                    ),
+                    format!(
+                        "su CIT, {cit:.4}, es una estimación y queda a menos del 5 % del límite \
+                         de {limite:.2}: no se clasifica en firme"
+                    ),
+                    "una corrida con la torsión accidental de la cubierta aplicada en ella, en su \
+                     propio caso («torsion_por_niveles»)",
+                );
+            }
+        }
         let (se_permite, dicho, numeral) = consecuencia(cit, categoria);
         if cubierta.sin_decidir {
             let detalle = format!(

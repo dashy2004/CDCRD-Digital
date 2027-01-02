@@ -22,6 +22,7 @@ use super::pasos::{n, Registro};
 use super::peso::{normal, Nivel, KN_POR_TONF};
 use super::planta::Planta;
 use super::sin_losa::dimension_de;
+use super::torsion_casos::{estimacion, otros_casos, repartir};
 use super::torsion_sin_fila::separar_lo_que_falta;
 use super::{Direccion, DIRECCIONES};
 use crate::bloques::{Papel, Papeles};
@@ -40,6 +41,8 @@ const DE_LA_TABLA: &str = "diferencia de cortantes al pie de los pisos, de «Sto
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct TorsionDePiso {
     pub piso: String,
+    /// El caso de torsión del modelo que lleva la torsión de este nivel.
+    pub caso: String,
     pub con_losa: bool,
     /// Fuerza que el caso estático de cada dirección deja en el nivel, en kN, y de dónde sale.
     pub fuerza_kn: [f64; 2],
@@ -85,6 +88,19 @@ pub struct TorsionDeNivel {
     pub torsor_acumulado_del_caso_knm: f64,
 }
 
+/// Otro caso de torsión accidental, con los niveles cuya torsión lleva.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct OtroCaso {
+    pub caso: String,
+    pub pisos: Vec<String>,
+    /// Suma de 0.05 × dimensión × fuerza de sus niveles, en X y en Y, en kN·m.
+    pub momento_pedido_knm: [f64; 2],
+    /// Torsor que el caso deja en el modelo, en kN·m.
+    pub momento_del_caso_knm: f64,
+    /// Por lo que se multiplica el caso, en X y en Y.
+    pub factor: [f64; 2],
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Torsion {
     pub caso: String,
@@ -94,6 +110,10 @@ pub struct Torsion {
     pub niveles: Vec<TorsionDeNivel>,
     /// Todos los pisos del modelo, de abajo arriba, con su fuerza, su dimensión y su momento.
     pub por_piso: Vec<TorsionDePiso>,
+    /// Los demás casos de torsión, cada uno con los niveles que cubre.
+    pub otros: Vec<OtroCaso>,
+    /// Por qué el resultado es una estimación, en X y en Y; `None` si no lo es.
+    pub estimacion: [Option<String>; 2],
     /// El factor de todo el caso, en X y en Y: el del pie del nivel con losa más bajo.
     pub factor_del_conjunto: [f64; 2],
     pub notas: Vec<String>,
@@ -101,39 +121,6 @@ pub struct Torsion {
 
 impl Torsion {
     /// Cuál de las dos lecturas de la torsión de los niveles sin losa rige, y por qué.
-    pub(super) fn lectura_que_rige(&self, i: usize) -> String {
-        let t = self;
-        let sin_losa: Vec<&TorsionDePiso> = t
-            .por_piso
-            .iter()
-            .filter(|x| !x.con_losa && x.momento_knm[i] > 0.0)
-            .collect();
-        let nombres = |suyos: &[&TorsionDePiso]| {
-            let dichos: Vec<String> = suyos.iter().map(|x| format!("«{}»", x.piso)).collect();
-            dichos.join(" y ")
-        };
-        let fuera: Vec<&TorsionDePiso> = sin_losa
-            .iter()
-            .copied()
-            .filter(|x| !x.se_suma_en[i])
-            .collect();
-        if sin_losa.is_empty() {
-            "no hay niveles sin losa con fuerza propia: las dos lecturas coinciden".to_owned()
-        } else if fuera.is_empty() {
-            format!(
-                "con la torsión accidental de {}, cada uno con su dimensión: su diafragma no está \
-                 clasificado como flexible y rige la lectura más desfavorable",
-                nombres(&sin_losa)
-            )
-        } else {
-            format!(
-                "sin la torsión accidental de {}: su diafragma es flexible y ahí la torsión no es \
-                 aplicable (2.10.8.1.9 y 2.10.8.1.13)",
-                nombres(&fuera)
-            )
-        }
-    }
-
     pub(super) fn del_nivel(&self, piso: &str, d: Direccion) -> Option<Factores> {
         let suyo = self.niveles.iter().find(|x| x.piso == piso)?;
         let i = d.indice();
@@ -174,25 +161,35 @@ pub(super) fn al_pie(g: &Sismica, piso: &str, casos: [&str; 3]) -> Option<[f64; 
         let suya = |f: &&FuerzaDePiso| f.caso == caso && normal(&f.piso) == normal(piso);
         g.fuerzas_de_piso.iter().find(suya)
     };
-    let (x, y, t) = (de(casos[0])?, de(casos[1])?, de(casos[2])?);
-    Some([x.vx * KN_POR_TONF, y.vy * KN_POR_TONF, t.t * KN_POR_TONF])
+    // El caso de torsión puede no dejar nada en un nivel: sin fila, su torsor ahí es cero.
+    let (x, y, t) = (
+        de(casos[0])?,
+        de(casos[1])?,
+        de(casos[2]).map_or(0.0, |f| f.t),
+    );
+    Some([x.vx * KN_POR_TONF, y.vy * KN_POR_TONF, t * KN_POR_TONF])
 }
 
 pub(super) fn torsion(en: &Entrada, r: &mut Registro) -> Option<Torsion> {
     let dato = "torsión accidental";
-    let casos = (
-        unico(en.papeles, Papel::TorsionAccidental),
+    let estaticos = (
         unico(en.papeles, Papel::EstaticoX),
         unico(en.papeles, Papel::EstaticoY),
     );
-    let (Some(caso), Some(ex), Some(ey)) = casos else {
+    let (Some(ex), Some(ey)) = estaticos else {
         return r.falta(
             dato,
-            "hace falta un caso de torsión accidental y un caso estático en cada dirección, uno \
-             solo de cada uno: el giro se mide con el estático más y menos la torsión",
-            "«casos.torsion_accidental», «casos.qx» y «casos.qy» en el proyecto",
+            "hace falta un caso estático en cada dirección, uno solo de cada uno: el giro se mide \
+             con el estático más y menos la torsión",
+            "«casos.qx» y «casos.qy» en el proyecto",
         );
     };
+    let de_torsion = en.papeles.de(Papel::TorsionAccidental);
+    let reparto = match repartir(en.p, de_torsion, en.plantas) {
+        Ok(reparto) => reparto,
+        Err((falta, lo_daria)) => return r.falta(dato, falta, lo_daria),
+    };
+    let caso = reparto.principal;
     let planta_de = |piso: &str| en.plantas.iter().find(|p| normal(&p.piso) == normal(piso));
     // De abajo arriba, desde el nivel con losa más bajo.
     let pisos: Vec<&String> = en.e.stories.iter().rev().map(|(p, _)| p).collect();
@@ -252,6 +249,7 @@ pub(super) fn torsion(en: &Entrada, r: &mut Registro) -> Option<Torsion> {
         };
         por_piso.push(TorsionDePiso {
             piso: (*piso).clone(),
+            caso: caso.to_owned(),
             con_losa: planta.is_some(),
             fuerza_kn: fuerza,
             origen_de_la_fuerza: DE_LA_TABLA.to_owned(),
@@ -265,11 +263,15 @@ pub(super) fn torsion(en: &Entrada, r: &mut Registro) -> Option<Torsion> {
         });
     }
     separar_lo_que_falta(en, &pisos[desde..], &mut por_piso, r);
+    for x in &mut por_piso {
+        x.caso = reparto.caso_de(&x.piso).to_owned();
+    }
     // Acumulados de arriba abajo, con las tres lecturas: la que rige, con todo y sin lo de encima.
     let mut sumas = [[0.0; 2]; 3];
     let mut lecturas = vec![[[0.0; 2]; 3]; por_piso.len()];
     for (k, x) in por_piso.iter_mut().enumerate().rev() {
-        let entra = |i: usize| [x.se_suma_en[i], true, x.con_losa];
+        let suyo = x.caso == caso;
+        let entra = |i: usize| [x.se_suma_en[i] && suyo, suyo, x.con_losa && suyo];
         for (lectura, suma) in sumas.iter_mut().enumerate() {
             for i in 0..2 {
                 suma[i] += if entra(i)[lectura] {
@@ -373,10 +375,14 @@ pub(super) fn torsion(en: &Entrada, r: &mut Registro) -> Option<Torsion> {
         }
     }
     r.avisos.extend(notas.iter().cloned());
+    let estimacion = estimacion(caso, &niveles, &por_piso);
+    let otros = otros_casos(en.g, &reparto, &por_piso, r)?;
     Some(Torsion {
         caso: caso.to_owned(),
         estaticos: [ex.to_owned(), ey.to_owned()],
         niveles,
+        estimacion,
+        otros,
         por_piso,
         factor_del_conjunto: del_conjunto,
         notas,

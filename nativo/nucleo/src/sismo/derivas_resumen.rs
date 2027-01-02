@@ -6,6 +6,7 @@ use serde::Serialize;
 use super::bordes::tramos_de_borde;
 use super::columnas::{Columnas, Tramo};
 use super::comprobaciones::{CUMPLE, NO_CUMPLE};
+use super::comprobar_escala::HAY_QUE_DECIDIR;
 use super::derivas::{Datos, FilaDeDeriva};
 use super::derivas_centro::{entre_centros, DerivaEntreCentros};
 use super::derivas_pasos::pasos_de;
@@ -51,6 +52,10 @@ pub struct Derivas {
     pub contraste_con_el_caso_espectral: Option<Contraste>,
     /// Deriva entre los centros de masa de cada piso (2.10.8.1.18), cuando no hay H-1.
     pub entre_centros_de_masa: Vec<DerivaEntreCentros>,
+    /// Si la mayor deriva está en un nudo que el diafragma marca como de movimiento local.
+    pub mayor_es_local: bool,
+    /// La mayor deriva fuera de esos nudos, si la mayor es local.
+    pub mayor_no_local: Option<FilaDeDeriva>,
     /// El tramo con la mayor deriva.
     pub mayor: Option<FilaDeDeriva>,
     /// La mayor de cada entrepiso, de abajo arriba.
@@ -249,6 +254,12 @@ pub(super) fn derivas(
         );
     }
     let con_falta_de_torsion = datos.torsion.is_some() && !sin_torsion.is_empty();
+    let fuera_de_locales = medidos
+        .iter()
+        .filter(|(t, _)| !datos.locales.contains(&t.arriba));
+    let mayor_no_local = fuera_de_locales
+        .filter_map(|(_, f)| f.clone())
+        .max_by(|a, b| a.la_que_rige().total_cmp(&b.la_que_rige()));
     let filas: Vec<FilaDeDeriva> = medidos.into_iter().filter_map(|(_, f)| f).collect();
     let contraste = contrastar(datos, columnas, r);
     if contraste.is_none() {
@@ -283,6 +294,30 @@ pub(super) fn derivas(
         Some(f) if completo && f.la_que_rige() <= limite.fraccion => CUMPLE,
         Some(f) if f.la_que_rige() > limite.fraccion => NO_CUMPLE,
         _ => INCOMPLETO,
+    };
+    // La mayor en un nudo de movimiento local no decide sola: si lo demás cumple, queda por
+    // decidir; si lo demás tampoco cumple, no cumple.
+    let de_otro = mayor_no_local.as_ref().map(FilaDeDeriva::la_que_rige);
+    let mayor_es_local = mayor.as_ref().is_some_and(|m| {
+        !datos.locales.is_empty() && de_otro.is_none_or(|otra| m.la_que_rige() > otra + 1e-12)
+    });
+    let lo_demas_cumple = de_otro.is_none_or(|otra| otra <= limite.fraccion);
+    let veredicto = if mayor_es_local && veredicto == NO_CUMPLE && lo_demas_cumple {
+        let _: Option<()> = r.falta(
+            &dato,
+            format!(
+                "la mayor deriva, {:.5}, está en un nudo que la medida del diafragma marca como \
+                 de movimiento local y pasa del límite; la mayor fuera de esos nudos es {}, que \
+                 no pasa. Hay que decidir si ese nudo es de un elemento cuya deriva cuenta",
+                mayor.as_ref().map_or(0.0, FilaDeDeriva::la_que_rige),
+                de_otro.map_or("ninguna".to_owned(), |x| format!("{x:.5}"))
+            ),
+            "la decisión de quien proyecta sobre ese elemento; si es una columna que sostiene \
+             la cubierta, su deriva cuenta",
+        );
+        HAY_QUE_DECIDIR
+    } else {
+        veredicto
     };
     let donde_se_mide = match con_h1 {
         Some(true) => format!(
@@ -335,6 +370,8 @@ pub(super) fn derivas(
         columnas_sin_piso_al_pie: columnas.sin_piso_al_pie,
         contraste_con_el_caso_espectral: contraste,
         entre_centros_de_masa: centros,
+        mayor_es_local,
+        mayor_no_local: mayor_no_local.filter(|_| mayor_es_local),
         mayor,
         por_piso,
         notas: datos.espectral.notas.clone(),

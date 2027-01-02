@@ -97,7 +97,7 @@ fn una_combinacion_concuerda_entera_o_no_concuerda() {
         ("SY", 0.39),
     ]);
     assert!(bien.concuerda, "{:?}", bien.desacuerdos);
-    let casos: [(&[(&str, f64)], &str); 7] = [
+    let casos: [(&[(&str, f64)], &str); 6] = [
         // Las dos direcciones al 30 %: cada factor, suelto, es uno de los calculados.
         (
             &[
@@ -108,16 +108,6 @@ fn una_combinacion_concuerda_entera_o_no_concuerda() {
                 ("SY", 0.39),
             ],
             "las dos direcciones van al 30 %",
-        ),
-        (
-            &[
-                ("Dead", 1.344),
-                ("SDL", 1.344),
-                ("Live", 1.0),
-                ("SX", 1.625),
-                ("SY", 1.3),
-            ],
-            "las dos direcciones van al 100 %",
         ),
         (
             &[
@@ -168,6 +158,20 @@ fn una_combinacion_concuerda_entera_o_no_concuerda() {
             leida.desacuerdos
         );
     }
+}
+
+#[test]
+fn las_dos_direcciones_al_100_por_ciento_cubren_de_mas_y_no_son_un_desacuerdo() {
+    let terminos = [
+        ("Dead", 1.344),
+        ("SDL", 1.344),
+        ("Live", 1.0),
+        ("SX", 1.625),
+        ("SY", 1.3),
+    ];
+    let leida = combinacion(&terminos);
+    assert!(leida.concuerda, "{:?}", leida.desacuerdos);
+    assert!(leida.lectura.unwrap().contains("cubre de más"));
 }
 
 #[test]

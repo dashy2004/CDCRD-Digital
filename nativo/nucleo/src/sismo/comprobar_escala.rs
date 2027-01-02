@@ -110,19 +110,33 @@ pub(super) fn combinaciones_sismicas(c: &Combinaciones) -> Option<Comprobacion> 
         .map(|combo| format!("«{}»: {}", combo.nombre, combo.desacuerdos.join("; ")))
         .collect();
     if mal.is_empty() {
-        let sin_cubrir = match c.sin_cubrir_en_el_libro.as_slice() {
-            [] => String::new(),
-            faltan => format!(
-                " El libro no trae todas las que el Código pide: falta {}.",
-                faltan.join(", ")
+        let de_mas = c
+            .del_libro
+            .iter()
+            .filter(|combo| combo.las_dos_al_100)
+            .count();
+        let direcciones = match de_mas {
+            0 => "una dirección al 100 % y la otra al 30 %".to_owned(),
+            k => format!(
+                "una dirección al 100 % y la otra al 30 % ({k} de ellas, las dos al 100 %, que \
+                 cubre de más y no es un incumplimiento)"
             ),
         };
-        let detalle = format!(
-            "Las {} combinaciones del libro con sismo llevan la carga muerta con Ev, una \
-             dirección al 100 % y la otra al 30 %, y el factor de cada caso.{sin_cubrir}",
+        let dicho = format!(
+            "Las {} combinaciones del libro con sismo llevan la carga muerta con Ev, \
+             {direcciones}, y el factor de cada caso.",
             c.del_libro.len()
         );
-        return Some(comprobacion(que, CUMPLE, detalle, COMBINACIONES));
+        // Sin la 6 y la 7 con cada dirección al 100 %, lo que hay está bien pero no basta.
+        return Some(match c.sin_cubrir_en_el_libro.as_slice() {
+            [] => comprobacion(que, CUMPLE, dicho, COMBINACIONES),
+            faltan => comprobacion(
+                que,
+                HAY_QUE_APLICAR,
+                format!("FALTAN combinaciones: {}. {dicho}", faltan.join(", ")),
+                COMBINACIONES,
+            ),
+        });
     }
     let detalle = format!(
         "{} de las {} combinaciones del libro con sismo no son las del Código. {}{}.",
