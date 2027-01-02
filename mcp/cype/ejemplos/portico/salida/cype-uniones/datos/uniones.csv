@@ -1,0 +1,3 @@
+union,x_m,y_m,z_m,barras,barra_que_manda,seccion_que_manda,N_mayor_kN,V_mayor_kN,M_mayor_kNm,residuo_equilibrio_kN,elemento_que_manda_cype,demanda_cype,capacidad_cype,unidad_cype,uso_cype,veredicto_cype,listado_cype
+N-1,0.0,0.0,4.0,3,C1@P1,W14X90,30.0,30.0,40.0,0.0,,,,,,,
+N-2,6.0,0.0,4.0,2,C2@P1,W14X90,30.0,30.0,40.0,0.0,,,,,,,

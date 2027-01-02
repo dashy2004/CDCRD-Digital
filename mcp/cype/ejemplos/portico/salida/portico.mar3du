@@ -1,0 +1,200 @@
+{
+ "loadCombinationGroups": [
+  {
+   "combinationType": "rolledSteel",
+   "combinationsList": [
+    {
+     "combinationId": "C1",
+     "loadSituation": "persistent",
+     "loadDuration": "permanent"
+    }
+   ]
+  }
+ ],
+ "membersForces": [
+  {
+   "guid": "1dnIaPS4PNKftZNXy6SnN6",
+   "nodeGuids": [
+    "36b42OY5nUxR8tXxsgQRgO",
+    "0LRacgcBfSoAEnMop$qvDQ"
+   ],
+   "segments": [
+    {
+     "localPosI": 0.0,
+     "rigidOffsetI": 0.0,
+     "localPosJ": 4.0,
+     "rigidOffsetJ": 0.0,
+     "isRigidSegment": "False",
+     "forcesAtI": [
+      {
+       "combinationType": "rolledSteel",
+       "forces": [
+        [
+         -30.0,
+         -20.0,
+         0.0,
+         0.0,
+         0.0,
+         -40.0
+        ]
+       ]
+      }
+     ],
+     "forcesAtJ": [
+      {
+       "combinationType": "rolledSteel",
+       "forces": [
+        [
+         30.0,
+         20.0,
+         0.0,
+         0.0,
+         0.0,
+         -40.0
+        ]
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "guid": "3cV4F0VqjRIe6Hn$PeKq0t",
+   "nodeGuids": [
+    "1Jrc6Mk6PKLRq6zWWNOpPW",
+    "1DnhRpRuvGxhjuqJj8RL$P"
+   ],
+   "segments": [
+    {
+     "localPosI": 0.0,
+     "rigidOffsetI": 0.0,
+     "localPosJ": 4.0,
+     "rigidOffsetJ": 0.0,
+     "isRigidSegment": "False",
+     "forcesAtI": [
+      {
+       "combinationType": "rolledSteel",
+       "forces": [
+        [
+         -30.0,
+         20.0,
+         0.0,
+         0.0,
+         0.0,
+         40.0
+        ]
+       ]
+      }
+     ],
+     "forcesAtJ": [
+      {
+       "combinationType": "rolledSteel",
+       "forces": [
+        [
+         30.0,
+         -20.0,
+         0.0,
+         0.0,
+         0.0,
+         40.0
+        ]
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "guid": "32kYSsyb1HpffEdJmenbzb",
+   "nodeGuids": [
+    "0LRacgcBfSoAEnMop$qvDQ",
+    "1DnhRpRuvGxhjuqJj8RL$P"
+   ],
+   "segments": [
+    {
+     "localPosI": 0.0,
+     "rigidOffsetI": 0.0,
+     "localPosJ": 6.0,
+     "rigidOffsetJ": 0.0,
+     "isRigidSegment": "False",
+     "forcesAtI": [
+      {
+       "combinationType": "rolledSteel",
+       "forces": [
+        [
+         -20.0,
+         0.0,
+         -30.0,
+         0.0,
+         40.0,
+         0.0
+        ]
+       ]
+      }
+     ],
+     "forcesAtJ": [
+      {
+       "combinationType": "rolledSteel",
+       "forces": [
+        [
+         20.0,
+         0.0,
+         -30.0,
+         0.0,
+         -40.0,
+         0.0
+        ]
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "guid": "248T7vfBfGrgOTb$ZhSDv2",
+   "nodeGuids": [
+    "0LRacgcBfSoAEnMop$qvDQ",
+    "1Jrc6Mk6PKLRq6zWWNOpPW"
+   ],
+   "segments": [
+    {
+     "localPosI": 0.0,
+     "rigidOffsetI": 0.0,
+     "localPosJ": 7.211103,
+     "rigidOffsetJ": 0.0,
+     "isRigidSegment": "False",
+     "forcesAtI": [
+      {
+       "combinationType": "rolledSteel",
+       "forces": [
+        [
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0
+        ]
+       ]
+      }
+     ],
+     "forcesAtJ": [
+      {
+       "combinationType": "rolledSteel",
+       "forces": [
+        [
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0
+        ]
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

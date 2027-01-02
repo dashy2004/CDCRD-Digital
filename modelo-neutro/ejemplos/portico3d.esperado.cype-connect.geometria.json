@@ -1,0 +1,258 @@
+{
+ "modelVersion": 1,
+ "model": {
+  "materials": [
+   {
+    "id": "A992",
+    "name": "A992",
+    "type": "steel",
+    "steel": {
+     "E": 200000.0,
+     "poissonCoef": 0.3,
+     "thermalExpansion": 1.17e-05,
+     "unitWeight": 76.972865,
+     "fy": 345.0,
+     "fu": 450.0
+    }
+   }
+  ],
+  "sections": [
+   {
+    "id": "W14X90",
+    "type": "rolledI",
+    "rolledI": {
+     "series": "W",
+     "name": "W14X90",
+     "flangeWidth": 0.36829999999999996,
+     "flangeThickness": 0.018033999999999998,
+     "overallDepth": 0.35559999999999997,
+     "webThickness": 0.011176,
+     "flangeSlope": 0.0,
+     "filletRadius": 0.0
+    }
+   },
+   {
+    "id": "W12X96",
+    "type": "rolledI",
+    "rolledI": {
+     "series": "W",
+     "name": "W12X96",
+     "flangeWidth": 0.30988,
+     "flangeThickness": 0.02286,
+     "overallDepth": 0.32258,
+     "webThickness": 0.01397,
+     "flangeSlope": 0.0,
+     "filletRadius": 0.0
+    }
+   },
+   {
+    "id": "TUBO 168x7",
+    "type": "circularTube",
+    "circularTube": {
+     "series": "ETABS",
+     "name": "TUBO 168x7",
+     "diameter": 0.168,
+     "thickness": 0.007,
+     "manufacturingType": "Rolled"
+    }
+   }
+  ],
+  "nodes": [
+   {
+    "guid": "36b42OY5nUxR8tXxsgQRgO",
+    "name": "1",
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+   },
+   {
+    "guid": "0LRacgcBfSoAEnMop$qvDQ",
+    "name": "2",
+    "x": 0.0,
+    "y": 0.0,
+    "z": 4.0
+   },
+   {
+    "guid": "1Jrc6Mk6PKLRq6zWWNOpPW",
+    "name": "3",
+    "x": 6.0,
+    "y": 0.0,
+    "z": 0.0
+   },
+   {
+    "guid": "1DnhRpRuvGxhjuqJj8RL$P",
+    "name": "4",
+    "x": 6.0,
+    "y": 0.0,
+    "z": 4.0
+   },
+   {
+    "guid": "1$89U0DRrNkevAILi8d2jE",
+    "name": "5",
+    "x": 6.0,
+    "y": 5.0,
+    "z": 0.0
+   },
+   {
+    "guid": "3RAtEEM5TRKOwWgFsNifTt",
+    "name": "6",
+    "x": 6.0,
+    "y": 5.0,
+    "z": 4.0
+   }
+  ],
+  "members": [
+   {
+    "guid": "1dnIaPS4PNKftZNXy6SnN6",
+    "x1": 0.0,
+    "y1": 0.0,
+    "z1": 0.0,
+    "x2": 0.0,
+    "y2": 0.0,
+    "z2": 4.0,
+    "insertionPoint": "center",
+    "localRotation": 0.0,
+    "displacementY": 0.0,
+    "displacementZ": 0.0,
+    "materialId": "A992",
+    "sectionId": "W14X90"
+   },
+   {
+    "guid": "3cV4F0VqjRIe6Hn$PeKq0t",
+    "x1": 6.0,
+    "y1": 0.0,
+    "z1": 0.0,
+    "x2": 6.0,
+    "y2": 0.0,
+    "z2": 4.0,
+    "insertionPoint": "center",
+    "localRotation": 0.0,
+    "displacementY": 0.0,
+    "displacementZ": 0.0,
+    "materialId": "A992",
+    "sectionId": "W14X90"
+   },
+   {
+    "guid": "32kYSsyb1HpffEdJmenbzb",
+    "x1": 0.0,
+    "y1": 0.0,
+    "z1": 4.0,
+    "x2": 6.0,
+    "y2": 0.0,
+    "z2": 4.0,
+    "insertionPoint": "center",
+    "localRotation": 0.0,
+    "displacementY": 0.0,
+    "displacementZ": 0.0,
+    "materialId": "A992",
+    "sectionId": "W12X96"
+   },
+   {
+    "guid": "248T7vfBfGrgOTb$ZhSDv2",
+    "x1": 0.0,
+    "y1": 0.0,
+    "z1": 4.0,
+    "x2": 6.0,
+    "y2": 0.0,
+    "z2": 0.0,
+    "insertionPoint": "center",
+    "localRotation": 0.0,
+    "displacementY": 0.0,
+    "displacementZ": 0.0,
+    "materialId": "A992",
+    "sectionId": "TUBO 168x7"
+   },
+   {
+    "guid": "1bZpV0VyvPJxNqh2MFXneB",
+    "x1": 6.0,
+    "y1": 5.0,
+    "z1": 0.0,
+    "x2": 6.0,
+    "y2": 5.0,
+    "z2": 4.0,
+    "insertionPoint": "center",
+    "localRotation": 0.0,
+    "displacementY": 0.0,
+    "displacementZ": 0.0,
+    "materialId": "A992",
+    "sectionId": "W14X90"
+   },
+   {
+    "guid": "1uu7arYDDHlun5m_5d9XXR",
+    "x1": 6.0,
+    "y1": 0.0,
+    "z1": 4.0,
+    "x2": 6.0,
+    "y2": 5.0,
+    "z2": 4.0,
+    "insertionPoint": "center",
+    "localRotation": 0.0,
+    "displacementY": 0.0,
+    "displacementZ": 0.0,
+    "materialId": "A992",
+    "sectionId": "W12X96"
+   },
+   {
+    "guid": "2D9Os3xsLOogHJwb0GuYpu",
+    "x1": 0.0,
+    "y1": 0.0,
+    "z1": 4.0,
+    "x2": 6.0,
+    "y2": 5.0,
+    "z2": 0.0,
+    "insertionPoint": "center",
+    "localRotation": 0.0,
+    "displacementY": 0.0,
+    "displacementZ": 0.0,
+    "materialId": "A992",
+    "sectionId": "TUBO 168x7"
+   }
+  ],
+  "nodeMembersConnections": [
+   {
+    "nodeGuid": "36b42OY5nUxR8tXxsgQRgO",
+    "membersGuids": [
+     "1dnIaPS4PNKftZNXy6SnN6"
+    ]
+   },
+   {
+    "nodeGuid": "0LRacgcBfSoAEnMop$qvDQ",
+    "membersGuids": [
+     "1dnIaPS4PNKftZNXy6SnN6",
+     "32kYSsyb1HpffEdJmenbzb",
+     "248T7vfBfGrgOTb$ZhSDv2",
+     "2D9Os3xsLOogHJwb0GuYpu"
+    ]
+   },
+   {
+    "nodeGuid": "1Jrc6Mk6PKLRq6zWWNOpPW",
+    "membersGuids": [
+     "3cV4F0VqjRIe6Hn$PeKq0t",
+     "248T7vfBfGrgOTb$ZhSDv2"
+    ]
+   },
+   {
+    "nodeGuid": "1DnhRpRuvGxhjuqJj8RL$P",
+    "membersGuids": [
+     "3cV4F0VqjRIe6Hn$PeKq0t",
+     "32kYSsyb1HpffEdJmenbzb",
+     "1uu7arYDDHlun5m_5d9XXR"
+    ]
+   },
+   {
+    "nodeGuid": "1$89U0DRrNkevAILi8d2jE",
+    "membersGuids": [
+     "1bZpV0VyvPJxNqh2MFXneB",
+     "2D9Os3xsLOogHJwb0GuYpu"
+    ]
+   },
+   {
+    "nodeGuid": "3RAtEEM5TRKOwWgFsNifTt",
+    "membersGuids": [
+     "1bZpV0VyvPJxNqh2MFXneB",
+     "1uu7arYDDHlun5m_5d9XXR"
+    ]
+   }
+  ]
+ }
+}

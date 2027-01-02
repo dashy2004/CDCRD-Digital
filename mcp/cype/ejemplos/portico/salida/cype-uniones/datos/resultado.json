@@ -1,0 +1,12 @@
+{
+ "programa": "CYPE Connect",
+ "version": "2027.b",
+ "obra": "portico inventado",
+ "norma": "ANSI/AISC 360-22 (LRFD)",
+ "uniones": 2,
+ "licencia": "educativa",
+ "limite_residuo_kN": 0.5,
+ "uniones_con_resultado": 0,
+ "axil_mayor_kN": 30.0,
+ "union_del_axil_mayor": "N-1"
+}

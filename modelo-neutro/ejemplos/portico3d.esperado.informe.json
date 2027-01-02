@@ -1,0 +1,25 @@
+{
+ "igual": [
+  "coordenadas de nudos (al milimetro)",
+  "material de acero: E, Poisson, dilatacion, peso, fy, fu",
+  "medidas de perfiles I y tubos"
+ ],
+ "equivalente": [
+  "identificadores: guid de 22 caracteres derivado del id neutro (estable; no es el del programa de origen)",
+  "ejes locales: los de CYPE (z en el plano vertical) en lugar de eje_2; solo barras sin giro",
+  "tubo rectangular: radio interior = espesor, por no venir en el modelo",
+  "perfil I: sin pendiente de ala ni radio de acuerdo (0)"
+ ],
+ "sin_equivalente": {
+  "barras omitidas": {},
+  "barras articuladas que pasan sin su articulacion": 0,
+  "no pasan": [
+   "apoyos",
+   "articulaciones de extremo",
+   "punto de insercion y desfases",
+   "cargas",
+   "espectro",
+   "barras que no son de acero"
+  ]
+ }
+}

@@ -1,0 +1,596 @@
+{
+ "contrato": "cdcrd-modelo-neutro",
+ "version": 0,
+ "representacion": "analitica",
+ "unidades": {
+  "longitud": "m",
+  "fuerza": "kN",
+  "momento": "kN.m",
+  "tension": "MPa",
+  "peso_especifico": "kN/m3",
+  "angulo": "grados"
+ },
+ "origen": {
+  "programa": "ETABS",
+  "archivo": "portico3d.e2k"
+ },
+ "materiales": [
+  {
+   "id": "A992",
+   "origen": {
+    "programa": "ETABS",
+    "tipo": "material",
+    "nombre": "A992",
+    "guid": null
+   },
+   "tipo": "acero",
+   "E_MPa": 200000.0,
+   "poisson": 0.3,
+   "alfa": 1.17e-05,
+   "peso_kN_m3": 76.972865,
+   "fy_MPa": 345.0,
+   "fu_MPa": 450.0
+  }
+ ],
+ "secciones": [
+  {
+   "id": "W14X90",
+   "origen": {
+    "programa": "ETABS",
+    "tipo": "W14X90",
+    "nombre": "W14X90",
+    "guid": null
+   },
+   "material": "A992",
+   "forma": "I",
+   "catalogo": "W14X90",
+   "serie": "W",
+   "medidas_m": {
+    "ancho_ala": 0.36829999999999996,
+    "espesor_ala": 0.018033999999999998,
+    "canto": 0.35559999999999997,
+    "espesor_alma": 0.011176
+   },
+   "propiedades": null
+  },
+  {
+   "id": "W12X96",
+   "origen": {
+    "programa": "ETABS",
+    "tipo": "W12X96",
+    "nombre": "W12X96",
+    "guid": null
+   },
+   "material": "A992",
+   "forma": "I",
+   "catalogo": "W12X96",
+   "serie": "W",
+   "medidas_m": {
+    "ancho_ala": 0.30988,
+    "espesor_ala": 0.02286,
+    "canto": 0.32258,
+    "espesor_alma": 0.01397
+   },
+   "propiedades": null
+  },
+  {
+   "id": "TUBO 168x7",
+   "origen": {
+    "programa": "ETABS",
+    "tipo": "Steel Pipe",
+    "nombre": "TUBO 168x7",
+    "guid": null
+   },
+   "material": "A992",
+   "forma": "tubo_circular",
+   "catalogo": "TUBO 168x7",
+   "serie": "ETABS",
+   "medidas_m": {
+    "diametro": 0.168,
+    "espesor": 0.007
+   },
+   "propiedades": null
+  }
+ ],
+ "listas_autoseleccion": [],
+ "nudos": [
+  {
+   "id": "N1",
+   "origen": {
+    "programa": "ETABS",
+    "tipo": "punto",
+    "nombre": "1",
+    "guid": null
+   },
+   "x": 0.0,
+   "y": 0.0,
+   "z": 0.0,
+   "apoyo": {
+    "impedidos": {
+     "ux": true,
+     "uy": true,
+     "uz": true,
+     "rx": true,
+     "ry": true,
+     "rz": true
+    },
+    "muelles": null
+   }
+  },
+  {
+   "id": "N2",
+   "origen": null,
+   "x": 0.0,
+   "y": 0.0,
+   "z": 4.0,
+   "apoyo": null
+  },
+  {
+   "id": "N3",
+   "origen": {
+    "programa": "ETABS",
+    "tipo": "punto",
+    "nombre": "2",
+    "guid": null
+   },
+   "x": 6.0,
+   "y": 0.0,
+   "z": 0.0,
+   "apoyo": {
+    "impedidos": {
+     "ux": true,
+     "uy": true,
+     "uz": true,
+     "rx": true,
+     "ry": true,
+     "rz": true
+    },
+    "muelles": null
+   }
+  },
+  {
+   "id": "N4",
+   "origen": null,
+   "x": 6.0,
+   "y": 0.0,
+   "z": 4.0,
+   "apoyo": null
+  },
+  {
+   "id": "N5",
+   "origen": {
+    "programa": "ETABS",
+    "tipo": "punto",
+    "nombre": "4",
+    "guid": null
+   },
+   "x": 6.0,
+   "y": 5.0,
+   "z": 0.0,
+   "apoyo": {
+    "impedidos": {
+     "ux": true,
+     "uy": true,
+     "uz": true,
+     "rx": true,
+     "ry": true,
+     "rz": true
+    },
+    "muelles": null
+   }
+  },
+  {
+   "id": "N6",
+   "origen": null,
+   "x": 6.0,
+   "y": 5.0,
+   "z": 4.0,
+   "apoyo": null
+  }
+ ],
+ "barras": [
+  {
+   "id": "C1@P1",
+   "origen": {
+    "programa": "ETABS",
+    "tipo": "COLUMN",
+    "nombre": "C1@P1",
+    "guid": null
+   },
+   "tipo": "columna",
+   "nudo_i": "N1",
+   "nudo_j": "N2",
+   "seccion": "W14X90",
+   "eje_2": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "eje_2_origen": "calculado",
+   "giro_origen_grados": 0.0,
+   "punto_insercion": null,
+   "desfases_m": null,
+   "articulaciones": {
+    "i": {
+     "p": false,
+     "v2": false,
+     "v3": false,
+     "t": false,
+     "m2": false,
+     "m3": false
+    },
+    "j": {
+     "p": false,
+     "v2": false,
+     "v3": false,
+     "t": false,
+     "m2": false,
+     "m3": false
+    }
+   }
+  },
+  {
+   "id": "C2@P1",
+   "origen": {
+    "programa": "ETABS",
+    "tipo": "COLUMN",
+    "nombre": "C2@P1",
+    "guid": null
+   },
+   "tipo": "columna",
+   "nudo_i": "N3",
+   "nudo_j": "N4",
+   "seccion": "W14X90",
+   "eje_2": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "eje_2_origen": "calculado",
+   "giro_origen_grados": 0.0,
+   "punto_insercion": null,
+   "desfases_m": null,
+   "articulaciones": {
+    "i": {
+     "p": false,
+     "v2": false,
+     "v3": false,
+     "t": false,
+     "m2": false,
+     "m3": false
+    },
+    "j": {
+     "p": false,
+     "v2": false,
+     "v3": false,
+     "t": false,
+     "m2": false,
+     "m3": false
+    }
+   }
+  },
+  {
+   "id": "B1@P1",
+   "origen": {
+    "programa": "ETABS",
+    "tipo": "BEAM",
+    "nombre": "B1@P1",
+    "guid": null
+   },
+   "tipo": "viga",
+   "nudo_i": "N2",
+   "nudo_j": "N4",
+   "seccion": "W12X96",
+   "eje_2": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "eje_2_origen": "calculado",
+   "giro_origen_grados": 0.0,
+   "punto_insercion": null,
+   "desfases_m": null,
+   "articulaciones": {
+    "i": {
+     "p": false,
+     "v2": false,
+     "v3": false,
+     "t": false,
+     "m2": false,
+     "m3": false
+    },
+    "j": {
+     "p": false,
+     "v2": false,
+     "v3": false,
+     "t": false,
+     "m2": false,
+     "m3": false
+    }
+   }
+  },
+  {
+   "id": "D1@P1",
+   "origen": {
+    "programa": "ETABS",
+    "tipo": "BRACE",
+    "nombre": "D1@P1",
+    "guid": null
+   },
+   "tipo": "diagonal",
+   "nudo_i": "N2",
+   "nudo_j": "N3",
+   "seccion": "TUBO 168x7",
+   "eje_2": [
+    0.554700196,
+    0.0,
+    0.832050294
+   ],
+   "eje_2_origen": "calculado",
+   "giro_origen_grados": 0.0,
+   "punto_insercion": null,
+   "desfases_m": null,
+   "articulaciones": {
+    "i": {
+     "p": false,
+     "v2": false,
+     "v3": false,
+     "t": false,
+     "m2": false,
+     "m3": false
+    },
+    "j": {
+     "p": false,
+     "v2": false,
+     "v3": false,
+     "t": false,
+     "m2": false,
+     "m3": false
+    }
+   }
+  },
+  {
+   "id": "C3@P1",
+   "origen": {
+    "programa": "ETABS",
+    "tipo": "COLUMN",
+    "nombre": "C3@P1",
+    "guid": null
+   },
+   "tipo": "columna",
+   "nudo_i": "N5",
+   "nudo_j": "N6",
+   "seccion": "W14X90",
+   "eje_2": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "eje_2_origen": "calculado",
+   "giro_origen_grados": 0.0,
+   "punto_insercion": null,
+   "desfases_m": null,
+   "articulaciones": {
+    "i": {
+     "p": false,
+     "v2": false,
+     "v3": false,
+     "t": false,
+     "m2": false,
+     "m3": false
+    },
+    "j": {
+     "p": false,
+     "v2": false,
+     "v3": false,
+     "t": false,
+     "m2": false,
+     "m3": false
+    }
+   }
+  },
+  {
+   "id": "B2@P1",
+   "origen": {
+    "programa": "ETABS",
+    "tipo": "BEAM",
+    "nombre": "B2@P1",
+    "guid": null
+   },
+   "tipo": "viga",
+   "nudo_i": "N4",
+   "nudo_j": "N6",
+   "seccion": "W12X96",
+   "eje_2": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "eje_2_origen": "calculado",
+   "giro_origen_grados": 0.0,
+   "punto_insercion": null,
+   "desfases_m": null,
+   "articulaciones": {
+    "i": {
+     "p": false,
+     "v2": false,
+     "v3": false,
+     "t": false,
+     "m2": false,
+     "m3": false
+    },
+    "j": {
+     "p": false,
+     "v2": false,
+     "v3": false,
+     "t": false,
+     "m2": false,
+     "m3": false
+    }
+   }
+  },
+  {
+   "id": "D2@P1",
+   "origen": {
+    "programa": "ETABS",
+    "tipo": "BRACE",
+    "nombre": "D2@P1",
+    "guid": null
+   },
+   "tipo": "diagonal",
+   "nudo_i": "N2",
+   "nudo_j": "N5",
+   "seccion": "TUBO 168x7",
+   "eje_2": [
+    0.350187759,
+    0.291823133,
+    0.890060555
+   ],
+   "eje_2_origen": "calculado",
+   "giro_origen_grados": 0.0,
+   "punto_insercion": null,
+   "desfases_m": null,
+   "articulaciones": {
+    "i": {
+     "p": false,
+     "v2": false,
+     "v3": false,
+     "t": false,
+     "m2": false,
+     "m3": false
+    },
+    "j": {
+     "p": false,
+     "v2": false,
+     "v3": false,
+     "t": false,
+     "m2": false,
+     "m3": false
+    }
+   }
+  }
+ ],
+ "casos": [
+  {
+   "id": "COMB1",
+   "origen": {
+    "programa": "ETABS",
+    "tipo": "Output Case",
+    "nombre": "COMB1",
+    "guid": null
+   },
+   "tipo": null
+  }
+ ],
+ "combinaciones": [],
+ "espectro": null,
+ "resultados": {
+  "esfuerzos_barras": {
+   "convenio": "internos en ejes locales 1-2-3 (CSI); posicion desde el nudo i",
+   "filas": [
+    {
+     "barra": "B1@P1",
+     "caso": "COMB1",
+     "paso": null,
+     "posicion_m": 0.0,
+     "P": -20.0,
+     "V2": -30.0,
+     "V3": 7.0,
+     "T": 3.0,
+     "M2": -9.0,
+     "M3": -40.0
+    },
+    {
+     "barra": "B1@P1",
+     "caso": "COMB1",
+     "paso": null,
+     "posicion_m": 6.0,
+     "P": -20.0,
+     "V2": 30.0,
+     "V3": 7.0,
+     "T": 3.0,
+     "M2": 12.0,
+     "M3": -40.0
+    },
+    {
+     "barra": "B2@P1",
+     "caso": "COMB1",
+     "paso": null,
+     "posicion_m": 0.0,
+     "P": 15.0,
+     "V2": -25.0,
+     "V3": -6.0,
+     "T": -4.0,
+     "M2": 8.0,
+     "M3": -35.0
+    },
+    {
+     "barra": "B2@P1",
+     "caso": "COMB1",
+     "paso": null,
+     "posicion_m": 5.0,
+     "P": 15.0,
+     "V2": 25.0,
+     "V3": -6.0,
+     "T": -4.0,
+     "M2": -11.0,
+     "M3": -35.0
+    },
+    {
+     "barra": "D2@P1",
+     "caso": "COMB1",
+     "paso": null,
+     "posicion_m": 0.0,
+     "P": 45.0,
+     "V2": 2.0,
+     "V3": -5.0,
+     "T": 1.5,
+     "M2": 6.0,
+     "M3": -3.0
+    },
+    {
+     "barra": "D2@P1",
+     "caso": "COMB1",
+     "paso": null,
+     "posicion_m": 8.775,
+     "P": 45.0,
+     "V2": 2.0,
+     "V3": -5.0,
+     "T": 1.5,
+     "M2": -7.0,
+     "M3": 4.0
+    },
+    {
+     "barra": "C2@P1",
+     "caso": "COMB1",
+     "paso": null,
+     "posicion_m": 0.0,
+     "P": -60.0,
+     "V2": -10.0,
+     "V3": 4.0,
+     "T": 2.0,
+     "M2": 5.0,
+     "M3": -25.0
+    },
+    {
+     "barra": "C2@P1",
+     "caso": "COMB1",
+     "paso": null,
+     "posicion_m": 4.0,
+     "P": -60.0,
+     "V2": -10.0,
+     "V3": 4.0,
+     "T": 2.0,
+     "M2": -6.0,
+     "M3": 15.0
+    }
+   ]
+  }
+ },
+ "avisos": [
+  "eje_2 calculado con la regla por defecto de CSI, no leido del programa.",
+  "Punto de insercion y desfases de las barras: sin leer (null). Muelles parciales de extremo: sin leer.",
+  "Area e inercias de las secciones segun ETABS: sin leer (null).",
+  "Cargas y combinaciones no se leen del archivo de texto de ETABS."
+ ]
+}

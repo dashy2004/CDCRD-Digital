@@ -1,0 +1,256 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "cdcrd-modelo-neutro v0",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "avisos",
+  "barras",
+  "casos",
+  "combinaciones",
+  "contrato",
+  "espectro",
+  "listas_autoseleccion",
+  "materiales",
+  "nudos",
+  "origen",
+  "representacion",
+  "resultados",
+  "secciones",
+  "unidades",
+  "version"
+ ],
+ "properties": {
+  "contrato": {
+   "const": "cdcrd-modelo-neutro"
+  },
+  "version": {
+   "const": 0
+  },
+  "representacion": {
+   "enum": [
+    "analitica",
+    "fisica"
+   ]
+  },
+  "unidades": {
+   "const": {
+    "longitud": "m",
+    "fuerza": "kN",
+    "momento": "kN.m",
+    "tension": "MPa",
+    "peso_especifico": "kN/m3",
+    "angulo": "grados"
+   }
+  },
+  "origen": {
+   "type": "object",
+   "required": [
+    "programa",
+    "archivo"
+   ]
+  },
+  "materiales": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "E_MPa",
+     "alfa",
+     "fu_MPa",
+     "fy_MPa",
+     "id",
+     "origen",
+     "peso_kN_m3",
+     "poisson",
+     "tipo"
+    ],
+    "properties": {
+     "E_MPa": {},
+     "alfa": {},
+     "fu_MPa": {},
+     "fy_MPa": {},
+     "id": {},
+     "origen": {},
+     "peso_kN_m3": {},
+     "poisson": {},
+     "tipo": {
+      "enum": [
+       "acero",
+       "hormigon",
+       "otro"
+      ]
+     }
+    }
+   }
+  },
+  "secciones": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "catalogo",
+     "forma",
+     "id",
+     "material",
+     "medidas_m",
+     "origen",
+     "propiedades",
+     "serie"
+    ],
+    "properties": {
+     "catalogo": {},
+     "forma": {
+      "enum": [
+       "I",
+       "tubo_circular",
+       "tubo_rectangular",
+       "otra"
+      ]
+     },
+     "id": {},
+     "material": {},
+     "medidas_m": {},
+     "origen": {},
+     "propiedades": {},
+     "serie": {}
+    }
+   }
+  },
+  "nudos": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "apoyo",
+     "id",
+     "origen",
+     "x",
+     "y",
+     "z"
+    ],
+    "properties": {
+     "apoyo": {},
+     "id": {},
+     "origen": {},
+     "x": {},
+     "y": {},
+     "z": {}
+    }
+   }
+  },
+  "barras": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "articulaciones",
+     "desfases_m",
+     "eje_2",
+     "eje_2_origen",
+     "giro_origen_grados",
+     "id",
+     "nudo_i",
+     "nudo_j",
+     "origen",
+     "punto_insercion",
+     "seccion",
+     "tipo"
+    ],
+    "properties": {
+     "articulaciones": {},
+     "desfases_m": {},
+     "eje_2": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "items": {
+       "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+     },
+     "giro_origen_grados": {},
+     "id": {},
+     "nudo_i": {},
+     "nudo_j": {},
+     "origen": {},
+     "punto_insercion": {},
+     "seccion": {},
+     "tipo": {
+      "enum": [
+       "columna",
+       "viga",
+       "diagonal",
+       null
+      ]
+     },
+     "eje_2_origen": {
+      "enum": [
+       "calculado",
+       "leido",
+       null
+      ]
+     }
+    }
+   }
+  },
+  "casos": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "origen",
+     "tipo"
+    ],
+    "properties": {
+     "id": {},
+     "origen": {},
+     "tipo": {}
+    }
+   }
+  },
+  "combinaciones": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "origen",
+     "terminos",
+     "tipo"
+    ],
+    "properties": {
+     "id": {},
+     "origen": {},
+     "terminos": {},
+     "tipo": {}
+    }
+   }
+  },
+  "espectro": {},
+  "resultados": {
+   "type": "object"
+  },
+  "avisos": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "listas_autoseleccion": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  }
+ }
+}

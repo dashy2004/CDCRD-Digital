@@ -1,0 +1,88 @@
+{
+ "entrada": "ejemplos/portico/entrada/portico.e2k",
+ "barras": 4,
+ "por_tipo": {
+  "COLUMN": 2,
+  "BEAM": 1,
+  "BRACE": 1
+ },
+ "omitidas": {},
+ "barras_etabs": {
+  "C1@P1": {
+   "guid": "1dnIaPS4PNKftZNXy6SnN6",
+   "nudos": [
+    "36b42OY5nUxR8tXxsgQRgO",
+    "0LRacgcBfSoAEnMop$qvDQ"
+   ]
+  },
+  "C2@P1": {
+   "guid": "3cV4F0VqjRIe6Hn$PeKq0t",
+   "nudos": [
+    "1Jrc6Mk6PKLRq6zWWNOpPW",
+    "1DnhRpRuvGxhjuqJj8RL$P"
+   ]
+  },
+  "B1@P1": {
+   "guid": "32kYSsyb1HpffEdJmenbzb",
+   "nudos": [
+    "0LRacgcBfSoAEnMop$qvDQ",
+    "1DnhRpRuvGxhjuqJj8RL$P"
+   ]
+  },
+  "D1@P1": {
+   "guid": "248T7vfBfGrgOTb$ZhSDv2",
+   "nudos": [
+    "0LRacgcBfSoAEnMop$qvDQ",
+    "1Jrc6Mk6PKLRq6zWWNOpPW"
+   ]
+  }
+ },
+ "nudos": 4,
+ "informe_de_traduccion": {
+  "igual": [
+   "coordenadas de nudos (al milimetro)",
+   "material de acero: E, Poisson, dilatacion, peso, fy, fu",
+   "medidas de perfiles I y tubos"
+  ],
+  "equivalente": [
+   "identificadores: guid de 22 caracteres derivado del id neutro (estable; no es el del programa de origen)",
+   "ejes locales: los de CYPE (z en el plano vertical) en lugar de eje_2; solo barras sin giro",
+   "tubo rectangular: radio interior = espesor, por no venir en el modelo",
+   "perfil I: sin pendiente de ala ni radio de acuerdo (0)"
+  ],
+  "sin_equivalente": {
+   "barras omitidas": {},
+   "barras articuladas que pasan sin su articulacion": 0,
+   "no pasan": [
+    "apoyos",
+    "articulaciones de extremo",
+    "punto de insercion y desfases",
+    "cargas",
+    "espectro",
+    "barras que no son de acero"
+   ]
+  }
+ },
+ "esfuerzos": {
+  "combinaciones": 1,
+  "barras_con_esfuerzos": 4,
+  "filas_de_barras_fuera_del_modelo": 0,
+  "filas_de_envolvente": 0
+ },
+ "faltas": [],
+ "convenio_de_signos": "N, Vz y My comprobados en CYPE Connect 2027.b con un portico inventado; Vy, Mx y Mz sin comprobar en CYPE (Mz corregido por equilibrio de momentos con ETABS 24)",
+ "equilibrio_de_nudos": {
+  "nudos_comprobados": 4,
+  "combinaciones": 1,
+  "residuo_max_kN": 36.0555,
+  "nudo_peor": "36b42OY5nUxR8tXxsgQRgO",
+  "nudos_que_cierran": 2
+ },
+ "espectrales_aparte": [],
+ "archivos": [
+  "ejemplos\\portico\\salida\\portico.mgun",
+  "ejemplos\\portico\\salida\\portico_geometria.json",
+  "ejemplos\\portico\\salida\\portico.mar3du",
+  "ejemplos\\portico\\salida\\portico_esfuerzos.json"
+ ]
+}
