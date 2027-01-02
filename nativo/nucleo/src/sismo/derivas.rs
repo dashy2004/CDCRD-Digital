@@ -198,7 +198,7 @@ impl Datos<'_> {
             let de_torsion = |nudo: &str| {
                 let mut suma = tor.factor_del_conjunto[i] * de(&tor.caso, nudo)?;
                 for otro in &tor.otros {
-                    suma += otro.factor[i] * de(&otro.caso, nudo)?;
+                    suma += otro.sentido * otro.factor[i] * de(&otro.caso, nudo)?;
                 }
                 Some(suma)
             };

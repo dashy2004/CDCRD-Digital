@@ -5,7 +5,9 @@
 //! puede quedar corta. Lo exacto es un caso aparte con ese momento aplicado en su nivel. El
 //! proyecto dice en «torsion_por_niveles» qué pisos cubre cada caso; el que cubre la losa más
 //! baja es el principal y los demás se suman a él, con su signo y cada uno con su factor: el
-//! momento pedido de sus niveles entre el torsor que el caso deja en el modelo.
+//! momento pedido de sus niveles entre el torsor que el caso deja en el modelo. El sentido de
+//! cada caso es arbitrario: se alinean por el signo del torsor que aplican, no por lo que se
+//! mueve un nudo, para que sus torsiones siempre sumen.
 
 use super::entrada::Proyecto;
 use super::pasos::{n, Registro};
@@ -101,9 +103,16 @@ pub(super) fn otros_casos(
     r: &mut Registro,
 ) -> Option<Vec<OtroCaso>> {
     let mut salida = Vec::new();
+    // El torsor de un caso: el de mayor valor absoluto que deja en los pisos, con su signo.
+    let torsor_de = |caso: &str| {
+        let suyos = g.fuerzas_de_piso.iter().filter(|f| f.caso == caso);
+        let mayor = suyos.max_by(|a, b| a.t.abs().total_cmp(&b.t.abs()));
+        mayor.map_or(0.0, |f| f.t * KN_POR_TONF)
+    };
+    let del_principal = torsor_de(reparto.principal);
     for (caso, pisos) in &reparto.otros {
-        let suyos = g.fuerzas_de_piso.iter().filter(|f| f.caso == *caso);
-        let del_caso = suyos.map(|f| f.t.abs()).fold(0.0, f64::max) * KN_POR_TONF;
+        let con_signo = torsor_de(caso);
+        let del_caso = con_signo.abs();
         if del_caso <= 0.0 {
             return r.falta(
                 "torsión accidental",
@@ -123,6 +132,11 @@ pub(super) fn otros_casos(
             pisos: pisos.to_vec(),
             momento_pedido_knm: pedido,
             momento_del_caso_knm: del_caso,
+            sentido: if con_signo * del_principal < 0.0 {
+                -1.0
+            } else {
+                1.0
+            },
             factor: pedido.map(|m| m / del_caso),
         });
     }
@@ -168,9 +182,13 @@ pub(super) fn estimacion(
 }
 
 impl Torsion {
-    /// Los demás casos con su factor para el sismo en esa dirección.
+    /// Los demás casos con su factor para el sismo en esa dirección, ya con el signo que los
+    /// alinea con el principal: así el giro, el CIT de la cubierta y las derivas siempre suman.
     pub(super) fn otros_en(&self, i: usize) -> Vec<(String, f64)> {
-        let pares = self.otros.iter().map(|o| (o.caso.clone(), o.factor[i]));
+        let pares = self
+            .otros
+            .iter()
+            .map(|o| (o.caso.clone(), o.sentido * o.factor[i]));
         pares.collect()
     }
 

@@ -98,3 +98,26 @@ pub(super) fn bordes<'a>(
     }
     Ok(lados)
 }
+
+/// Los nombres de los nudos de los dos bordes extremos de la losa de la planta para esa
+/// dirección, sin más condición. Es con lo que se mide lo que se mueve un piso entero: el
+/// promedio de sus dos extremos opuestos, donde una correa o un nudo suelto del interior no
+/// cuenta.
+pub(super) fn de_los_extremos<'a>(
+    geo: &'a Geometria<'a>,
+    i: usize,
+    d: Direccion,
+) -> [Vec<&'a str>; 2] {
+    let eje_del_borde = 1 - d.indice();
+    let nudos = &geo.plantas[i].de_la_planta;
+    let coordenada = |n: &String| geo.punto(n).map(|p| [p.x, p.y][eje_del_borde]);
+    let todas = nudos.iter().filter_map(coordenada);
+    let [menor, mayor] = todas.fold([f64::INFINITY, f64::NEG_INFINITY], |m, v| {
+        [m[0].min(v), m[1].max(v)]
+    });
+    [menor, mayor].map(|extremo| {
+        let del_borde =
+            |n: &&String| coordenada(n).is_some_and(|c| (c - extremo).abs() <= EN_EL_BORDE);
+        nudos.iter().filter(del_borde).map(String::as_str).collect()
+    })
+}

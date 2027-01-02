@@ -225,9 +225,10 @@ fn si_el_caso_espectral_corrio_con_otro_caso_modal_que_el_declarado_es_una_falta
 
 #[test]
 fn sin_h_1_se_da_tambien_la_deriva_entre_centros_de_masa() {
-    // En Y no hay H-1 (CIT 1.10). El centro de cada losa se toma como la media de sus nudos.
-    // De N3 (solo núcleos: modo 1, 4.5 mm; modo 3, 0) a la cubierta (puntas y núcleos: modo 1,
-    // (15 + 6) / 2 = 10.5 mm; modo 3, (−1 − 0.4) / 2 = −0.7 mm): 6.0 y −0.7 mm en 4 m.
+    // En Y no hay H-1 (CIT 1.10). Lo que se mueve el centro de cada losa se toma como el
+    // promedio de sus dos bordes extremos. De N3 (bordes en los núcleos: modo 1, 4.5 mm; modo
+    // 3, 0) a la cubierta (bordes en las puntas: modo 1, 15 mm; modo 3, −1 mm): 10.5 y −1.0 mm
+    // en 4 m.
     let s = calculado();
     let y = s
         .giro_y_derivas
@@ -240,7 +241,7 @@ fn sin_h_1_se_da_tambien_la_deriva_entre_centros_de_masa() {
         .iter()
         .find(|f| f.piso == "N3 a Cubierta");
     let fila = fila.expect("fila de N3 a la cubierta");
-    let elastica = cqc_de_dos(6.0, -0.7, RHO_13);
+    let elastica = cqc_de_dos(10.5, -1.0, RHO_13);
     assert!(
         cerca(fila.elastica_mm, elastica, 1e-9),
         "{}",

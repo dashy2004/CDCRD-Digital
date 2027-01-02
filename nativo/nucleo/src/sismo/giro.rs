@@ -103,6 +103,9 @@ pub struct Giro {
     pub lectura_que_rige: String,
     /// El giro propio de los niveles sin losa que no son flexibles. No entra en `cit` ni en Ax.
     pub de_cubierta: Vec<FilaDeGiro>,
+    /// El giro de las losas declaradas flexibles, que no entran en el CIT de las demás pero
+    /// conservan el suyo hasta que alguien lo decida.
+    pub de_losa_flexible: Vec<FilaDeGiro>,
     pub notas: Vec<String>,
     pub pasos: Vec<Paso>,
 }

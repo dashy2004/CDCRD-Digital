@@ -339,7 +339,7 @@ pub(super) fn derivas(
             let de_centros = mayor.map_or("no se pudo calcular esa otra medida".to_owned(), |f| {
                 format!(
                     "entre centros de masa la mayor es {:.5}, de {} (sin torsión accidental; el \
-                     centro de cada losa es la media de sus nudos)",
+                     centro de cada losa es el promedio de sus dos bordes extremos)",
                     f.deriva, f.piso
                 )
             });

@@ -15,7 +15,7 @@ use super::parametros::{Diseno, Sitio};
 use super::pasos::{cita, n, paso, Cita, Paso, Registro};
 use super::{Direccion, DIRECCIONES};
 use crate::bloques::{Papel, Papeles};
-use crate::etabs::{Combinacion, Etabs};
+use crate::etabs::{Combinacion, DisenoMuros, Etabs};
 
 const VERTICAL: Cita = cita("2.10.6.3", "ecuación 17", 72);
 const HORIZONTAL: Cita = cita("2.10.6.2", "ecuación 16", 71);
@@ -184,6 +184,23 @@ fn expresiones(carga: f64, descarga: f64, casos: &[FactoresDelCaso]) -> Vec<Stri
     seis.into_iter().chain(siete).collect()
 }
 
+/// Las combinaciones que suman a esta dentro de sí con un factor distinto de cero. Vacío si
+/// ninguna la usa, o si está entre las de diseño de los muros: entonces se juzga sola.
+fn padres_de<'a>(e: &'a Etabs, nombre: &str) -> Vec<&'a str> {
+    let de_diseno = match e.muros.as_ref().map(|m| &m.diseno) {
+        Some(DisenoMuros::Disenado(d)) => d.combinaciones.iter().any(|c| c == nombre),
+        _ => false,
+    };
+    if de_diseno {
+        return Vec::new();
+    }
+    let la_usa = |otra: &Combinacion| {
+        es_suma(otra) && otra.terms.iter().any(|(t, f)| t == nombre && *f != 0.0)
+    };
+    let padres = e.combos.iter().filter(|(_, otra)| la_usa(otra));
+    padres.map(|(padre, _)| padre.as_str()).collect()
+}
+
 /// Si la combinación suma sus términos; una envolvente o una raíz de cuadrados no.
 fn es_suma(combo: &Combinacion) -> bool {
     let tipo = combo.tipo.trim();
@@ -224,14 +241,14 @@ fn del_libro(
         de(Papel::EspectralX) || de(Papel::EspectralY)
     };
     let (mut leidas, mut sin_abrir) = (Vec::new(), Vec::new());
+    let mut piezas: Vec<(&str, &Combinacion, Vec<&str>)> = Vec::new();
     for (nombre, combo) in &e.combos {
         let anidada = combo.terms.iter().any(|(t, _)| e.combos.contains_key(t));
-        // Una pieza que otra combinación suma dentro de sí se juzga ya abierta, en esa otra.
-        let es_pieza = e
-            .combos
-            .values()
-            .any(|otra| es_suma(otra) && otra.terms.iter().any(|(t, _)| t == nombre));
-        if es_pieza {
+        // Una pieza que otra combinación suma dentro de sí se juzga ya abierta, en esa otra. No
+        // es pieza si quien la nombra la lleva con factor 0, ni si el diseño la usa sola.
+        let padres = padres_de(e, nombre);
+        if !padres.is_empty() {
+            piezas.push((nombre.as_str(), combo, padres));
             continue;
         }
         if anidada && !es_suma(combo) {
@@ -260,7 +277,46 @@ fn del_libro(
                 ),
             );
         }
+        if leida
+            .lectura
+            .as_ref()
+            .is_some_and(|l| l.contains("no se reconoce"))
+        {
+            r.avisar(format!(
+                "La combinación «{nombre}» no se reconoce entre las que se contrastan: tiene la \
+                 forma de una de esfuerzos admisibles con Ω0 (2.4.3.1.3, combinaciones 11 a 13), \
+                 que este cálculo no comprueba. No cuenta como incumplimiento."
+            ));
+        }
         leidas.push(leida);
+    }
+    // Una pieza mal armada se dice, con quien la usa: lleva carga muerta y sismo, y sola no es
+    // una combinación del Código.
+    for (nombre, combo, padres) in piezas {
+        let Some(abierta) = abrir(e, combo, 1.0, 0) else {
+            continue;
+        };
+        let con_muerta = abierta.iter().any(|(caso, _)| {
+            let de_muerta = papeles.de(Papel::Muerta);
+            de_muerta.iter().any(|c| c == caso)
+        });
+        if !con_muerta || !abierta.iter().any(|(caso, _)| espectral(caso)) {
+            continue;
+        }
+        let leida = esperado.leer(nombre, true, &abierta);
+        if !leida.concuerda {
+            r.avisar(format!(
+                "La combinación «{nombre}», que {} suma dentro de sí, no es por sí sola una del \
+                 Código ({}). Se juzga ya abierta, dentro de quien la usa; si además se usa sola \
+                 para diseñar, no vale.",
+                padres
+                    .iter()
+                    .map(|p| format!("«{p}»"))
+                    .collect::<Vec<_>>()
+                    .join(" y "),
+                leida.desacuerdos.join("; ")
+            ));
+        }
     }
     if !sin_abrir.is_empty() {
         r.avisar(format!(

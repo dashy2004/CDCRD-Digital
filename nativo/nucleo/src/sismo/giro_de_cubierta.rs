@@ -78,7 +78,7 @@ pub(super) fn medir(
 }
 
 /// Lo que pasaría con ese CIT si el diafragma no fuera flexible, y si se permite.
-fn consecuencia(cit: f64, categoria: Option<&str>) -> (bool, String, Cita) {
+pub(super) fn consecuencia(cit: f64, categoria: Option<&str>) -> (bool, String, Cita) {
     let en_la_categoria = categoria.map_or(String::new(), |c| format!(" en la categoría {c}"));
     if cit > CIT_TOPE {
         let dicho = "irregularidad torsional extrema con un CIT que pasa del tope de 1.60, que no \

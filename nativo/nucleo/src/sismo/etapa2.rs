@@ -15,7 +15,6 @@ use super::entrada::Proyecto;
 use super::escala::Escala;
 use super::espectral::{espectral, Espectral};
 use super::giro::{self, FilaDeGiro, Giro, AX, CIT, CIT_EXTREMO};
-use super::giro_de_cubierta;
 use super::giro_resumen::resumir;
 use super::limite::limite;
 use super::parametros::{Diseno, Sitio};
@@ -23,6 +22,7 @@ use super::pasos::{cita, n, Cita, Registro};
 use super::peso::normal;
 use super::planta::{Geometria, Planta};
 use super::torsion::{self, torsion, unico, Torsion};
+use super::{giro_de_cubierta, giro_de_losa_flexible};
 use super::{Direccion, DIRECCIONES};
 use crate::bloques::{Papel, Papeles};
 use crate::etabs::{Etabs, Sismica};
@@ -167,6 +167,7 @@ fn giro_de(
         let mut giro = resumir(d, CON_EXTREMOS, filas?, aplica_ax, lectura, estimacion, r)?;
         if let (Some(geo), Some(t)) = (geo, t) {
             giro.de_cubierta = giro_de_cubierta::medir(geo, t, d, cubiertas, r);
+            giro.de_losa_flexible = giro_de_losa_flexible::medir(geo, t, d, cubiertas, r);
         }
         return Some(giro);
     }
@@ -298,6 +299,8 @@ pub(super) fn calcular(
             let de_cubierta =
                 giro_de_cubierta::comprobar(&giro, &diafragmas, (categoria, estimacion), r);
             comprobaciones.extend(de_cubierta);
+            let de_losa = giro_de_losa_flexible::comprobar(&giro, &diafragmas, categoria, r);
+            comprobaciones.extend(de_losa);
             salida.giro.push(giro);
         }
     }

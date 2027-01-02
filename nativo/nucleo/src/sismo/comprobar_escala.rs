@@ -54,15 +54,18 @@ pub(super) fn escalado(direcciones: &[EnDireccion], c: &Combinaciones) -> Vec<Co
             continue;
         };
         let lo_lleva = |factor: f64| {
-            esperados
-                .iter()
-                .any(|e| (factor / e - 1.0).abs() <= TOLERANCIA)
+            // Las de esfuerzos admisibles llevan el sismo con 0.7 o con 0.525 (2.4.3.1.2 y .3).
+            esperados.iter().any(|e| {
+                let con = |parte: f64| (factor / (parte * e) - 1.0).abs() <= TOLERANCIA;
+                [1.0, ADMISIBLE, ADMISIBLE_CON_VIVA].into_iter().any(con)
+            })
         };
         let sin_el: Vec<&(&str, f64)> = suyas.iter().filter(|(_, f)| !lo_lleva(*f)).collect();
         if sin_el.is_empty() {
             let detalle = format!(
                 "SE APLICA ×{:.3}: {medido}, y las {} combinaciones del libro con «{}» llevan el \
-                 factor (con ρ, con el 30 % o con Ω0).",
+                 factor (con ρ, con el 30 % o con Ω0; las de esfuerzos admisibles, además con 0.7 o \
+                 0.525).",
                 escala.factor,
                 suyas.len(),
                 escala.caso
@@ -93,6 +96,9 @@ pub(super) fn escalado(direcciones: &[EnDireccion], c: &Combinaciones) -> Vec<Co
     salida
 }
 
+/// Lo que multiplica al sismo en las combinaciones de esfuerzos admisibles 8 y 10, y 9.
+const ADMISIBLE: f64 = 0.7;
+const ADMISIBLE_CON_VIVA: f64 = 0.525;
 const COMBINACIONES: Cita = cita("2.4.2.1.2", "combinaciones 6 y 7, y 2.10.7.1.1", 28);
 
 /// Las combinaciones del libro que llevan un caso espectral, contra las del Código: la carga

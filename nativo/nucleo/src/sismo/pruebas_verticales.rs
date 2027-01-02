@@ -1,9 +1,9 @@
 //! Irregularidades verticales (Tabla 14) sobre el edificio inventado, con las cuentas a mano.
 //!
-//! Rigidez de cada piso en Y, K = V / Δ, con la media de los nudos de cada losa: N1 se mueve
-//! (4 × 4 + 4 × 2) / 8 = 3 mm; N2, 7 mm; N3, que solo tiene losa entre núcleos, 6 mm; la
-//! cubierta, 13 mm. Cortantes 3 384.80, 2 877.08, 1 861.64 y 1 353.92 kN:
-//! K = 1 128.27, 719.27 (Δ = 4), 1 861.64 (Δ = 1) y 193.42 (Δ = 7) kN/mm.
+//! Rigidez de cada piso en Y, K = V / Δ, con la deriva de los dos bordes extremos de cada losa,
+//! cada nudo contra el que tiene debajo: N1, en las puntas, 4 mm; N2, 10 − 4 = 6 mm; N3, que
+//! solo tiene losa entre núcleos, 6 − 4 = 2 mm. Cortantes 3 384.80, 2 877.08 y 1 861.64 kN:
+//! K = 846.20, 479.5133 y 930.82 kN/mm.
 
 use serde_json::{json, Value};
 
@@ -27,7 +27,7 @@ fn comprobada<'a>(s: &'a Salida, id: &str) -> &'a super::Comprobacion {
 
 #[test]
 fn un_piso_mucho_menos_rigido_que_el_de_encima_es_piso_suave_extremo() {
-    // N2 frente a N3 en Y: 719.27 / 1 861.64 = 0.386364, menos que 0.70 (V-1) y que 0.60 (V-2).
+    // N2 frente a N3 en Y: 479.5133 / 930.82 = 0.515152, menos que 0.70 (V-1) y que 0.60 (V-2).
     let s = calculado();
     let v2 = de(&s, "V-2");
     assert_eq!(
@@ -35,7 +35,7 @@ fn un_piso_mucho_menos_rigido_que_el_de_encima_es_piso_suave_extremo() {
         (HAY, Some("N2"), Some("Y"))
     );
     assert!(
-        cerca(v2.medido.unwrap(), 0.386_364, 1e-6),
+        cerca(v2.medido.unwrap(), 0.515_152, 1e-6),
         "{:?}",
         v2.medido
     );
@@ -53,7 +53,7 @@ fn un_piso_mucho_menos_rigido_que_el_de_encima_es_piso_suave_extremo() {
         .iter()
         .find(|k| k.piso == "N2" && k.direccion == "Y");
     let de_n2 = de_n2.unwrap();
-    assert!(cerca(de_n2.rigidez_kn_mm, 719.27, 1e-6) && cerca(de_n2.deriva_mm, 4.0, 1e-9));
+    assert!(cerca(de_n2.rigidez_kn_mm, 479.513_333, 1e-6) && cerca(de_n2.deriva_mm, 6.0, 1e-9));
     assert_eq!(de_n2.desde, "N1");
     // En la categoría D el extremo se permite; el simple no tiene limitaciones.
     assert_eq!(comprobada(&s, "V-2").veredicto, CUMPLE);

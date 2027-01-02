@@ -99,6 +99,9 @@ pub struct OtroCaso {
     pub momento_del_caso_knm: f64,
     /// Por lo que se multiplica el caso, en X y en Y.
     pub factor: [f64; 2],
+    /// 1 si el caso gira como el principal y −1 si gira al revés: el sentido de un caso es
+    /// arbitrario y se alinean por el torsor que aplican, para que siempre sumen.
+    pub sentido: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

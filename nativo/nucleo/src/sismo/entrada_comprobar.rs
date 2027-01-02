@@ -76,6 +76,21 @@ impl Proyecto {
                 ));
             }
         }
+        let mut cubiertos: Vec<(String, &str)> = Vec::new();
+        for declarado in &self.torsion_por_niveles {
+            for piso in &declarado.pisos {
+                let clave = piso.trim().to_lowercase();
+                if let Some((_, otro)) = cubiertos.iter().find(|(p, _)| *p == clave) {
+                    return error(format!(
+                        "«torsion_por_niveles» pone el piso «{}» en dos casos, «{otro}» y «{}»: \
+                         su torsión accidental se sumaría dos veces",
+                        piso.trim(),
+                        declarado.caso.trim()
+                    ));
+                }
+                cubiertos.push((clave, declarado.caso.trim()));
+            }
+        }
         self.comprobar_irregulares()?;
         if let Some(rho) = &self.redundancia {
             if !REDUNDANCIAS.contains(&rho.valor) {

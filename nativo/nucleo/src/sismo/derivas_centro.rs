@@ -1,14 +1,16 @@
 //! Deriva entre los centros de masa de los pisos (2.10.8.1.18), para cuando no hay H-1.
 //!
 //! Sin irregularidad torsional el Código permite medir la deriva entre los centros de masa de
-//! dos pisos consecutivos. Aquí el centro de cada losa se toma como la media de sus nudos, que
-//! es el centro de masa si la masa está repartida por igual; el libro no trae el
-//! desplazamiento modal del centro de masa. Se combina modo a modo, como en las columnas, y
+//! dos pisos consecutivos. Aquí lo que se mueve el centro de cada losa se toma como el promedio
+//! de sus dos bordes extremos, que es lo que se mueve el centro si la losa gira como un cuerpo;
+//! el libro no trae el desplazamiento modal del centro de masa, y la media de todos los nudos
+//! se iría con una correa que se mueva sola. Se combina modo a modo, como en las columnas, y
 //! sirve para juzgar un resultado que solo no cumpla por medir en todas las columnas.
 
 use serde::Serialize;
 
 use super::derivas::Datos;
+use super::giro_bordes::de_los_extremos;
 
 const A_MM: f64 = 1000.0;
 
@@ -24,17 +26,26 @@ pub struct DerivaEntreCentros {
     pub deriva: f64,
 }
 
-/// La media, modo a modo, de lo que se mueven los nudos de una planta en la dirección.
+/// Lo que se mueve el centro de una planta en la dirección, modo a modo: el promedio de sus
+/// dos bordes extremos.
 fn del_centro(datos: &Datos, planta: usize) -> Option<Vec<f64>> {
     let (i, m) = (datos.d.indice(), &datos.geo.g.movimientos);
-    let nudos = datos.geo.plantas[planta].de_la_planta.iter();
-    let formas: Vec<&[[f64; 2]]> = nudos
-        .filter_map(|n| m.modal(&datos.espectral.caso_modal, n))
-        .collect();
-    let modos = formas.first()?.len();
+    let bordes = de_los_extremos(datos.geo, planta, datos.d);
+    let formas = bordes.map(|borde| {
+        let suyas = borde.iter();
+        let suyas = suyas.filter_map(|n| m.modal(&datos.espectral.caso_modal, n));
+        suyas.collect::<Vec<&[[f64; 2]]>>()
+    });
+    let modos = formas[0].first()?.len();
+    if formas[1].is_empty() {
+        return None;
+    }
     let media = |k: usize| {
-        let suma: f64 = formas.iter().filter_map(|u| u.get(k)).map(|u| u[i]).sum();
-        suma / formas.len() as f64
+        let de_un_borde = |suyas: &Vec<&[[f64; 2]]>| {
+            let suma: f64 = suyas.iter().filter_map(|u| u.get(k)).map(|u| u[i]).sum();
+            suma / suyas.len() as f64
+        };
+        (de_un_borde(&formas[0]) + de_un_borde(&formas[1])) / 2.0
     };
     Some((0..modos).map(media).collect())
 }

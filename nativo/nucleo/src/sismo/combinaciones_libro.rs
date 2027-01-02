@@ -94,8 +94,13 @@ impl Esperado<'_> {
         let (mut lectura, mut cubre) = (None, None);
         let mut las_dos_al_100 = false;
         if let Some((numero, direccion)) = admisible {
+            let de_donde = if numero > 10 {
+                "con Ω0 (2.4.3.1.3), que no se reconoce entre las que se contrastan"
+            } else {
+                "(2.4.3.1.2)"
+            };
             lectura = Some(format!(
-                "combinación {numero} de esfuerzos admisibles (2.4.3.1.2), {} al 100 %",
+                "combinación {numero} de esfuerzos admisibles {de_donde}, {} al 100 %",
                 ["X", "Y"][direccion]
             ));
         }
@@ -286,13 +291,29 @@ impl Esperado<'_> {
                     let suyo = abierta.iter().find(|(c, _)| c == caso);
                     suyo.is_some_and(|(_, f)| cerca(f / declarado, de_muerta))
                 });
-                let en_x = cerca(a, de_sismo * x.al_100 * fx) && cerca(b, de_sismo * y.al_30 * fy);
-                let en_y = cerca(a, de_sismo * x.al_30 * fx) && cerca(b, de_sismo * y.al_100 * fy);
-                match (con_la_muerta, en_x, en_y) {
-                    (true, true, _) => Some((numero, 0)),
-                    (true, _, true) => Some((numero, 1)),
-                    _ => None,
+                if !con_la_muerta {
+                    return None;
                 }
+                // Con ρ son la 8, la 9 y la 10; con Ω0, la 11, la 12 y la 13 (2.4.3.1.3).
+                let con_rho = [x.al_100, x.al_30, y.al_100, y.al_30];
+                let con_omega = [
+                    x.con_omega_al_100,
+                    x.con_omega_al_30,
+                    y.con_omega_al_100,
+                    y.con_omega_al_30,
+                ];
+                [(numero, con_rho), (numero + 3, con_omega)]
+                    .into_iter()
+                    .find_map(|(cual, [x100, x30, y100, y30])| {
+                        let va = |de_x: f64, de_y: f64| {
+                            cerca(a, de_sismo * de_x * fx) && cerca(b, de_sismo * de_y * fy)
+                        };
+                        match (va(x100, y30), va(x30, y100)) {
+                            (true, _) => Some((cual, 0)),
+                            (_, true) => Some((cual, 1)),
+                            _ => None,
+                        }
+                    })
             })
     }
 }

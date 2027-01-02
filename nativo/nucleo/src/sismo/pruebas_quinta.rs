@@ -8,7 +8,7 @@ use super::pruebas_alero::{barra, con_alero, con_piso_de_techo, lamina};
 use super::{Salida, HAY_QUE_DECIDIR, INCOMPLETO, NO_CUMPLE};
 use crate::etabs::{Barra, Etabs, FuerzaDePiso, Punto, Sismica};
 
-fn giro<'a>(s: &'a Salida, direccion: &str) -> &'a super::Giro {
+pub(super) fn giro<'a>(s: &'a Salida, direccion: &str) -> &'a super::Giro {
     let suyo = s
         .giro_y_derivas
         .giro
@@ -22,7 +22,7 @@ fn giro<'a>(s: &'a Salida, direccion: &str) -> &'a super::Giro {
 /// piso, 0.05 × 60 × 1 053.92 = 3 161.76; + 507.72 = 3 669.48; + 3 046.32 = 6 715.80; y
 /// luego + 1 523.16 = 8 238.96 kN·m. La del techo, 0.05 × 80 × 300 = 1 200 kN·m, va en su propio
 /// caso, «MC», aplicada en el techo: deja 1 200 kN·m al pie de todos los pisos.
-fn con_torsion_del_techo_aparte(g: &mut Sismica) {
+pub(super) fn con_torsion_del_techo_aparte(g: &mut Sismica) {
     for (nombre, x, y) in [
         ("R1", -10.0, 0.0),
         ("R2", 70.0, 0.0),
@@ -77,13 +77,13 @@ fn con_torsion_del_techo_aparte(g: &mut Sismica) {
     g.movimientos.de_caso.insert("MC".to_owned(), de_mc);
 }
 
-fn con_el_caso_mc(e: &mut Etabs) {
+pub(super) fn con_el_caso_mc(e: &mut Etabs) {
     con_piso_de_techo(e);
     e.cases.push(("MC".to_owned(), "Linear Static".to_owned()));
     e.base.insert("MC".to_owned(), reaccion("", 0.0, 0.0, 0.0));
 }
 
-fn dos_casos(p: &mut Value) {
+pub(super) fn dos_casos(p: &mut Value) {
     p["casos"]["torsion_accidental"] = json!(["MT", "MC"]);
     p["torsion_por_niveles"] = json!([
         {"caso": "MT", "pisos": ["N1", "N2", "N3", "Cubierta"]},

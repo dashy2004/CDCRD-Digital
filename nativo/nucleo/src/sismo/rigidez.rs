@@ -1,14 +1,15 @@
 //! Rigidez lateral de cada piso, para el piso suave (V-1 y V-2): el cortante del piso en el
-//! caso estático de la dirección entre la deriva media del piso.
+//! caso estático de la dirección entre la deriva del piso.
 //!
 //! K = V / Δ. V es el cortante al pie del tramo que va de una losa a la siguiente («Story
-//! Forces») y Δ, la diferencia entre el desplazamiento medio de los nudos de la losa de arriba
-//! y el de los de la losa de abajo («Joint Displacements»). Es la cuenta de la tabla «Story
-//! Stiffness» de ETABS, hecha aquí con los niveles que tienen losa: un nivel sin losa no es un
-//! piso y no entra en la comparación.
+//! Forces»). Δ se mide en los bordes de la losa, los mismos del CIT: el promedio de los dos
+//! extremos opuestos, cada nudo contra el que tiene debajo («Joint Displacements»). No es la
+//! media de todos los nudos del nivel: una correa que se mueve sola la falsearía. Un nivel sin
+//! losa no es un piso y no entra en la comparación.
 
 use serde::Serialize;
 
+use super::giro_bordes::de_los_extremos;
 use super::peso::{normal, KN_POR_TONF};
 use super::planta::Geometria;
 use super::{Direccion, DIRECCIONES};
@@ -30,14 +31,30 @@ pub struct RigidezDePiso {
     pub rigidez_kn_mm: f64,
 }
 
-/// Desplazamiento medio de los nudos de una planta en el caso, en m.
-fn medio(geo: &Geometria, planta: usize, caso: &str, d: Direccion) -> Option<f64> {
-    let nudos = geo.plantas[planta].de_la_planta.iter();
-    let movidos: Vec<f64> = nudos
-        .filter_map(|n| geo.g.movimientos.de(caso, n))
-        .map(|u| u[d.indice()])
-        .collect();
-    (!movidos.is_empty()).then(|| movidos.iter().sum::<f64>() / movidos.len() as f64)
+/// Deriva del piso que acaba en la planta, en m: el promedio de sus dos bordes extremos, cada
+/// nudo medido desde el que tiene debajo, o desde el terreno. `None` si algún borde no trae
+/// desplazamientos.
+fn deriva_de(geo: &Geometria, planta: usize, caso: &str, d: Direccion) -> Option<f64> {
+    let (m, eje) = (&geo.g.movimientos, d.indice());
+    let mut suma = 0.0_f64;
+    for borde in de_los_extremos(geo, planta, d) {
+        let derivas: Vec<f64> = borde
+            .iter()
+            .filter_map(|nudo| {
+                let arriba = m.de(caso, nudo)?[eje];
+                let abajo = match geo.debajo(nudo, planta) {
+                    Some((otro, _)) => m.de(caso, otro)?[eje],
+                    None => 0.0,
+                };
+                Some(arriba - abajo)
+            })
+            .collect();
+        if derivas.is_empty() {
+            return None;
+        }
+        suma += derivas.iter().sum::<f64>() / derivas.len() as f64;
+    }
+    Some((suma / 2.0).abs())
 }
 
 /// La rigidez de cada piso, de abajo arriba, en X y en Y. El error dice qué falta.
@@ -62,17 +79,17 @@ pub(super) fn rigideces(
                 "faltan los desplazamientos de los nudos en el caso «{caso}»"
             ));
         }
-        let mut abajo: Option<(usize, f64)> = None;
+        let mut abajo: Option<usize> = None;
         for (i, planta) in geo.plantas.iter().enumerate() {
-            let Some(arriba) = medio(geo, i, caso, d) else {
+            let Some(deriva) = deriva_de(geo, i, caso, d) else {
                 return Err(format!(
-                    "ningún nudo de la losa de «{}» trae desplazamiento en el caso «{caso}»",
+                    "los bordes de la losa de «{}» no traen desplazamiento en el caso «{caso}»",
                     planta.piso
                 ));
             };
             // El tramo arranca en el piso del modelo que sigue a la losa de abajo.
             let arranque = match abajo {
-                Some((k, _)) => {
+                Some(k) => {
                     let de_abajo = normal(&geo.plantas[k].piso);
                     pisos
                         .iter()
@@ -94,7 +111,6 @@ pub(super) fn rigideces(
                 ));
             };
             let cortante = [al_pie.vx, al_pie.vy][d.indice()].abs() * KN_POR_TONF;
-            let deriva = (arriba - abajo.map_or(0.0, |(_, u)| u)).abs();
             if cortante <= 0.0 || deriva <= 0.0 {
                 return Err(format!(
                     "en el piso que acaba en «{}» el caso «{caso}» no da cortante o no da deriva",
@@ -103,14 +119,14 @@ pub(super) fn rigideces(
             }
             filas.push(RigidezDePiso {
                 piso: planta.piso.clone(),
-                desde: abajo.map_or("base".to_owned(), |(k, _)| geo.plantas[k].piso.clone()),
+                desde: abajo.map_or("base".to_owned(), |k| geo.plantas[k].piso.clone()),
                 direccion: d.letra(),
                 caso: caso.to_owned(),
                 cortante_kn: cortante,
                 deriva_mm: deriva * A_MM,
                 rigidez_kn_mm: cortante / (deriva * A_MM),
             });
-            abajo = Some((i, arriba));
+            abajo = Some(i);
         }
     }
     Ok(filas)

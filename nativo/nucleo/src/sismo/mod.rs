@@ -45,6 +45,7 @@ mod etapa3;
 mod giro;
 mod giro_bordes;
 mod giro_de_cubierta;
+mod giro_de_losa_flexible;
 mod giro_resumen;
 mod huella;
 mod irreg_altura;
@@ -104,6 +105,8 @@ mod pruebas_revision;
 mod pruebas_revision_combos;
 #[cfg(test)]
 mod pruebas_segunda_revision;
+#[cfg(test)]
+mod pruebas_sexta;
 #[cfg(test)]
 mod pruebas_techo;
 #[cfg(test)]
