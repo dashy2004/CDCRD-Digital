@@ -1,0 +1,146 @@
+{
+ "titulo": "Uniones de acero: contraste con {{uniones_res.programa}}",
+ "lugar": "al_final",
+ "estado": "provisional",
+ "contenido": [
+  {
+   "parrafo": "Las uniones se comprobaron además con {{uniones_res.programa}} {{uniones_res.version}}, con la norma {{uniones_res.norma}}. Es un **contraste** de la comprobación principal: no sustituye a esta ni verifica el Código. Los listados del programa son de una versión {{uniones_res.licencia}} y llevan esa marca en cada página."
+  },
+  {
+   "parrafo": "Los esfuerzos de cada barra salen del modelo de análisis, combinados con los factores de la memoria. Se comprobaron {{uniones_res.uniones|0}} uniones; {{uniones_res.uniones_con_resultado|0}} tienen resultado del programa. El mayor axil es {{uniones_res.axil_mayor_kN|1}} kN, en la unión {{uniones_res.union_del_axil_mayor}}."
+  },
+  {
+   "parrafo": "En las combinaciones con sismo, los casos espectrales se suman y se restan como envolventes: el máximo de cada esfuerzo no ocurre a la vez que los demás. Un nudo se da por bueno si la suma de las fuerzas de sus barras, en las combinaciones con signo, no pasa de {{uniones_res.limite_residuo_kN|1}} kN; si pasa, falta una pieza o una carga en el modelo de acero y sus esfuerzos no se usan para dimensionar."
+  },
+  {
+   "seccion": "Esfuerzos de cálculo por unión"
+  },
+  {
+   "tabla": {
+    "titulo": "Uniones y esfuerzos mayores",
+    "clave": "cype-uniones",
+    "datos": "uniones_tabla",
+    "columnas": [
+     [
+      "union",
+      "Unión"
+     ],
+     [
+      "seccion_que_manda",
+      "Perfil"
+     ],
+     [
+      "N_mayor_kN",
+      "N (kN)",
+      1
+     ],
+     [
+      "V_mayor_kN",
+      "V (kN)",
+      1
+     ],
+     [
+      "M_mayor_kNm",
+      "M (kN·m)",
+      1
+     ],
+     [
+      "residuo_equilibrio_kN",
+      "Residuo del nudo (kN)",
+      2
+     ],
+     [
+      "demanda_cype",
+      "Demanda",
+      1
+     ],
+     [
+      "capacidad_cype",
+      "Capacidad",
+      1
+     ],
+     {
+      "titulo": "Estado",
+      "comprobacion": {
+       "valor": "demanda_cype",
+       "operador": "<=",
+       "limite": "capacidad_cype"
+      }
+     },
+     [
+      "uso_cype",
+      "Uso según el programa",
+      2
+     ],
+     {
+      "campo": "elemento_que_manda_cype",
+      "titulo": "Elemento que manda",
+      "vacio": "sin calcular",
+      "alineacion": "l"
+     },
+     {
+      "campo": "veredicto_cype",
+      "titulo": "Programa",
+      "vacio": "sin calcular"
+     }
+    ],
+    "letra": 7,
+    "nota": "Demanda y capacidad son las del elemento que manda según el programa, en su unidad. «—» o «sin calcular»: sin resultado del programa."
+   }
+  },
+  {
+   "seccion": "Esfuerzos por barra"
+  },
+  {
+   "tabla": {
+    "titulo": "Envolvente de esfuerzos de las barras de cada unión",
+    "clave": "cype-barras",
+    "datos": "uniones_barras",
+    "letra": 7,
+    "columnas": [
+     [
+      "union",
+      "Unión"
+     ],
+     [
+      "barra",
+      "Barra"
+     ],
+     [
+      "seccion",
+      "Perfil"
+     ],
+     [
+      "extremo",
+      "Extremo"
+     ],
+     [
+      "N_max_kN",
+      "N máx (kN)",
+      1
+     ],
+     [
+      "N_min_kN",
+      "N mín (kN)",
+      1
+     ],
+     [
+      "V_max_kN",
+      "V (kN)",
+      1
+     ],
+     [
+      "M_max_kNm",
+      "M (kN·m)",
+      1
+     ],
+     {
+      "campo": "comb_N_max",
+      "titulo": "Combinación de N máx",
+      "alineacion": "l"
+     }
+    ]
+   }
+  }
+ ]
+}

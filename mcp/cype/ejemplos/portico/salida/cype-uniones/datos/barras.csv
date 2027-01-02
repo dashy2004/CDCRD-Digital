@@ -1,0 +1,6 @@
+union,barra,seccion,extremo,largo_m,N_max_kN,comb_N_max,N_min_kN,comb_N_min,V_max_kN,comb_V_max,M_max_kNm,comb_M_max
+N-1,C1@P1,W14X90,J,4.0,-30.0,C1,-30.0,C1,20.0,C1,40.0,C1
+N-1,B1@P1,W12X96,I,6.0,-20.0,C1,-20.0,C1,30.0,C1,40.0,C1
+N-1,D1@P1,TUBO 168x7,I,7.211,0.0,C1,0.0,C1,0.0,C1,0.0,C1
+N-2,C2@P1,W14X90,J,4.0,-30.0,C1,-30.0,C1,20.0,C1,40.0,C1
+N-2,B1@P1,W12X96,J,6.0,-20.0,C1,-20.0,C1,30.0,C1,40.0,C1

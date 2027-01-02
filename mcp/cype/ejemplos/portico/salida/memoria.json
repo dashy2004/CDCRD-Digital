@@ -1,0 +1,15 @@
+{
+ "tipo_entrega": "academica",
+ "portada": {
+  "titulo": "Pórtico inventado",
+  "documento": "MEMORIA DE PRUEBA"
+ },
+ "capitulos": [
+  "cype-uniones/capitulo.json"
+ ],
+ "datos_capitulos": {
+  "uniones_res": "cype-uniones/datos/resultado.json",
+  "uniones_tabla": "cype-uniones/datos/uniones.csv",
+  "uniones_barras": "cype-uniones/datos/barras.csv"
+ }
+}

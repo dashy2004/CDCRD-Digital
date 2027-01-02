@@ -1,0 +1,26 @@
+{
+ "tipo": "cype",
+ "version": 1,
+ "disciplina": "uniones",
+ "programa": "CYPE Connect",
+ "version_programa": "2027.b",
+ "obra": "portico inventado",
+ "fecha": "2027-01-01",
+ "norma": "ANSI/AISC 360-22 (LRFD)",
+ "licencia": "educativa",
+ "capitulos": [
+  "capitulo.json"
+ ],
+ "datos_capitulos": {
+  "uniones_res": "datos/resultado.json",
+  "uniones_tabla": "datos/uniones.csv",
+  "uniones_barras": "datos/barras.csv"
+ },
+ "listados": [],
+ "avisos": [
+  "Union N-1: sin resultado de CYPE (no calculada o listado sin leer).",
+  "Union N-2: sin resultado de CYPE (no calculada o listado sin leer).",
+  "Convenio de signos del JSON: N, Vz y My comprobados en CYPE Connect 2027.b con un portico inventado; Vy, Mx y Mz sin comprobar.",
+  "Combinaciones sismicas (+E / -E): envolventes de casos espectrales; el maximo de cada esfuerzo no es simultaneo con los demas. Revisar aparte las que cambian el signo del axil."
+ ]
+}
