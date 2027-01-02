@@ -31,7 +31,7 @@ fn hoja(tabla: &str, encabezados: &str, unidades: &str, filas: &[&str]) -> (Stri
     (tabla.to_owned(), celdas)
 }
 
-fn libro() -> Libro {
+pub(super) fn libro() -> Libro {
     [
         hoja(
             "Point Object Connectivity",

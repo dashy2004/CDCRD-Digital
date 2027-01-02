@@ -7,18 +7,19 @@ use std::collections::HashSet;
 use serde::Serialize;
 
 use super::columnas::{self, Columnas};
-use super::comprobaciones::{comprobacion, Comprobacion, CUMPLE, NO_CUMPLE};
+use super::comprobaciones::{comprobacion, Comprobacion};
 use super::derivas::Datos;
 use super::derivas_resumen::{derivas, Derivas, ADMISIBLE};
 use super::diafragma::{self, ClaseDeSistema, Diafragma, FLEXIBLE};
 use super::entrada::Proyecto;
 use super::escala::Escala;
 use super::espectral::{espectral, Espectral};
-use super::giro::{self, FilaDeGiro, Giro, AX, CIT, CIT_EXTREMO};
+use super::giro::{self, FilaDeGiro, Giro};
+use super::giro_comprobar::comprobar_giro;
 use super::giro_resumen::resumir;
 use super::limite::limite;
 use super::parametros::{Diseno, Sitio};
-use super::pasos::{cita, n, Cita, Registro};
+use super::pasos::{n, Registro};
 use super::peso::normal;
 use super::planta::{Geometria, Planta};
 use super::torsion::{self, torsion, unico, Torsion};
@@ -28,10 +29,6 @@ use crate::bloques::{Papel, Papeles};
 use crate::etabs::{Etabs, Sismica};
 use crate::Resultado;
 
-const EXTREMA_PROHIBIDA: Cita = cita("2.10.4.1.2.2", "", 66);
-const TOPE_DEL_CIT: Cita = cita("2.10.4.1.2.1", "", 66);
-/// El CIT no puede pasar de aquí en ningún caso (2.10.4.1.2.1).
-const CIT_TOPE: f64 = 1.60;
 const CON_EXTREMOS: &str = "desplazamientos de las esquinas de los dos bordes extremos de la losa \
                             de cada nivel, con el caso estático más y menos la torsión accidental";
 const CON_TABLAS: &str = "tablas «Story Max Over Avg» de ETABS, que valen porque el proyecto \
@@ -180,53 +177,6 @@ fn giro_de(
         )
     })?;
     resumir(d, CON_TABLAS, filas, aplica_ax, lectura, None, r)
-}
-
-/// Lo que el giro de una dirección dice contra el Código. El veredicto es de lo permitido, no
-/// de la irregularidad: el texto empieza por lo que pasa.
-fn comprobar_giro(g: &Giro, categoria: Option<&str>) -> Comprobacion {
-    let que = format!("Irregularidad torsional en {}", g.direccion);
-    if g.filas.is_empty() {
-        let detalle = "NO APLICA: todos los diafragmas se declaran flexibles (2.10.8.1.13).";
-        return comprobacion(&que, CUMPLE, detalle.to_owned(), CIT);
-    }
-    let medido = format!(
-        "CIT = {:.4} en el nivel «{}» ({}). Ax mayor = {:.4}; se aplica {:.4}.",
-        g.cit, g.nivel, g.lectura_que_rige, g.ax_mayor, g.ax_que_se_aplica
-    );
-    let en_la_categoria = categoria.map_or(String::new(), |c| format!(" en la categoría {c}"));
-    if g.cit > CIT_TOPE {
-        let detalle = format!(
-            "HAY irregularidad torsional extrema y NO SE PERMITE: el CIT no puede pasar de 1.60 \
-             en ningún caso. {medido}"
-        );
-        return comprobacion(&que, NO_CUMPLE, detalle, TOPE_DEL_CIT);
-    }
-    if g.cit > CIT_EXTREMO && matches!(categoria, Some("D" | "E" | "F")) {
-        let detalle = format!(
-            "HAY irregularidad torsional extrema y NO SE PERMITE{en_la_categoria}, salvo en \
-             viviendas unifamiliares de hasta dos niveles. {medido}"
-        );
-        return comprobacion(&que, NO_CUMPLE, detalle, EXTREMA_PROHIBIDA);
-    }
-    let detalle = if g.cit > CIT_EXTREMO {
-        format!(
-            "HAY irregularidad torsional extrema, permitida{en_la_categoria}; exige amplificar la \
-             torsión accidental con Ax (2.10.8.1.14), medir la deriva en los bordes \
-             (2.10.8.1.19) y un 25 % más en las conexiones del diafragma y los colectores \
-             (2.10.4.1.1). {medido}"
-        )
-    } else if g.h1 {
-        format!(
-            "HAY irregularidad torsional moderada, permitida{en_la_categoria}; exige amplificar \
-             la torsión accidental con Ax (2.10.8.1.14), medir la deriva en los bordes \
-             (2.10.8.1.19) y un 25 % más en las conexiones del diafragma y los colectores \
-             (2.10.4.1.1). {medido}"
-        )
-    } else {
-        format!("NO HAY irregularidad torsional por el CIT, que no pasa de 1.20. {medido}")
-    };
-    comprobacion(&que, CUMPLE, detalle, if g.h1 { AX } else { CIT })
 }
 
 pub(super) fn calcular(

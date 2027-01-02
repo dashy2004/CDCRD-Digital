@@ -18,6 +18,8 @@ use crate::etabs::Sismica;
 
 /// Diferencia entre los factores de un caso en sus niveles hasta la que es un solo factor.
 const MISMO_FACTOR: f64 = 0.01;
+/// Parte del mayor torsor del caso por debajo de la cual un piso no tiene torsor.
+const SIN_TORSOR: f64 = 1e-6;
 const CLAVE: &str = "«torsion_por_niveles» en el proyecto, con «caso» y «pisos» de cada caso de \
                      torsión accidental";
 
@@ -111,6 +113,7 @@ pub(super) fn otros_casos(
     };
     let del_principal = torsor_de(reparto.principal);
     for (caso, pisos) in &reparto.otros {
+        en_un_solo_sentido(g, caso, r)?;
         let con_signo = torsor_de(caso);
         let del_caso = con_signo.abs();
         if del_caso <= 0.0 {
@@ -224,4 +227,38 @@ impl Torsion {
             )
         }
     }
+}
+
+/// Un caso de torsión accidental tiene que girar todos los pisos en el mismo sentido: si su
+/// torsor cambia de signo de un piso a otro, no es un momento del 5 % aplicado en un sentido y
+/// sus factores no valen. `None`, con la falta anotada, si cambia.
+pub(super) fn en_un_solo_sentido(g: &Sismica, caso: &str, r: &mut Registro) -> Option<()> {
+    let suyos = || g.fuerzas_de_piso.iter().filter(|f| f.caso == caso);
+    let mayor = suyos().map(|f| f.t.abs()).fold(0.0, f64::max);
+    let pisos_con = |positivo: bool| {
+        let con_torsor = suyos().filter(|f| f.t.abs() > SIN_TORSOR * mayor);
+        let de_ese_signo = con_torsor.filter(|f| (f.t > 0.0) == positivo);
+        de_ese_signo
+            .map(|f| format!("«{}»", f.piso))
+            .collect::<Vec<String>>()
+    };
+    let (a_favor, en_contra) = (pisos_con(true), pisos_con(false));
+    if a_favor.is_empty() || en_contra.is_empty() {
+        return Some(());
+    }
+    let pisos = if a_favor.len() < en_contra.len() {
+        a_favor
+    } else {
+        en_contra
+    };
+    r.falta(
+        "torsión accidental",
+        format!(
+            "el torsor del caso «{caso}» cambia de signo entre pisos: en {} va al revés que en \
+             los demás. Un caso de torsión accidental gira todos los pisos en el mismo sentido",
+            pisos.join(", ")
+        ),
+        "un caso de torsión con el momento del 5 % de cada nivel aplicado en un solo sentido, y \
+         su «Story Forces»",
+    )
 }

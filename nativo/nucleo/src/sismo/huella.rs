@@ -314,6 +314,7 @@ mod pruebas_de_aberturas {
             partes: Vec::new(),
             grupos_de_vigas: 1,
             de_la_planta: nudos,
+            contorno: Vec::new(),
             panos,
         };
         (planta, g)

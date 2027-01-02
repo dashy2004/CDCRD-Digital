@@ -7,9 +7,9 @@ use crate::Resultado;
 use super::error;
 
 const MARCA: &str = "TABLE:";
-const ENCABEZADOS: usize = 1;
-const UNIDADES: usize = 2;
-const DATOS: usize = 3;
+pub(super) const ENCABEZADOS: usize = 1;
+pub(super) const UNIDADES: usize = 2;
+pub(super) const DATOS: usize = 3;
 
 /// Nombre de la tabla que declara la primera celda de una hoja.
 pub(super) fn titulo_de(hoja: &Hoja) -> Option<String> {
@@ -27,7 +27,7 @@ pub(super) fn llano(encabezado: &str) -> String {
     letras.flat_map(char::to_lowercase).collect()
 }
 
-fn como_texto(celda: &Celda) -> String {
+pub(super) fn como_texto(celda: &Celda) -> String {
     match celda {
         Celda::Vacia | Celda::Error => String::new(),
         Celda::Entero(i) => i.to_string(),

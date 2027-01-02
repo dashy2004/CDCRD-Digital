@@ -2,7 +2,7 @@
 //! que se aplica y el aviso cuando el resultado queda pegado a un límite.
 
 use super::giro::{FilaDeGiro, Giro, AX, CIT, CIT_EXTREMO, CIT_IRREGULAR, CIT_SIN_PROMEDIO};
-use super::pasos::{cita, n, paso, Cita, Registro};
+use super::pasos::{acotado, cita, n, paso, Cita, Registro};
 use super::Direccion;
 
 const TABLA_12: Cita = cita("2.10.4.1", "Tablas 12 y 13", 62);
@@ -133,7 +133,7 @@ pub(super) fn resumir(
             ),
             "CIT = Δmáx / Δprom",
             format!(
-                "{} / {} mm, entre «{}» y «{}»",
+                "{} / {}; en mm, entre «{}» y «{}»",
                 n(mayor.deriva_maxima_mm),
                 n(mayor.deriva_promedio_mm),
                 mayor.desde,
@@ -146,10 +146,14 @@ pub(super) fn resumir(
         paso(
             &format!("Ax del mismo nivel en {}", d.letra()),
             "1 ≤ Ax = (δmáx / 1.2·δprom)² ≤ 3",
-            format!(
-                "({} / (1.2 × {}))²",
-                n(mayor.desplazamiento_maximo_mm),
-                n(mayor.desplazamiento_promedio_mm)
+            acotado(
+                format!(
+                    "({} / (1.2 × {}))²",
+                    n(mayor.desplazamiento_maximo_mm),
+                    n(mayor.desplazamiento_promedio_mm)
+                ),
+                (mayor.desplazamiento_maximo_mm / (1.2 * mayor.desplazamiento_promedio_mm)).powi(2),
+                mayor.ax,
             ),
             mayor.ax,
             "",

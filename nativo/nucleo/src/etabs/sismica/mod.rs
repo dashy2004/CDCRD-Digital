@@ -8,15 +8,19 @@
 //!
 //! Los desplazamientos pueden venir dentro del libro, en la tabla «Joint Displacements», o en
 //! archivos `.csv` y `.csv.gz` con las mismas columnas. Solo se guardan los casos que se piden.
+//! Las tablas de geometría también pueden venir sueltas, una por archivo (`sueltas`).
 
 mod archivos;
 mod hoja;
 mod movimientos;
 mod partes;
 mod partes_muros;
+mod sueltas;
 
 #[cfg(test)]
 mod pruebas;
+#[cfg(test)]
+mod pruebas_sueltas;
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -24,6 +28,7 @@ use std::path::Path;
 use crate::{hojas, ErrorNucleo, Resultado};
 
 pub use movimientos::Movimientos;
+pub use sueltas::{tabla_suelta_de, TablasSueltas};
 
 pub(crate) const PUNTOS: &str = "Point Object Connectivity";
 pub(crate) const COLUMNAS: &str = "Column Object Connectivity";
@@ -220,6 +225,7 @@ fn error(mensaje: impl Into<String>) -> ErrorNucleo {
 pub fn leer_sismica(
     ruta: &Path,
     archivos: Option<&Archivos>,
+    sueltas: Option<&TablasSueltas>,
     interesa: &dyn Fn(&str) -> bool,
 ) -> Resultado<Sismica> {
     let del_libro = archivos.is_none();
@@ -227,7 +233,11 @@ pub fn leer_sismica(
         hoja::titulo_de(hoja)
             .is_some_and(|t| TABLAS.contains(&t.as_str()) && (del_libro || t != DESPLAZAMIENTOS))
     };
-    let libro = hojas::abrir_exportacion(ruta, &quiere)?;
+    let mut libro = hojas::abrir_exportacion(ruta, &quiere)?;
+    let puestas = match sueltas {
+        Some(tablas) => sueltas::anadir(&mut libro, tablas)?,
+        None => Vec::new(),
+    };
     let leer = || {
         let mut s = partes::leer(&libro)?;
         match archivos {
@@ -244,5 +254,13 @@ pub fn leer_sismica(
         }
         Ok(s)
     };
-    leer().map_err(|e: ErrorNucleo| ErrorNucleo::formato(ruta, e))
+    let mut s = leer().map_err(|e: ErrorNucleo| ErrorNucleo::formato(ruta, e))?;
+    sueltas::del_mismo_modelo(&s, &puestas)?;
+    if !puestas.is_empty() {
+        s.avisos.push(format!(
+            "Estas tablas se leyeron de archivos sueltos, además del libro: {}.",
+            puestas.join(", ")
+        ));
+    }
+    Ok(s)
 }

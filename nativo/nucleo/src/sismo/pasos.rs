@@ -131,6 +131,16 @@ pub(super) fn n1(x: f64) -> String {
 }
 
 /// Un número con las cifras que se leen en una memoria, sin ceros de relleno.
+/// La cuenta con lo que da y, si el valor que se usa es otro porque lo acota un tope, el tope
+/// después: «(3.012 / (1.2 × 2.811))² = 0.7973 → 1».
+pub(super) fn acotado(cuenta: String, sale: f64, se_usa: f64) -> String {
+    if n(sale) == n(se_usa) {
+        format!("{cuenta} = {}", n(sale))
+    } else {
+        format!("{cuenta} = {} → {}", n(sale), n(se_usa))
+    }
+}
+
 pub(super) fn n(x: f64) -> String {
     let texto = format!("{x:.4}");
     let texto = texto.trim_end_matches('0').trim_end_matches('.');

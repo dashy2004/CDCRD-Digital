@@ -8,6 +8,7 @@
 
 use serde::Serialize;
 
+use super::contorno::{contornos, Contorno};
 use super::partes_de_losa::grupos;
 use super::pasos::Registro;
 use super::peso::normal;
@@ -47,6 +48,9 @@ pub struct Planta {
     /// Nudos de la planta, por su nombre.
     #[serde(skip)]
     pub(super) de_la_planta: Vec<String>,
+    /// El borde de la planta, para dibujarla: los lazos de fuera y los de las aberturas. Vacío
+    /// si la planta se dedujo de las vigas o si sus paños no cierran.
+    pub contorno: Vec<Contorno>,
     /// Contorno de cada paño; vacío si la planta se dedujo de las vigas.
     #[serde(skip)]
     pub(super) panos: Vec<Vec<[f64; 2]>>,
@@ -188,6 +192,7 @@ impl<'a> Geometria<'a> {
             partes: Vec::new(),
             grupos_de_vigas: 1,
             de_la_planta: nudos,
+            contorno: Vec::new(),
             panos: Vec::new(),
         });
         Some(Self {
@@ -359,6 +364,7 @@ fn planta_de(g: &Sismica, piso: &str, cota: f64) -> Option<Planta> {
         partes,
         grupos_de_vigas,
         de_la_planta: nudos,
+        contorno: contornos(&panos).unwrap_or_default(),
         panos,
     })
 }

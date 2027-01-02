@@ -22,7 +22,7 @@ use super::pasos::{n, Registro};
 use super::peso::{normal, Nivel, KN_POR_TONF};
 use super::planta::Planta;
 use super::sin_losa::dimension_de;
-use super::torsion_casos::{estimacion, otros_casos, repartir};
+use super::torsion_casos::{en_un_solo_sentido, estimacion, otros_casos, repartir};
 use super::torsion_sin_fila::separar_lo_que_falta;
 use super::{Direccion, DIRECCIONES};
 use crate::bloques::{Papel, Papeles};
@@ -193,6 +193,7 @@ pub(super) fn torsion(en: &Entrada, r: &mut Registro) -> Option<Torsion> {
         Err((falta, lo_daria)) => return r.falta(dato, falta, lo_daria),
     };
     let caso = reparto.principal;
+    en_un_solo_sentido(en.g, caso, r)?;
     let planta_de = |piso: &str| en.plantas.iter().find(|p| normal(&p.piso) == normal(piso));
     // De abajo arriba, desde el nivel con losa más bajo.
     let pisos: Vec<&String> = en.e.stories.iter().rev().map(|(p, _)| p).collect();

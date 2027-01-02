@@ -38,8 +38,8 @@ pub use contrato::{
 };
 pub(crate) use diseno::EXCEDE as NUDO_EXCEDE;
 pub use sismica::{
-    leer_sismica, Archivos, AreaAsignada, Barra, CasoEspectral, FuerzaDePiso, Losa, Machon,
-    MaxSobrePromedio, ModoEspectral, Movimientos, Punto, Sismica,
+    leer_sismica, tabla_suelta_de, Archivos, AreaAsignada, Barra, CasoEspectral, FuerzaDePiso,
+    Losa, Machon, MaxSobrePromedio, ModoEspectral, Movimientos, Punto, Sismica, TablasSueltas,
 };
 pub use tablas::Tablas;
 

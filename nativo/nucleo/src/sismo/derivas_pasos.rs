@@ -4,11 +4,18 @@ use super::derivas::{Datos, FilaDeDeriva};
 use super::derivas_resumen::ADMISIBLE;
 use super::limite::Limite;
 use super::pasos::{cita, n, paso, Cita, Paso};
+use super::peso::KN_POR_TONF;
 
 const DESPLAZAMIENTO: Cita = cita("2.10.8.1.17", "ecuación 32", 78);
 const MODO_A_MODO: Cita = cita("2.10.8.2.1.5", "", 80);
 const TORSION_ESTATICA: Cita = cita("2.10.8.2.1.9", "", 81);
 const TORSION_AMPLIFICADA: Cita = cita("2.10.8.2.1.10", "", 81);
+
+/// Una deriva con seis decimales: con cuatro, la cuenta escrita no da el valor.
+fn fino(x: f64) -> String {
+    let texto = format!("{x:.6}");
+    texto.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
 
 pub(super) fn pasos_de(datos: &Datos, f: &FilaDeDeriva, limite: &Limite) -> Vec<Paso> {
     let d = datos.d.letra();
@@ -47,24 +54,41 @@ pub(super) fn pasos_de(datos: &Datos, f: &FilaDeDeriva, limite: &Limite) -> Vec<
             DESPLAZAMIENTO,
         ),
     ];
-    if let (Some(t), Some(q), Some(e)) = (
+    // El paso dice el camino que de verdad se usó: por fuerzas de piso si «Story Forces» trae
+    // los dos cortantes, y si no, por desplazamientos.
+    match (
         f.torsion_trasladada_mm,
         f.de_arriba.de_torsion,
-        f.de_arriba.estatico,
+        f.de_arriba.por_fuerzas,
     ) {
-        pasos.push(paso(
-            "Torsión accidental llevada del caso estático al espectral",
-            "δt = δtorsión × (δespectral / δestático) en el nudo de arriba",
+        (Some(t), Some(q), Some(([espectral, estatico], a_diseno))) => pasos.push(paso(
+            "Torsión accidental llevada del caso estático al espectral, por fuerzas de piso",
+            "δt = δtorsión × (V del caso espectral / V del caso estático, en el entrepiso) × \
+             (δ de diseño / δ del modelo, en el nudo de arriba)",
             format!(
-                "{} mm × {} mm / {} mm",
+                "{} mm × ({} kN / {} kN) × {}",
                 n(q),
-                n(f.de_arriba.espectral),
-                n(e)
+                n(espectral * KN_POR_TONF),
+                n(estatico * KN_POR_TONF),
+                n(a_diseno)
             ),
             t,
             "mm",
             TORSION_ESTATICA,
-        ));
+        )),
+        (Some(t), Some(q), None) => {
+            if let Some(e) = f.de_arriba.estatico {
+                pasos.push(paso(
+                    "Torsión accidental llevada del caso estático al espectral, por desplazamientos",
+                    "δt = δtorsión × (δespectral / δestático) en el nudo de arriba",
+                    format!("{} mm × {} mm / {} mm", n(q), n(f.de_arriba.espectral), n(e)),
+                    t,
+                    "mm",
+                    TORSION_ESTATICA,
+                ));
+            }
+        }
+        _ => {}
     }
     if let (Some(t), Some((del_libro, sin_ella))) =
         (f.torsion_del_caso_espectral_mm, f.de_arriba.del_caso)
@@ -94,7 +118,7 @@ pub(super) fn pasos_de(datos: &Datos, f: &FilaDeDeriva, limite: &Limite) -> Vec<
             "Δt = Δ + Cd·δt / (Ie·h), con la mayor de las dos δt",
             format!(
                 "{} + {} × {} mm / ({} m × 1000)",
-                n(f.sin_torsion),
+                fino(f.sin_torsion),
                 n(datos.cd_sobre_ie),
                 n(torsion),
                 n(f.altura_m)
@@ -108,10 +132,10 @@ pub(super) fn pasos_de(datos: &Datos, f: &FilaDeDeriva, limite: &Limite) -> Vec<
             "ΔAx = Δ + Ax·(Δt − Δ)",
             format!(
                 "{} + {} × ({} − {})",
-                n(f.sin_torsion),
+                fino(f.sin_torsion),
                 n(ax),
-                n(con),
-                n(f.sin_torsion)
+                fino(con),
+                fino(f.sin_torsion)
             ),
             con_ax,
             "",
@@ -119,10 +143,10 @@ pub(super) fn pasos_de(datos: &Datos, f: &FilaDeDeriva, limite: &Limite) -> Vec<
         ));
         pasos.push(paso(
             &format!("Parte del límite en {d}"),
-            "ΔAx / Δa",
+            "100 × ΔAx / Δa",
             format!(
-                "{} / {}; {}",
-                n(con_ax),
+                "100 × {} / {}; {}",
+                fino(con_ax),
                 n(limite.fraccion),
                 limite.de_donde_sale
             ),

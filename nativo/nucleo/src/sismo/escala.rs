@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use super::cortante::{Cortante, FRACCION_DE_S1, S1_DE_LA_ECUACION_24};
 use super::parametros::{Diseno, Sitio};
-use super::pasos::{cita, n, n1, paso, Cita, Paso, Registro};
+use super::pasos::{acotado, cita, n, n1, paso, Cita, Paso, Registro};
 use super::peso::{KN_POR_TONF, TOLERANCIA};
 use super::Direccion;
 use crate::bloques::{en_mapa, Papel, Papeles};
@@ -128,9 +128,12 @@ pub(super) fn escala(
             &format!("Factor de escala de las fuerzas en {}", d.letra()),
             "f = Vb/Vt ≥ 1",
             format!(
-                "máx(1, {} / {}); Vt es el del caso «{caso}»",
-                n(c.v_kn),
-                n(vu_kn)
+                "{}; Vt es el del caso «{caso}»",
+                acotado(
+                    format!("{} / {}", n(c.v_kn), n(vu_kn)),
+                    c.v_kn / vu_kn,
+                    factor
+                )
             ),
             factor,
             "",

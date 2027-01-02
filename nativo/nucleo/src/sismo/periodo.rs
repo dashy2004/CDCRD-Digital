@@ -102,7 +102,7 @@ pub(super) fn periodo(
         paso(
             "Período fundamental aproximado",
             "Ta = Ct·hn^x",
-            format!("{} × {}^{} ({})", n(fila.ct), n(hn_m), n(fila.x), fila.tipo),
+            format!("{} × {}^{}; {}", n(fila.ct), n(hn_m), n(fila.x), fila.tipo),
             ta_s,
             "s",
             APROXIMADO,

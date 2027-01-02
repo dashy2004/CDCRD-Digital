@@ -340,6 +340,16 @@ Otras claves opcionales:
 - `muertas_que_restan` y `pisos_sin_masa`, con `nombres` y `motivo`: los casos de carga muerta
   cuya reacción es de signo contrario y se acepta que reste, y los pisos sin fila de masa que se
   acepta que no pesen.
+- `tablas_sueltas`: tablas de geometría de ETABS que vienen fuera del libro, una por archivo
+  `.csv` o `.csv.gz` con el nombre de la tabla («Floor Object Connectivity.csv»). Lleva
+  `carpeta` o `archivos`, y `unidad_de_longitud`, porque un CSV no trae la fila de unidades.
+  Valen «Point Object Connectivity», «Column», «Beam», «Brace» y «Floor Object Connectivity»,
+  «Frame Assignments - Section Properties», «Area Assignments - Section Properties» y
+  «Diaphragm Definitions»; las de fuerzas y resultados van en el libro. Una tabla que está en el
+  libro y suelta tiene que decir lo mismo en los dos sitios, y un paño o una barra que nombre
+  un nudo que no está es un error: las tablas no son del mismo modelo. Con los paños de
+  «Floor Object Connectivity» la planta es la real, con sus aberturas y sus losas separadas, y
+  `giro_y_derivas.plantas[].contorno` da su borde para dibujarla.
 - `desplazamientos`: los archivos `.csv` o `.csv.gz` con la tabla «Joint Displacements» y su
   `unidad` de longitud, cuando no va en el libro.
 - `diafragma_rigido`, con `motivo`: deja usar las tablas «Max Over Avg» de ETABS para el giro si

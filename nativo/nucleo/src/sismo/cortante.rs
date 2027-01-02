@@ -4,7 +4,7 @@
 use serde::Serialize;
 
 use super::parametros::{Diseno, Sitio};
-use super::pasos::{cita, n, paso, Cita, Paso};
+use super::pasos::{acotado, cita, n, paso, Cita, Paso};
 use super::peso::{Nivel, Peso};
 use super::Direccion;
 use crate::sitio::alcanza;
@@ -160,7 +160,11 @@ fn pasos_del_cortante(c: &Cortante, s: &Sitio, ds: &Diseno) -> Vec<Paso> {
         paso(
             "Mínimo de Cs",
             "Cs,mín = 0.044·SDS·Ie ≥ 0.01",
-            format!("máx(0.044 × {} × {}, 0.01)", n(s.parametros.sds), n(ds.ie)),
+            acotado(
+                format!("0.044 × {} × {}", n(s.parametros.sds), n(ds.ie)),
+                0.044 * s.parametros.sds * ds.ie,
+                c.cs_minimo_ec_23,
+            ),
             c.cs_minimo_ec_23,
             "",
             MINIMO,
@@ -268,8 +272,12 @@ fn pasos_del_reparto(
 ) -> Vec<Paso> {
     let mut pasos = vec![paso(
         "Exponente de la distribución",
-        "k = 1 si T ≤ 0.5 s; 2 si T ≥ 2.5 s; lineal entre los dos",
-        format!("T = {} s", n(t_s)),
+        "k = 1 + (T − 0.5) / 2, entre 1 (T ≤ 0.5 s) y 2 (T ≥ 2.5 s)",
+        acotado(
+            format!("1 + ({} − 0.5) / 2", n(t_s)),
+            1.0 + (t_s - 0.5) / 2.0,
+            k,
+        ),
         k,
         "",
         REPARTO,

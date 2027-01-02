@@ -43,6 +43,21 @@ pub struct ArchivosDeDesplazamientos {
     pub unidad: String,
 }
 
+/// Tablas de geometría de ETABS fuera del libro, una por archivo y con el nombre de la tabla.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TablasSueltasDeclaradas {
+    /// Carpeta con los `.csv` o `.csv.gz`, relativa a la del proyecto: se toman los que llevan
+    /// el nombre de una tabla de geometría.
+    #[serde(default)]
+    pub carpeta: Option<String>,
+    /// Archivos sueltos, relativos a la carpeta del proyecto.
+    #[serde(default)]
+    pub archivos: Vec<String>,
+    /// Unidad de longitud de las coordenadas: un CSV no trae la fila de unidades.
+    pub unidad_de_longitud: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SitioDeclarado {
@@ -128,6 +143,9 @@ pub struct Proyecto {
     /// La tabla «Joint Displacements», si no va dentro del libro.
     #[serde(default)]
     pub desplazamientos: Option<ArchivosDeDesplazamientos>,
+    /// Tablas de geometría que vienen en archivos sueltos además del libro.
+    #[serde(default)]
+    pub tablas_sueltas: Option<TablasSueltasDeclaradas>,
     /// El diafragma es rígido: vale el cociente de las tablas «Max Over Avg» de ETABS.
     #[serde(default)]
     pub diafragma_rigido: Option<Motivo>,

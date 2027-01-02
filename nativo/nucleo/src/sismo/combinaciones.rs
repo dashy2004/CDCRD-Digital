@@ -146,7 +146,7 @@ fn pasos(sds: f64, ev: f64, carga: f64, descarga: f64) -> Vec<Paso> {
         paso(
             "Componente vertical del sismo",
             "Ev = 0.2·SDS·D",
-            format!("0.2 × {} × D", n(sds)),
+            format!("0.2 × {}", n(sds)),
             ev,
             "·D",
             VERTICAL,

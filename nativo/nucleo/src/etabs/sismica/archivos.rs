@@ -27,7 +27,7 @@ fn falla(ruta: &Path, causa: impl std::fmt::Display) -> ErrorNucleo {
 }
 
 /// Parte una fila de CSV por las comas, respetando las comillas dobles.
-fn campos(fila: &str) -> Vec<String> {
+pub(super) fn campos(fila: &str) -> Vec<String> {
     let mut campos = vec![String::new()];
     let mut entre_comillas = false;
     let mut letras = fila.chars().peekable();

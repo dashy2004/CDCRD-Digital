@@ -40,7 +40,7 @@ fn sin_declarar(ids: &'static [&'static str]) -> impl Fn(&mut Value) {
 
 /// N2 en L: un paño de 40 × 20 y otro de 20 × 10, de x = 40 a x = 60 y de y = 0 a y = 10.
 /// Falta la esquina de x = 40 a 60, y = 10 a 20.
-fn con_planta_en_l(g: &mut Sismica) {
+pub(super) fn con_planta_en_l(g: &mut Sismica) {
     for (nombre, x) in [("J8", 60.0), ("K8", 40.0)] {
         let punto = Punto {
             x,

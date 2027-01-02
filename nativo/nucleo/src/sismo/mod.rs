@@ -24,6 +24,7 @@ mod combinaciones_libro;
 mod comprobaciones;
 mod comprobar_escala;
 mod consecuencias;
+mod contorno;
 mod cortante;
 mod cqc;
 mod derivas;
@@ -44,6 +45,7 @@ mod etapa2;
 mod etapa3;
 mod giro;
 mod giro_bordes;
+mod giro_comprobar;
 mod giro_de_cubierta;
 mod giro_de_losa_flexible;
 mod giro_resumen;
@@ -96,6 +98,8 @@ mod pruebas_giro;
 #[cfg(test)]
 mod pruebas_irregulares;
 #[cfg(test)]
+mod pruebas_pasos;
+#[cfg(test)]
 mod pruebas_quinta;
 #[cfg(test)]
 mod pruebas_quinta_cortos;
@@ -105,6 +109,8 @@ mod pruebas_revision;
 mod pruebas_revision_combos;
 #[cfg(test)]
 mod pruebas_segunda_revision;
+#[cfg(test)]
+mod pruebas_septima;
 #[cfg(test)]
 mod pruebas_sexta;
 #[cfg(test)]

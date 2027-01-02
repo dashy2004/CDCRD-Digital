@@ -91,6 +91,9 @@ pub(super) struct DeArriba {
     pub de_torsion: Option<f64>,
     /// El del caso espectral de ETABS y el del CQC con las amplitudes del modelo.
     pub del_caso: Option<(f64, f64)>,
+    /// Si la torsión se llevó por fuerzas: los cortantes de piso del caso espectral y del
+    /// estático, en tonf, y lo que va del desplazamiento del modelo al de diseño.
+    pub por_fuerzas: Option<([f64; 2], f64)>,
 }
 
 impl FilaDeDeriva {
@@ -143,7 +146,7 @@ impl Datos<'_> {
     /// Cortante de piso del caso espectral entre el del estático: la proporción de fuerzas de
     /// 2.10.8.2.1.9. Se toma en el entrepiso en que arranca el tramo, el que sigue al piso de
     /// su nudo de abajo; si «Story Forces» no lo trae, en el del nudo de arriba.
-    fn proporcion_de_fuerzas(&self, t: &Tramo, tor: &Torsion) -> Option<f64> {
+    fn proporcion_de_fuerzas(&self, t: &Tramo, tor: &Torsion) -> Option<[f64; 2]> {
         let del_arranque = match &t.abajo {
             Some(nudo) => {
                 let de_abajo = normal(&self.geo.punto(nudo)?.piso);
@@ -161,7 +164,8 @@ impl Datos<'_> {
             .find_map(|piso| self.proporcion_en(piso, tor))
     }
 
-    fn proporcion_en(&self, piso: &str, tor: &Torsion) -> Option<f64> {
+    /// Los dos cortantes del piso, el del caso espectral y el del estático, en tonf.
+    fn proporcion_en(&self, piso: &str, tor: &Torsion) -> Option<[f64; 2]> {
         let i = self.d.indice();
         let de = |caso: &str| {
             let suya =
@@ -170,7 +174,7 @@ impl Datos<'_> {
             Some([fila.vx, fila.vy][i].abs())
         };
         let (espectral, estatico) = (de(&self.espectral.caso)?, de(&tor.estaticos[i])?);
-        (estatico > 0.0 && espectral > 0.0).then_some(espectral / estatico)
+        (estatico > 0.0 && espectral > 0.0).then_some([espectral, estatico])
     }
 
     /// La deriva de un tramo; `None` si falta el desplazamiento modal de alguno de sus nudos.
@@ -218,9 +222,11 @@ impl Datos<'_> {
             let del_modelo = self.espectral.combinar(|k| arriba[k][i], false);
             (del_modelo > 0.0).then_some(u_arriba / del_modelo)
         };
-        let por_fuerzas = self.torsion.and_then(|tor| {
-            let proporcion = self.proporcion_de_fuerzas(t, tor)?;
-            Some(estatico?.2 * proporcion * del_modelo_a_diseno?)
+        let cortantes = self
+            .torsion
+            .and_then(|tor| self.proporcion_de_fuerzas(t, tor));
+        let por_fuerzas = cortantes.and_then(|[espectral, del_estatico]| {
+            Some(estatico?.2 * espectral / del_estatico * del_modelo_a_diseno?)
         });
         let trasladada = por_fuerzas.or(por_desplazamientos);
         let del_caso = self.del_caso_espectral(&t.arriba, arriba);
@@ -292,6 +298,7 @@ impl Datos<'_> {
                 estatico: estatico.map(|x| x.0 * A_MM),
                 de_torsion: estatico.map(|x| x.2 * A_MM),
                 del_caso: del_caso.map(|(a, b)| (a * A_MM, b * A_MM)),
+                por_fuerzas: por_fuerzas.and(cortantes).zip(del_modelo_a_diseno),
             },
         })
     }
