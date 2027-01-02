@@ -19,9 +19,12 @@ const CERCA_DEL_UMBRAL_G: f64 = 0.03;
 const MARGEN_DE_FALLA_KM: f64 = 1.0;
 /// Más lejos que esto de toda curva, el valor es el de la última curva y no una interpolación.
 const LEJOS_DE_CURVAS_KM: f64 = 12.0;
-/// Tramos donde los rótulos de las curvas maestras saltan con solo cuatro curvas en medio.
-const TRAMOS_DE_SS: [(f64, f64); 2] = [(0.70, 0.90), (1.10, 1.30)];
+/// Tramos, en g, donde los rótulos no avanzan al ritmo de las curvas. El segundo de Ss empieza en
+/// 1.15 y no en la maestra de 1.10: la curva que le sigue a esa lleva su propio rótulo.
+const TRAMOS_DE_SS: [(f64, f64); 2] = [(0.70, 0.90), (1.15, 1.30)];
 const TRAMOS_DE_S1: [(f64, f64); 1] = [(0.30, 0.50)];
+/// Lo que la malla se separa del nivel de una curva, en g: dentro de la de 1.15 llega a 1.151.
+const HOLGURA_DE_MALLA_G: f64 = 0.002;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Zona {
@@ -110,10 +113,12 @@ fn leer(
             ));
         }
     }
-    if let Some((a, b)) = tramos.iter().find(|(a, b)| valor > *a && valor < *b) {
+    let en_medio =
+        |(a, b): &&(f64, f64)| valor > a + HOLGURA_DE_MALLA_G && valor < b - HOLGURA_DE_MALLA_G;
+    if let Some((a, b)) = tramos.iter().find(en_medio) {
         avisos.push(format!(
-            "{nombre} = {valor:.2} g cae entre las curvas rotuladas {a:.2} y {b:.2}, que el mapa separa con solo \
-             cuatro curvas sin rótulo: el valor sale de repartirlas, y es menos firme que en el resto del mapa."
+            "{nombre} = {valor:.2} g cae en el tramo de {a:.2} a {b:.2} g, donde los rótulos de las curvas no \
+             avanzan parejo: el valor es menos firme que en el resto del mapa."
         ));
     }
     Ok(redondear(valor, 3))
