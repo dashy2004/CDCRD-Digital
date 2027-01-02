@@ -15,6 +15,12 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
   sin Python y sin asistente de IA. Lee los listados de losas, corre siete verificaciones contra
   el CDCRD y escribe la memoria de cálculo en Word. Los límites normativos salen de
   `datos/machine/`. Aún no lleva a la memoria los resultados de SAFE.
+- Orden `cdcrd sismo proyecto.json -o sismo.json`: cálculo sísmico con el CDCRD desde el libro de
+  tablas de ETABS. Da el peso sísmico, Ta, Cu·Ta, el período usado, Cs con sus mínimos, el
+  cortante en la base, el reparto por niveles con cortante de piso y vuelco, el factor de escala
+  del análisis espectral y los factores de las combinaciones con sismo, cada uno con sus pasos,
+  su numeral y su página. Lo que falta queda INCOMPLETO con la tabla que lo daría; lo adoptado
+  lleva su motivo y el valor medido al lado. Tablas 3, 15 y 16 añadidas a `datos/machine`.
 - Lectores de las hojas de cargas, espesores, espectro, cuasi permanente y Art. 38 en `.xlsx`,
   `.xlsm` y `.xls`, sin Excel instalado.
 - Lector de los resultados de ETABS desde el libro de tablas que exporta el programa, sin ETABS

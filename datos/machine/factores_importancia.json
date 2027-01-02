@@ -1,0 +1,19 @@
+{
+  "parametro": "factores_de_importancia",
+  "descripcion": "Tabla 3: Factores de importancia para cargas sismicas (Ie) por categoria de riesgo de las edificaciones y otras estructuras",
+  "fuente": {
+    "clausula": "2.5.1.2",
+    "tabla": "3",
+    "tomo": 1,
+    "paginas": [32],
+    "version_codigo": "2026-07",
+    "metodo": "vision_fable5_cotejo_imagen_pagina_32_edicion_julio_2026",
+    "fecha_extraccion": "2027-01-01"
+  },
+  "valores": [
+    {"categoria_de_riesgo": "I", "Ie": 1.0},
+    {"categoria_de_riesgo": "II", "Ie": 1.0},
+    {"categoria_de_riesgo": "III", "Ie": 1.25},
+    {"categoria_de_riesgo": "IV", "Ie": 1.5}
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "parametro": "periodo_fundamental_aproximado",
+  "descripcion": "Tabla 16: Coeficientes para la estimacion del periodo fundamental, Ta = Ct * hn^x (ecuacion 25)",
+  "fuente": {
+    "clausula": "2.10.8.1.5",
+    "tabla": "16",
+    "tomo": 1,
+    "paginas": [75],
+    "version_codigo": "2026-07",
+    "metodo": "vision_fable5_cotejo_imagen_pagina_75_edicion_julio_2026",
+    "fecha_extraccion": "2027-01-01"
+  },
+  "expresion": "Ta = Ct * hn^x",
+  "unidades": {"hn": "m", "Ta": "s"},
+  "notas": {
+    "a": "Estructuras basadas en porticos a momento donde estos aportan el 100% de la rigidez lateral y el 100% de la resistencia a las fuerzas sismicas prescritas y no tienen elementos rigidos adosados, tales como muros divisorios y similares.",
+    "hn": "Altura sismica total, medida desde la base sismica hasta el nivel mas alto del sistema resistente a fuerzas sismicas.",
+    "sistemas_tabla_11": "Lectura de este repositorio, no texto del Codigo: sistemas de la Tabla 11 cuyo nombre coincide con la fila. Los de una fila con nota (a) solo la usan si quien calcula declara que la nota se cumple."
+  },
+  "valores": [
+    {"clave": "porticos_acero", "tipo": "Porticos de acero a momento", "nota": "a", "Ct": 0.0724, "x": 0.8, "sistemas_tabla_11": ["P-1", "P-2", "P-3"]},
+    {"clave": "porticos_concreto", "tipo": "Porticos de concreto a momento", "nota": "a", "Ct": 0.0466, "x": 0.9, "sistemas_tabla_11": ["P-4", "P-5", "P-6"]},
+    {"clave": "arriostramiento_excentrico", "tipo": "Porticos de acero con arriostramiento excentrico", "nota": null, "Ct": 0.0731, "x": 0.75, "sistemas_tabla_11": ["PA-1"]},
+    {"clave": "pandeo_restringido", "tipo": "Porticos de acero con arriostramiento de pandeo restringido", "nota": null, "Ct": 0.0731, "x": 0.75, "sistemas_tabla_11": ["PA-4"]},
+    {"clave": "otros", "tipo": "Todos los demas sistemas estructurales", "nota": null, "Ct": 0.0488, "x": 0.75, "sistemas_tabla_11": []}
+  ]
+}

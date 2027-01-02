@@ -276,6 +276,92 @@ muros que cruzan un nivel sin cortarse, piezas sin tipo, con tipo genérico, col
 ajeno, sin marca o con nombres de herramientas, y las que se repiten en otro modelo. Mira la caja
 que envuelve a la pieza, no su geometría: una columna inclinada junto a un piso sale como hallazgo.
 
+### Cálculo sísmico
+
+```
+cdcrd sismo proyecto.json -o sismo.json
+```
+
+Con pocos datos del proyecto y el libro de tablas de ETABS calcula, con el CDCRD (Tomo I,
+Título 2, edición de julio de 2026): el peso sísmico W, el período aproximado Ta, su límite
+Cu·Ta y el período usado en cada dirección, Cs con sus mínimos, el cortante en la base, su
+reparto por niveles con el cortante de piso y el vuelco, el factor de escala del análisis
+espectral y los factores de las combinaciones con sismo. Termina con 0 si el cálculo queda
+COMPLETO y con 1 si falta algún dato.
+
+```json
+{
+  "nombre": "Edificio de ejemplo",
+  "etabs_xlsx": "etabs/edificio.xlsx",
+  "sitio": {"lat": 18.47, "lon": -69.90, "clase": "D"},
+  "categoria_de_riesgo": "III",
+  "sistema": "M-1",
+  "casos": {
+    "muerta": ["Dead", "SDL"],
+    "ex": "SX", "ey": "SY",
+    "qx": "EX", "qy": "EY",
+    "torsion_accidental": "MT",
+    "modal": "Modal"
+  }
+}
+```
+
+- `sitio`: latitud, longitud y clase de sitio. Ss y S1 se leen de las Figuras 4 y 5.
+- `categoria_de_riesgo`: I a IV; da Ie (Tabla 3). `sistema`: la clave de la Tabla 11; da R, Ω0 y Cd.
+- `casos`: el papel de cada caso, con las mismas claves que un bloque de `fuentes.json`. Son
+  obligatorios `muerta` (las cargas del peso sísmico; `{"caso": "Almacén", "factor": 0.25}` para
+  una fracción), `ex`, `ey` y `modal`. Se comprueba el tipo de cada caso en el libro.
+
+Lo opcional que sustituye a un valor medido o deducido va como `{"valor": …, "motivo": "…"}`. Sin
+motivo es un error, y la salida informa el valor medido junto al adoptado:
+
+| Clave | Qué adopta | Sin ella |
+|---|---|---|
+| `sitio.ss`, `sitio.s1` | Aceleraciones de referencia, en g | Las del mapa |
+| `hn` | Altura sísmica total, en m | La suma de alturas de «Story Definitions», con un aviso |
+| `cu` | Coeficiente Cu | El de la Tabla 15; con SD1 < 0.2 g no lo hay y queda INCOMPLETO |
+| `redundancia` | ρ, 1.0 o 1.3 | 1.0 en la categoría C (2.10.5.1.1) y 1.3 en las D, E y F (2.10.5.1.2). En las A y B el Código no lo fija: sin declararlo queda INCOMPLETO |
+| `peso_en_la_base` | Peso que cae en el nivel de la base, en kN | La fila de la base de «Mass Summary by Story» |
+
+Otras claves opcionales:
+
+- `tabla_16`: la fila de la Tabla 16 (`porticos_acero`, `porticos_concreto`,
+  `arriostramiento_excentrico`, `pandeo_restringido` u `otros`). Los sistemas de pórticos a
+  momento la piden, porque su fila depende de la nota (a), que no sale del libro.
+- `niveles`: los niveles que reciben fuerza, cada uno con `nombre`, `pisos` (los del modelo cuya
+  masa suma) y, si se adopta, `altura_m` con su `motivo`. Sin ella, es nivel cada piso con masa, a
+  la elevación del libro. Un piso con masa que quede fuera es un error.
+- `sa_igual_a_sds`: toma Sa = SDS, que 2.10.8.1.2 permite, en vez de leer el espectro en el
+  período. Solo cambia el resultado en la rampa inicial (T < T0) y pasado Ts.
+
+`sismo.json` trae el estado, la edición del Código, de qué modelo salió, lo que falta (`faltas`,
+con la tabla que lo daría), los avisos, lo adoptado, y cada resultado con sus `pasos`: fórmula,
+números, numeral y página del PDF (la impresa más 3). Lo de cada dirección está en `direcciones`.
+Además corre con esos números los verificadores `cortante-dinamico` y `masa-modal`.
+
+Cómo se decide lo que el Código deja abierto:
+
+- El período de cada dirección es el del modo que más masa mueve en ella, sin pasar de Cu·Ta
+  (2.10.8.2.1.6). Si ese modo mueve menos de la mitad de la masa, se avisa.
+- W es la suma de las reacciones verticales de los casos `muerta`. El peso de cada nivel es la
+  masa de su piso por la gravedad. Si las dos cuentas difieren más de 0.5 %, se avisa.
+- El peso del nivel de la base no recibe fuerza. Vb se calcula con W completo, que lo incluye,
+  y se reparte entero entre los niveles; la salida da también lo que valdría sin ese peso.
+- El factor de escala, máx(1, Vb/Vt), es solo para fuerzas. Las derivas se escalan solo con
+  S1 ≥ 0.6 g (2.10.8.2.1.7).
+- Las combinaciones del libro que llevan un caso espectral se contrastan con los factores
+  calculados, con 0.5 % de tolerancia. Si lo traen dentro de otra combinación, se abre y los
+  factores se multiplican; de una envolvente se revisa cada combinación que nombra. Las que no
+  se pueden abrir se avisan.
+- Si `hn` o la altura de un nivel se adopta y `hn` no coincide con el nivel más alto, un aviso
+  da las dos cotas y la del piso más alto del modelo: pueden estar medidas desde bases distintas.
+
+Tablas de ETABS que usa: Story Definitions, Base Reactions, Mass Summary by Story, Modal
+Participating Mass Ratios, Load Case Definitions - Summary, Mass Source Definition y Load
+Combination Definitions. Si falta la de masas o la reacción de un caso, dice cuál y qué cálculo se
+queda sin hacer. Todavía no calcula el giro de la planta, las derivas, el diafragma ni las
+irregularidades, y trabaja con un solo libro.
+
 ## Compilar
 
 Con Rust 1.95 o posterior. En Windows, sin Visual Studio, sirve la variante GNU con

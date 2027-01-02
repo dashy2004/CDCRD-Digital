@@ -2,6 +2,7 @@
 
 mod espectro;
 mod revision;
+mod sismo;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -43,6 +44,11 @@ cdcrd — cálculo y memoria de CDCRD-Digital, sin internet y sin IA
       Espectro elástico de diseño de un punto, leído de las Figuras 3 a 6 del CDCRD. Con r001
       da el del reglamento anterior para comparar. El .txt son dos columnas, período en s y
       aceleración en g, sin encabezado: lo que importa ETABS como «Period vs Value».
+  cdcrd sismo <proyecto.json> [-o <sismo.json>]
+      Cálculo sísmico con el CDCRD desde el libro de tablas de ETABS: peso sísmico, período,
+      cortante en la base, reparto por niveles, factor de escala y combinaciones. El proyecto
+      declara el sitio, la categoría de riesgo, el sistema de la Tabla 11 y el papel de cada
+      caso. Termina con 0 si queda COMPLETO y con 1 si falta algún dato.
   cdcrd --version
 ";
 
@@ -89,6 +95,7 @@ fn ejecutar(argumentos: &[String]) -> Resultado<ExitCode> {
         ["comparar", antes, despues, opciones @ ..] => revision::comparar(antes, despues, opciones),
         ["auditar", tabla, opciones @ ..] => revision::auditar(tabla, opciones),
         ["espectro", opciones @ ..] => espectro::espectro(opciones),
+        ["sismo", opciones @ ..] => sismo::sismo(opciones),
         ["--version"] => {
             println!("cdcrd {}", env!("CARGO_PKG_VERSION"));
             Ok(ExitCode::SUCCESS)

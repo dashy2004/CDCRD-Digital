@@ -1,0 +1,25 @@
+{
+  "parametro": "periodo_limite_superior",
+  "descripcion": "Tabla 15: Valores del coeficiente de limite superior del periodo calculado (Cu), en funcion de SD1",
+  "fuente": {
+    "clausula": "2.10.8.1.4",
+    "tabla": "15",
+    "tomo": 1,
+    "paginas": [74],
+    "version_codigo": "2026-07",
+    "metodo": "vision_fable5_cotejo_imagen_pagina_74_edicion_julio_2026",
+    "fecha_extraccion": "2027-01-01"
+  },
+  "expresion": "T = Cu * Ta",
+  "valores": [
+    {"condicion": "SD1 >= 0.3", "SD1": 0.3, "comparacion": ">=", "Cu": 1.4},
+    {"condicion": "SD1 = 0.2", "SD1": 0.2, "comparacion": "=", "Cu": 1.5}
+  ],
+  "interpolacion": {
+    "entre_filas": "lineal",
+    "SD1_min": 0.2,
+    "SD1_max": 0.3,
+    "nota": "Al pie de la tabla: 'Se permitira interpolacion lineal para 0.2 <= SD1 <= 0.3'."
+  },
+  "notas": "La tabla no da Cu para SD1 < 0.2: debajo de ese valor no hay coeficiente del Codigo."
+}

@@ -17,6 +17,7 @@ pub mod losas;
 pub mod memoria;
 pub mod piezas;
 pub mod proyecto;
+pub mod sismo;
 pub mod sitio;
 mod solidos;
 pub mod tekla;
