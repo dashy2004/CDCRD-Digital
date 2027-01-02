@@ -4,19 +4,20 @@
 //! Con los paños de «Floor Object Connectivity» la planta se lleva a una retícula con las
 //! coordenadas de sus nudos: una celda es piso si su centro cae dentro de un paño. Vale para
 //! plantas de lados paralelos a los ejes; un paño de lados inclinados se aproxima por celdas.
-//! El entrante se mide en cada esquina cóncava de esa retícula. Sin paños solo quedan los nudos
+//! El entrante se mide con dos medidas, la firme y la envolvente (`entrantes`). Sin paños solo quedan los nudos
 //! del nivel: el entrante se mide como el mayor rectángulo sin nudos pegado a una esquina de la
 //! planta, y las aberturas no se pueden medir.
 
 use serde::Serialize;
 
+use super::entrantes::Firme;
 use super::planta::Planta;
 #[cfg(test)]
 use super::reticula::contiene;
 use super::reticula::{Reticula, MISMA_LINEA};
 use crate::etabs::Sismica;
 
-const ESQUINAS: [(&str, usize, usize); 4] = [
+pub(super) const ESQUINAS: [(&str, usize, usize); 4] = [
     ("x mínima, y mínima", 0, 0),
     ("x máxima, y mínima", 1, 0),
     ("x mínima, y máxima", 0, 1),
@@ -40,12 +41,49 @@ pub struct Entrante {
     /// Xp / Dx e Yp / Dy.
     pub parte_x: f64,
     pub parte_y: f64,
+    /// La envolvente del entrante que más entra: su ancho y su fondo totales si toca una esquina
+    /// de la planta; si está en medio de un lado, su fondo y el mayor entre su ancho y el ala
+    /// contigua más ancha. En m y como parte de la dimensión.
+    pub envolvente_x_m: f64,
+    pub envolvente_y_m: f64,
+    pub envolvente_parte_x: f64,
+    pub envolvente_parte_y: f64,
+    /// Dónde está ese entrante; vacío si la planta no tiene ninguno.
+    pub envolvente_donde: String,
+    /// Lo que están girados los lados de la planta respecto de X, en grados: se mide en sus ejes.
+    pub giro_grados: f64,
+}
+
+/// Lo que dicen las dos medidas de un entrante contra el límite.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Salida {
+    /// La medida firme pasa en las dos direcciones.
+    Hay,
+    /// La envolvente no pasa en alguna dirección: ni con la lectura más amplia hay entrante.
+    NoHay,
+    /// La firme no pasa y la envolvente sí: lo decide quien proyecta.
+    PorDecidir,
 }
 
 impl Entrante {
     /// La menor de las dos partes: hay esquina reentrante si las dos pasan del límite.
     pub(super) fn menor_parte(&self) -> f64 {
         self.parte_x.min(self.parte_y)
+    }
+
+    /// La menor de las dos partes de la envolvente.
+    pub(super) fn menor_envolvente(&self) -> f64 {
+        self.envolvente_parte_x.min(self.envolvente_parte_y)
+    }
+
+    pub(super) fn salida(&self, limite: f64) -> Salida {
+        if self.menor_parte() > limite {
+            Salida::Hay
+        } else if self.menor_envolvente() > limite {
+            Salida::PorDecidir
+        } else {
+            Salida::NoHay
+        }
     }
 }
 
@@ -61,7 +99,7 @@ pub struct Aberturas {
 
 /// El mayor rectángulo sin estorbos pegado a la esquina: el que hace mayor la menor de sus dos
 /// partes, Xp / Dx e Yp / Dy.
-fn mayor_hueco(estorbos: &[[f64; 2]], dimension: [f64; 2]) -> [f64; 2] {
+pub(super) fn mayor_hueco(estorbos: &[[f64; 2]], dimension: [f64; 2]) -> [f64; 2] {
     let mut candidatos: Vec<f64> = estorbos.iter().map(|e| e[0]).collect();
     candidatos.push(dimension[0]);
     let mut mejor = [0.0, 0.0];
@@ -76,43 +114,25 @@ fn mayor_hueco(estorbos: &[[f64; 2]], dimension: [f64; 2]) -> [f64; 2] {
     mejor
 }
 
-/// El entrante que más entra en la planta; `None` si la planta no tiene área.
+/// El entrante que más entra en la planta, con sus dos medidas; `None` si la planta no tiene
+/// área.
 ///
-/// Con los paños se mide en cada esquina cóncava del contorno, esté donde esté: una U o una C
-/// tienen las cuatro esquinas de su caja ocupadas y aun así entran. Sin paños solo quedan los
-/// nudos, y se mide el mayor rectángulo vacío pegado a cada esquina de la caja.
+/// Con los paños se mide sobre la retícula, en los ejes de la planta y con las aberturas
+/// cerradas rellenas (`entrantes`). Sin paños solo quedan los nudos: se mide el mayor
+/// rectángulo vacío pegado a cada esquina de la caja, y no hay envolvente que dar.
 pub(super) fn entrante(planta: &Planta, g: &Sismica) -> Option<Entrante> {
-    let dimension = [planta.x[1] - planta.x[0], planta.y[1] - planta.y[0]];
+    let reticula = Reticula::de(planta, g).map(|r| r.rellena());
+    let dimension = match &reticula {
+        Some(r) => r.dimension(),
+        None => [planta.x[1] - planta.x[0], planta.y[1] - planta.y[0]],
+    };
     if dimension.iter().any(|d| *d <= MISMA_LINEA) {
         return None;
     }
-    let de = |esquina: &'static str, en: [f64; 2], [xp, yp]: [f64; 2]| Entrante {
-        esquina,
-        en_x_m: en[0],
-        en_y_m: en[1],
-        proyeccion_x_m: xp,
-        proyeccion_y_m: yp,
-        dimension_x_m: dimension[0],
-        dimension_y_m: dimension[1],
-        parte_x: xp / dimension[0],
-        parte_y: yp / dimension[1],
-    };
-    let candidatos: Vec<Entrante> = match Reticula::de(planta, g) {
-        Some(reticula) => {
-            let concavas = reticula.concavas().into_iter();
-            let mut medidos: Vec<Entrante> = concavas
-                .map(|(en, [sx, sy], proyecciones)| {
-                    let hacia = |(_, en_x, en_y): &&(&str, usize, usize)| {
-                        (*en_x == 1) == (sx > 0) && (*en_y == 1) == (sy > 0)
-                    };
-                    let nombre = ESQUINAS.iter().find(hacia).map_or(ESQUINAS[0].0, |e| e.0);
-                    de(nombre, en, proyecciones)
-                })
-                .collect();
-            if medidos.is_empty() {
-                medidos.push(de(ESQUINAS[0].0, [planta.x[0], planta.y[0]], [0.0, 0.0]));
-            }
-            medidos
+    let firmes: Vec<Firme> = match &reticula {
+        Some(r) => {
+            let en_el_modelo = |(nombre, en, medida): Firme| (nombre, r.en_el_modelo(en), medida);
+            r.firmes().into_iter().map(en_el_modelo).collect()
         }
         None => ESQUINAS
             .iter()
@@ -122,21 +142,43 @@ pub(super) fn entrante(planta: &Planta, g: &Sismica) -> Option<Entrante> {
                 let estorbos: Vec<[f64; 2]> = puntos
                     .map(|p| [(p.x - esquina[0]).abs(), (p.y - esquina[1]).abs()])
                     .collect();
-                de(nombre, esquina, mayor_hueco(&estorbos, dimension))
+                (*nombre, esquina, mayor_hueco(&estorbos, dimension))
             })
             .collect(),
     };
-    // El primero de los que más entran: así una planta sin entrante da su primera esquina.
-    let mut peor: Option<Entrante> = None;
-    for hallado in candidatos {
-        if peor
+    let parte = |medida: &[f64; 2]| (medida[0] / dimension[0]).min(medida[1] / dimension[1]);
+    // La primera de las que más entran: así una planta sin entrante da su primera esquina.
+    let mut firme: Option<Firme> = None;
+    for hallada in firmes {
+        if firme
             .as_ref()
-            .is_none_or(|p| hallado.menor_parte() > p.menor_parte())
+            .is_none_or(|f| parte(&hallada.2) > parte(&f.2))
         {
-            peor = Some(hallado);
+            firme = Some(hallada);
         }
     }
-    peor
+    let (esquina, en, [xp, yp]) = firme?;
+    let envolvente = reticula.as_ref().and_then(Reticula::envolvente);
+    let ([ex, ey], donde) = envolvente.unwrap_or(([0.0, 0.0], String::new()));
+    // Sin cero negativo: un ala que no vuela mide 0, no −0.
+    let limpio = |x: f64| x + 0.0;
+    Some(Entrante {
+        esquina,
+        en_x_m: limpio(en[0]),
+        en_y_m: limpio(en[1]),
+        proyeccion_x_m: limpio(xp),
+        proyeccion_y_m: limpio(yp),
+        dimension_x_m: dimension[0],
+        dimension_y_m: dimension[1],
+        parte_x: limpio(xp / dimension[0]),
+        parte_y: limpio(yp / dimension[1]),
+        envolvente_x_m: limpio(ex),
+        envolvente_y_m: limpio(ey),
+        envolvente_parte_x: limpio(ex / dimension[0]),
+        envolvente_parte_y: limpio(ey / dimension[1]),
+        envolvente_donde: donde,
+        giro_grados: reticula.as_ref().map_or(0.0, |r| r.giro.to_degrees()),
+    })
 }
 
 /// Las aberturas de la losa; `None` si la planta no trae sus paños.
@@ -230,6 +272,7 @@ mod pruebas_de_aberturas {
             de_la_planta: nudos,
             contorno: Vec::new(),
             huecos: Vec::new(),
+            panos_sin_seccion: false,
             panos,
         };
         (planta, g)

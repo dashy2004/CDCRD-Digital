@@ -546,6 +546,17 @@ Lo que solo puede afirmar una persona se declara en `irregularidades`, por su cl
 pide por lo hallado, y cada irregularidad tiene su comprobación: CUMPLE si se permite en la
 categoría de diseño sísmico y NO CUMPLE si está prohibida.
 
+- H-2 con paños da tres salidas. Se mide en los ejes de la planta y con las aberturas cerradas
+  rellenas. La medida **firme** es la mayor entre el mayor rectángulo vacío pegado a cada
+  esquina de la caja y las proyecciones de cada esquina cóncava: si pasa del 20 % en las dos
+  direcciones, HAY. La **envolvente** de cada entrante es su ancho y su fondo totales si toca
+  una esquina de la caja y, si está en medio de un lado, su fondo y el mayor entre su ancho y
+  el ala contigua más ancha: si no pasa en alguna dirección, NO HAY. Entre las dos queda
+  **por decidir**, con las dos medidas y la posición, y entra en las faltas; se cierra
+  declarando `irregularidades.H-2` con su motivo. Un vacío que cruza la planta de lado a lado
+  separa dos losas y no cuenta como entrante.
+- Si «Area Assignments - Section Properties» no nombra ningún paño de un piso, no se sabe
+  cuáles son losa: se avisa y H-3 queda en falta aunque se declare.
 - H-2 y las aberturas de H-3 salen de los paños de «Floor Object Connectivity»; sin ellos, H-2
   se mide con los nudos con viga y las aberturas no se pueden medir.
 - H-4, V-4, H-5 y V-3 salen de «Pier Section Properties»: dónde está cada muro en cada piso.

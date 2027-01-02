@@ -23,13 +23,9 @@ enum Clase {
     Ajeno(String),
 }
 
-/// La clase del paño por su fila de «Area Assignments - Section Properties». Sin esa tabla, o
-/// si no nombra ninguno de los paños, todo paño es piso.
-fn clase_de(g: &Sismica, losa: &Losa) -> Clase {
-    // La tabla de asignaciones solo dice algo de los paños si nombra alguno de ellos: hay
-    // libros que la traen con otros objetos, o con un nombre por piso.
-    let esta = |nombre: &String| !nombre.is_empty() && g.areas.iter().any(|a| a.nombre == *nombre);
-    let los_nombra = g.losas.iter().flatten().any(|l| esta(&l.nombre));
+/// La clase del paño por su fila de «Area Assignments - Section Properties». Si esa tabla no
+/// nombra ningún paño del piso (`los_nombra`), todo paño se toma como piso, y se dice.
+fn clase_de(g: &Sismica, losa: &Losa, los_nombra: bool) -> Clase {
     if !los_nombra || losa.nombre.is_empty() {
         return Clase::Piso;
     }
@@ -57,6 +53,7 @@ pub(super) fn planta_de(g: &Sismica, piso: &str, cota: f64, r: &mut Registro) ->
     let mut panos = Vec::new();
     let mut huecos: Vec<Vec<[f64; 2]>> = Vec::new();
     let mut ajenos: Vec<String> = Vec::new();
+    let mut los_nombra = false;
     // Lo que une unos nudos con otros: cada paño o, sin paños, cada viga del nivel.
     let mut uniones: Vec<Vec<&String>> = Vec::new();
     if g.losas.is_none() {
@@ -67,6 +64,11 @@ pub(super) fn planta_de(g: &Sismica, piso: &str, cota: f64, r: &mut Registro) ->
     }
     let origen = match &g.losas {
         Some(losas) => {
+            // La tabla de asignaciones solo dice algo de los paños del piso si nombra alguno.
+            let del_piso = || losas.iter().filter(|l| normal(&l.piso) == normal(piso));
+            let esta =
+                |l: &&Losa| !l.nombre.is_empty() && g.areas.iter().any(|a| a.nombre == l.nombre);
+            los_nombra = del_piso().any(|l| esta(&l));
             for losa in losas.iter().filter(|l| normal(&l.piso) == normal(piso)) {
                 let vertices: Vec<&String> = losa.puntos.iter().filter(en_la_cota).collect();
                 if vertices.len() < 3 || vertices.len() != losa.puntos.len() {
@@ -74,7 +76,7 @@ pub(super) fn planta_de(g: &Sismica, piso: &str, cota: f64, r: &mut Registro) ->
                     continue;
                 }
                 let de = |nudo: &&String| g.puntos.get(nudo.as_str()).map(|p| [p.x, p.y]);
-                match clase_de(g, losa) {
+                match clase_de(g, losa, los_nombra) {
                     Clase::Piso => {}
                     Clase::Abertura => {
                         huecos.push(vertices.iter().filter_map(de).collect());
@@ -102,6 +104,13 @@ pub(super) fn planta_de(g: &Sismica, piso: &str, cota: f64, r: &mut Registro) ->
             DEDUCIDA
         }
     };
+    if !panos.is_empty() && !los_nombra {
+        r.avisar(format!(
+            "En «{piso}» no se conoce la sección de ningún paño: «Area Assignments - Section \
+             Properties» no nombra ninguno. Se toman todos como losa, y una abertura dibujada \
+             como objeto no se vería: H-3 queda sin comprobar."
+        ));
+    }
     if !ajenos.is_empty() {
         r.avisar(format!(
             "En «{piso}», {} paño(s) de «Floor Object Connectivity» no tienen sección de losa \
@@ -152,6 +161,7 @@ pub(super) fn planta_de(g: &Sismica, piso: &str, cota: f64, r: &mut Registro) ->
             lazos
         },
         huecos,
+        panos_sin_seccion: !panos.is_empty() && !los_nombra,
         panos,
     })
 }

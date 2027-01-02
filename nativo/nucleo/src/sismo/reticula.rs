@@ -12,6 +12,33 @@ pub(super) struct Reticula {
     pub xs: Vec<f64>,
     pub ys: Vec<f64>,
     pub piso: Vec<bool>,
+    /// Lo que están girados los lados de la planta respecto de X, en radianes. La retícula va
+    /// en los ejes de la planta: sus coordenadas son las del modelo giradas eso mismo al revés.
+    pub giro: f64,
+}
+
+/// Giro por debajo del cual la planta se toma como paralela a los ejes, en radianes.
+const SIN_GIRO: f64 = 1e-4;
+
+/// La dirección de los lados de los paños respecto de X, entre −45° y 45°, en radianes: la
+/// media de la de cada lado, pesada por su largo y tomada de cuatro en cuatro cuadrantes.
+fn giro_de(panos: &[Vec<[f64; 2]>]) -> f64 {
+    let (mut seno, mut coseno) = (0.0, 0.0);
+    for pano in panos {
+        for (i, a) in pano.iter().enumerate() {
+            let b = pano[(i + 1) % pano.len()];
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let (largo, cuatro) = (dx.hypot(dy), 4.0 * dy.atan2(dx));
+            seno += largo * cuatro.sin();
+            coseno += largo * cuatro.cos();
+        }
+    }
+    let giro = seno.atan2(coseno) / 4.0;
+    if giro.abs() < SIN_GIRO {
+        0.0
+    } else {
+        giro
+    }
 }
 
 fn lineas(mut valores: Vec<f64>) -> Vec<f64> {
@@ -38,11 +65,26 @@ impl Reticula {
         if planta.panos.is_empty() {
             return None;
         }
+        // Todo se lleva a los ejes de la planta: una planta girada no tiene por eso entrantes.
+        let giro = giro_de(&planta.panos);
+        let (seno, coseno) = giro.sin_cos();
+        let a_sus_ejes = |p: [f64; 2]| {
+            if giro == 0.0 {
+                p
+            } else {
+                [p[0] * coseno + p[1] * seno, p[1] * coseno - p[0] * seno]
+            }
+        };
+        let girados = |lazos: &[Vec<[f64; 2]>]| -> Vec<Vec<[f64; 2]>> {
+            let de_lazo = |lazo: &Vec<[f64; 2]>| lazo.iter().map(|p| a_sus_ejes(*p)).collect();
+            lazos.iter().map(de_lazo).collect()
+        };
+        let (panos, huecos) = (girados(&planta.panos), girados(&planta.huecos));
         let puntos = planta.de_la_planta.iter().filter_map(|n| g.puntos.get(n));
-        let de_losa = puntos.map(|p| (p.x, p.y));
+        let de_losa = puntos.map(|p| a_sus_ejes([p.x, p.y]));
         // Las aberturas dibujadas sobre la losa ponen también sus líneas.
-        let de_huecos = planta.huecos.iter().flatten().map(|p| (p[0], p[1]));
-        let (xs, ys): (Vec<f64>, Vec<f64>) = de_losa.chain(de_huecos).unzip();
+        let de_huecos = huecos.iter().flatten().copied();
+        let (xs, ys): (Vec<f64>, Vec<f64>) = de_losa.chain(de_huecos).map(|p| (p[0], p[1])).unzip();
         let (xs, ys) = (lineas(xs), lineas(ys));
         if xs.len() < 2 || ys.len() < 2 {
             return None;
@@ -52,13 +94,39 @@ impl Reticula {
             for i in 0..xs.len() - 1 {
                 let centro = [(xs[i] + xs[i + 1]) / 2.0, (ys[j] + ys[j + 1]) / 2.0];
                 let en = |lazos: &[Vec<[f64; 2]>]| lazos.iter().any(|c| contiene(c, centro));
-                piso.push(en(&planta.panos) && !en(&planta.huecos));
+                piso.push(en(&panos) && !en(&huecos));
             }
         }
-        Some(Self { xs, ys, piso })
+        Some(Self { xs, ys, piso, giro })
     }
 
-    fn ancho(&self) -> usize {
+    /// La misma retícula con las aberturas cerradas hechas piso: son de H-3 y no cortan un ala.
+    pub fn rellena(&self) -> Self {
+        let mut piso = self.piso.clone();
+        for (_, abierto, celdas) in self.grupos_vacios() {
+            if !abierto {
+                celdas.into_iter().for_each(|c| piso[c] = true);
+            }
+        }
+        Self {
+            xs: self.xs.clone(),
+            ys: self.ys.clone(),
+            piso,
+            giro: self.giro,
+        }
+    }
+
+    /// Un punto de la retícula en las coordenadas del modelo.
+    pub fn en_el_modelo(&self, p: [f64; 2]) -> [f64; 2] {
+        let (seno, coseno) = self.giro.sin_cos();
+        if self.giro == 0.0 {
+            p
+        } else {
+            [p[0] * coseno - p[1] * seno, p[0] * seno + p[1] * coseno]
+        }
+    }
+
+    pub fn ancho(&self) -> usize {
         self.xs.len() - 1
     }
 
@@ -93,7 +161,7 @@ impl Reticula {
     }
 
     /// Cada grupo de celdas vacías: su área, si toca el borde y sus celdas.
-    fn grupos_vacios(&self) -> Vec<(f64, bool, Vec<usize>)> {
+    pub fn grupos_vacios(&self) -> Vec<(f64, bool, Vec<usize>)> {
         let mut visto = self.piso.clone();
         let mut grupos = Vec::new();
         for inicio in 0..visto.len() {
@@ -119,14 +187,14 @@ impl Reticula {
         grupos
     }
 
-    fn es_piso(&self, i: isize, j: isize) -> bool {
+    pub fn es_piso(&self, i: isize, j: isize) -> bool {
         let (ancho, alto) = (self.ancho() as isize, self.ys.len() as isize - 1);
         let dentro = i >= 0 && j >= 0 && i < ancho && j < alto;
         dentro && self.piso[(j * ancho + i) as usize]
     }
 
     /// Lo que mide el piso seguido desde una celda, en el sentido del paso.
-    fn tramo(&self, (mut i, mut j): (isize, isize), (di, dj): (isize, isize)) -> f64 {
+    pub fn tramo(&self, (mut i, mut j): (isize, isize), (di, dj): (isize, isize)) -> f64 {
         let mut largo = 0.0;
         while self.es_piso(i, j) {
             let (a, b) = (i as usize, j as usize);
@@ -143,8 +211,9 @@ impl Reticula {
     /// Las esquinas cóncavas de la planta: dónde están, hacia dónde se abre el vacío y las dos
     /// proyecciones que deja el piso más allá de la esquina, Xp e Yp.
     ///
-    /// En cada dirección el piso sigue a los dos lados de la esquina; la proyección es el lado
-    /// menor: el ala que vuela, no el cuerpo del que sale (Tabla 12 y Figura 11).
+    /// En cada dirección la proyección es la menor entre lo que mide el piso frente al vacío y
+    /// lo que mide el ala que lo bordea: el ala que vuela, no el cuerpo del que sale (Tabla 12
+    /// y Figura 11).
     pub fn concavas(&self) -> Vec<([f64; 2], [isize; 2], [f64; 2])> {
         // Las esquinas de una abertura cerrada no son entrantes: esas las mide H-3.
         let mut cerrada = vec![false; self.piso.len()];
@@ -175,15 +244,9 @@ impl Reticula {
                 let (del_vacio_x, del_otro_x) = (lado(sx, i), lado(-sx, i));
                 let (del_vacio_y, del_otro_y) = (lado(sy, j), lado(-sy, j));
                 let hacia_el_vacio_x = self.tramo((del_vacio_x, del_otro_y), (sx, 0));
-                let al_otro_lado_x = [del_vacio_y, del_otro_y]
-                    .map(|fila| self.tramo((del_otro_x, fila), (-sx, 0)))
-                    .into_iter()
-                    .fold(0.0, f64::max);
+                let al_otro_lado_x = self.tramo((del_otro_x, del_vacio_y), (-sx, 0));
                 let hacia_el_vacio_y = self.tramo((del_otro_x, del_vacio_y), (0, sy));
-                let al_otro_lado_y = [del_vacio_x, del_otro_x]
-                    .map(|columna| self.tramo((columna, del_otro_y), (0, -sy)))
-                    .into_iter()
-                    .fold(0.0, f64::max);
+                let al_otro_lado_y = self.tramo((del_vacio_x, del_otro_y), (0, -sy));
                 halladas.push((
                     [self.xs[i as usize], self.ys[j as usize]],
                     [sx, sy],

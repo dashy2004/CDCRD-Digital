@@ -253,7 +253,7 @@ fn la_irregularidad_extrema_en_las_dos_direcciones_pide_rho_1_3() {
 fn con_los_panos_de_floor_object_connectivity_da_lo_mismo() {
     let con_panos = |g: &mut Sismica| {
         let pano = |piso: &str, z: f64, columnas: [&str; 4]| Losa {
-            nombre: String::new(),
+            nombre: format!("losa de {piso}"),
             piso: piso.to_owned(),
             puntos: columnas.iter().map(|c| format!("{c}{z}")).collect(),
         };
@@ -264,8 +264,35 @@ fn con_los_panos_de_floor_object_connectivity_da_lo_mismo() {
             pano("N3", 12.0, ["E", "G", "H", "F"]),
             pano("Cubierta", 16.0, completa),
         ]);
+        // Con su sección: sin ella no se sabría cuáles son losa, y H-3 quedaría en falta.
+        for piso in ["N1", "N2", "N3", "Cubierta"] {
+            g.areas.push(crate::etabs::AreaAsignada {
+                nombre: format!("losa de {piso}"),
+                piso: piso.to_owned(),
+                seccion: "Losa 20".to_owned(),
+                tipo: "Slab".to_owned(),
+            });
+        }
         g.vigas.clear();
     };
+    // Los mismos paños sin «Area Assignments»: H-3 queda en falta aunque esté declarada.
+    let sin_seccion = |g: &mut Sismica| {
+        con_panos(g);
+        g.areas.clear();
+    };
+    let s = calcular_con_sismica(|_| {}, |_| {}, sin_seccion).unwrap();
+    assert_eq!(s.estado, INCOMPLETO);
+    let falta = s
+        .faltas
+        .iter()
+        .find(|f| f.dato.starts_with("H-3"))
+        .expect("falta");
+    assert!(falta.falta.contains("no nombra ningún paño"), "{falta:?}");
+    assert!(!falta.lo_daria.contains("irregularidades.H-3"), "{falta:?}");
+    assert!(s
+        .avisos
+        .iter()
+        .any(|a| a.contains("no se conoce la sección de ningún paño")));
     let s = calcular_con_sismica(|_| {}, |_| {}, con_panos).unwrap();
     assert_eq!(s.estado, COMPLETO, "{:?}", s.faltas);
     assert!(s.giro_y_derivas.plantas[0]

@@ -49,7 +49,7 @@ pub(super) fn mayor_que(
         nivel: nivel.to_owned(),
         direccion,
         que,
-        medido,
+        medido: medido + 0.0,
         limite,
         unidad,
         pasa: medido > limite,
@@ -68,7 +68,7 @@ pub(super) fn menor_que(
         nivel: nivel.to_owned(),
         direccion,
         que,
-        medido,
+        medido: medido + 0.0,
         limite,
         unidad: "",
         pasa: medido < limite,
@@ -99,6 +99,9 @@ pub struct Irregularidad {
     pub falta: Option<String>,
     /// El motivo de lo declarado en el proyecto, si entró en el resultado.
     pub declarado: Option<String>,
+    /// Si lo que falta solo lo dan las tablas: declararla no la cierra.
+    #[serde(skip)]
+    pub(super) solo_con_tablas: bool,
     pub cita: Cita,
 }
 
@@ -149,6 +152,7 @@ impl Fila {
             tablas_de_etabs: tablas.to_owned(),
             falta: None,
             declarado: None,
+            solo_con_tablas: false,
             cita: self.cita,
         }
     }
@@ -305,10 +309,14 @@ impl Irregularidades {
                 let _: Option<()> = r.falta(
                     &format!("{}, {}", i.id, i.nombre),
                     i.falta.clone().unwrap_or_default(),
-                    &format!(
-                        "{}; o «irregularidades.{}» en el proyecto, con «hay» y su «motivo»",
-                        i.tablas_de_etabs, i.id
-                    ),
+                    &if i.solo_con_tablas {
+                        i.tablas_de_etabs.clone()
+                    } else {
+                        format!(
+                            "{}; o «irregularidades.{}» en el proyecto, con «hay» y su «motivo»",
+                            i.tablas_de_etabs, i.id
+                        )
+                    },
                 );
             }
         }

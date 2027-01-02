@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use serde_json::Value;
 
 use super::giro::{Giro, CIT_EXTREMO, CIT_IRREGULAR};
-use super::huella::{self, Aberturas, Entrante};
+use super::huella::{self, Aberturas};
 use super::irreg_desfase::Contexto;
 use super::irregularidades::{mayor_que, Fila, Irregularidad, HAY, NO_HAY, SIN_COMPROBAR};
 use super::muros::{desvio, PARALELO_GRADOS};
@@ -17,12 +17,12 @@ use crate::etabs::Barra;
 const CAPA_MAQUINA: &str =
     include_str!("../../../../datos/machine/irregularidades_horizontales.json");
 const H1: Fila = fila("H-1", "irregularidad torsional en planta");
-const H2: Fila = fila("H-2", "esquina reentrante");
+pub(super) const H2: Fila = fila("H-2", "esquina reentrante");
 const H3: Fila = fila("H-3", "discontinuidad del diafragma");
 const H5: Fila = fila("H-5", "sistema no paralelo");
 const TABLAS_DEL_GIRO: &str =
     "«Joint Displacements» de los casos estáticos y del de torsión, «Story Forces»";
-const TABLAS_DE_PLANTA: &str = "«Floor Object Connectivity»; sin ella, «Point Object Connectivity» y «Beam Object Connectivity»";
+pub(super) const TABLAS_DE_PLANTA: &str = "«Floor Object Connectivity»; sin ella, «Point Object Connectivity» y «Beam Object Connectivity»";
 const PANOS: &str = "«Floor Object Connectivity»";
 
 pub(super) const fn fila(id: &'static str, nombre: &'static str) -> Fila {
@@ -68,61 +68,9 @@ fn limites(f: &Fila, c: &Contexto) -> Result<&'static Limites, Box<Irregularidad
     })
 }
 
-/// H-2: las dos proyecciones más allá de la esquina pasan del 20 % de la dimensión.
-pub(super) fn h2(c: &Contexto, r: &mut Registro) -> (Irregularidad, Vec<(String, Entrante)>) {
-    let (Some(geo), Ok(limites)) = (c.geo, limites(&H2, c)) else {
-        let falta = "no se conoce la planta de ningún nivel con losa";
-        return (
-            H2.sin_comprobar(c.categoria, falta, TABLAS_DE_PLANTA),
-            Vec::new(),
-        );
-    };
-    let entrantes: Vec<(String, Entrante)> = geo
-        .plantas
-        .iter()
-        .filter_map(|p| Some((p.piso.clone(), huella::entrante(p, c.g)?)))
-        .collect();
-    let medidas = entrantes.iter().map(|(piso, x)| {
-        let que = format!(
-            "menor de Xp/Dx = {}/{} = {:.4} e Yp/Dy = {}/{} = {:.4}, en la esquina de {}",
-            n(x.proyeccion_x_m),
-            n(x.dimension_x_m),
-            x.parte_x,
-            n(x.proyeccion_y_m),
-            n(x.dimension_y_m),
-            x.parte_y,
-            x.esquina
-        );
-        mayor_que((piso, ""), que, x.menor_parte(), limites.proyeccion, "")
-    });
-    let mut resultado = H2.medida(c.categoria, medidas.collect(), TABLAS_DE_PLANTA);
-    let deducida = geo.plantas.iter().any(|p| p.origen.starts_with("deducida"));
-    let origen = if deducida {
-        " La planta se dedujo de los nudos con viga, no de los paños: un voladizo de losa sin \
-         vigas no se ve."
-    } else {
-        ""
-    };
-    resultado.detalle = match resultado.la_que_rige() {
-        Some(m) if m.pasa => format!(
-            "HAY esquina reentrante en «{}»: {}; las dos proyecciones pasan del {:.0} % de la \
-             dimensión de la planta.{origen}",
-            m.nivel,
-            m.que,
-            100.0 * m.limite
-        ),
-        Some(m) => format!(
-            "NO HAY esquina reentrante. La que más entra está en «{}»: {}; no pasan las dos del \
-             {:.0} %.{origen}",
-            m.nivel,
-            m.que,
-            100.0 * m.limite
-        ),
-        None => "NO HAY esquina reentrante: ninguna planta tiene entrante.".to_owned(),
-    };
-    resultado.avisar_de_lo_cercano(r);
-    let resultado = resultado.con_lo_declarado(c.p.irregularidades.get("H-2"), r);
-    (resultado, entrantes)
+/// El límite de las proyecciones de H-2, de la capa máquina.
+pub(super) fn limite_de_proyeccion(c: &Contexto) -> Result<f64, Box<Irregularidad>> {
+    limites(&H2, c).map(|l| l.proyeccion)
 }
 
 /// H-3: una abertura de más del 25 % del área bruta, o un cambio de más del 50 % en la rigidez
@@ -202,6 +150,28 @@ pub(super) fn h3(c: &Contexto, r: &mut Registro) -> (Irregularidad, Vec<(String,
                     .trim_start_matches("NO SE PUDO COMPROBAR la discontinuidad del diafragma. ")
             );
         }
+    }
+    // Sin la sección de los paños no se sabe cuáles son losa y cuáles una abertura dibujada
+    // como objeto: ni lo medido ni lo declarado cierran H-3.
+    let sin_seccion: Vec<String> = plantas
+        .iter()
+        .filter(|p| p.panos_sin_seccion)
+        .map(|p| format!("«{}»", p.piso))
+        .collect();
+    if !sin_seccion.is_empty() && resultado.estado != HAY {
+        let falta = format!(
+            "«Area Assignments - Section Properties» no nombra ningún paño de {}: no se sabe \
+             cuáles son losa y cuáles una abertura dibujada como objeto. Declarar \
+             «irregularidades.H-3» no lo suple: hace falta esa tabla con el nombre de cada paño",
+            sin_seccion.join(", ")
+        );
+        resultado.detalle =
+            format!("NO SE PUDO COMPROBAR la discontinuidad del diafragma: {falta}.");
+        resultado.estado = SIN_COMPROBAR;
+        resultado.falta = Some(falta);
+        resultado.solo_con_tablas = true;
+        resultado.tablas_de_etabs =
+            "«Area Assignments - Section Properties», con el nombre de cada paño".to_owned();
     }
     (resultado, aberturas)
 }

@@ -39,6 +39,7 @@ mod direccion;
 mod entrada;
 mod entrada_comprobar;
 mod entrada_irregular;
+mod entrantes;
 mod escala;
 mod espectral;
 mod etapa2;
@@ -52,6 +53,7 @@ mod giro_resumen;
 mod huella;
 mod irreg_altura;
 mod irreg_desfase;
+mod irreg_entrante;
 mod irreg_planta;
 mod irregularidades;
 mod limite;
@@ -94,6 +96,8 @@ mod pruebas_derivas;
 #[cfg(test)]
 mod pruebas_derivas_faltas;
 #[cfg(test)]
+mod pruebas_entrantes;
+#[cfg(test)]
 mod pruebas_faltas;
 #[cfg(test)]
 mod pruebas_giro;
@@ -123,8 +127,6 @@ mod pruebas_techo;
 mod pruebas_tercera;
 #[cfg(test)]
 mod pruebas_verticales;
-
-use std::path::Path;
 
 use serde::Serialize;
 use serde_json::Value;
@@ -160,7 +162,8 @@ pub use periodo::{ModoParecido, Periodo, PeriodoDeDireccion, SinLoDeclarado};
 pub use peso::{CasoDePeso, Nivel, Peso};
 pub use planta::Planta;
 pub use publico::{
-    calcular_proyecto, filas_de_la_tabla_16, filas_de_la_tabla_19, sistemas_de_la_tabla_11, Opcion,
+    calcular_archivo, calcular_proyecto, filas_de_la_tabla_16, filas_de_la_tabla_19,
+    sistemas_de_la_tabla_11, Opcion,
 };
 pub use rigidez::RigidezDePiso;
 pub use sin_losa::Dimension;
@@ -249,20 +252,6 @@ impl Salida {
     /// Si alguna comprobación contra el Código no cumple.
     pub fn no_cumple(&self) -> bool {
         self.comprobaciones.iter().any(|c| c.veredicto == NO_CUMPLE)
-    }
-}
-
-/// Lee el proyecto y su libro de ETABS, y calcula.
-pub fn calcular_archivo(ruta: &Path) -> Resultado<Salida> {
-    let texto = std::fs::read_to_string(ruta).map_err(|e| ErrorNucleo::archivo(ruta, e))?;
-    let proyecto = Proyecto::de_texto(&texto).map_err(|e| ErrorNucleo::formato(ruta, e))?;
-    let carpeta = ruta.parent().unwrap_or(Path::new(""));
-    match calcular_proyecto(&proyecto, carpeta) {
-        Ok((salida, _)) => Ok(salida),
-        Err(ErrorNucleo::Entrada(e)) if e.starts_with("falta «etabs_xlsx»") => {
-            Err(ErrorNucleo::formato(ruta, e))
-        }
-        Err(otro) => Err(otro),
     }
 }
 

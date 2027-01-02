@@ -319,3 +319,82 @@ fn sin_declarar_nada_lo_que_no_se_mide_se_cuenta_y_no_da_completo() {
     assert_eq!(base.estado, COMPLETO, "{:?}", base.faltas);
     assert!(base.irregularidades.recuento.sin_comprobar.is_empty());
 }
+
+/// N2 en C: el cuerpo de 40 × 20 y dos alas de 20 × 2 en x de 40 a 60, abajo y arriba. Entre
+/// ellas queda un entrante de 20 × 16 en medio del lado de x = 60.
+fn con_planta_en_c(g: &mut Sismica) {
+    let nuevos = [
+        ("P1", 60.0, 2.0),
+        ("P2", 40.0, 2.0),
+        ("P3", 40.0, 18.0),
+        ("P4", 60.0, 18.0),
+    ];
+    for (nombre, x, y) in nuevos {
+        let piso = "N2".to_owned();
+        g.puntos
+            .insert(nombre.to_owned(), Punto { x, y, z: 8.0, piso });
+    }
+    let completa = ["A", "C", "D", "B"];
+    let mut losas = vec![
+        pano("N1", 4.0, completa),
+        pano("N2", 8.0, ["A", "G", "H", "B"]),
+        pano("N3", 12.0, ["E", "G", "H", "F"]),
+        pano("Cubierta", 16.0, completa),
+    ];
+    let ala = |puntos: [String; 4]| {
+        let mut suya = pano("N2", 8.0, completa);
+        suya.puntos = puntos.to_vec();
+        suya
+    };
+    let de = |nombre: &str| nombre.to_owned();
+    losas.push(ala([nudo("G", 8.0), nudo("C", 8.0), de("P1"), de("P2")]));
+    losas.push(ala([de("P3"), de("P4"), nudo("D", 8.0), nudo("H", 8.0)]));
+    g.losas = Some(losas);
+}
+
+#[test]
+fn un_entrante_entre_alas_estrechas_queda_por_decidir_y_lo_cierra_lo_declarado() {
+    // Alas de 2 m de 20, el 10 %: la esquina cóncava no pasa. El entrante mide 20 m de 60,
+    // 0.3333, y 16 m de 20, 0.80: la envolvente sí. Ni «hay» ni «no hay».
+    let s = calcular_con_sismica(sin_declarar(&["H-2"]), |_| {}, con_planta_en_c).unwrap();
+    let h2 = de(&s, "H-2");
+    assert_eq!(h2.estado, SIN_COMPROBAR);
+    assert!(
+        h2.detalle
+            .starts_with("HAY QUE DECIDIR si hay esquina reentrante: en «N2»"),
+        "{}",
+        h2.detalle
+    );
+    assert!(
+        h2.detalle.contains("0.3333") && h2.detalle.contains("0.8000"),
+        "{}",
+        h2.detalle
+    );
+    assert!(
+        h2.detalle.contains("en el lado de x máxima"),
+        "{}",
+        h2.detalle
+    );
+    assert_eq!(s.estado, INCOMPLETO);
+    let falta = s
+        .faltas
+        .iter()
+        .find(|f| f.dato.starts_with("H-2"))
+        .expect("falta");
+    assert!(falta.lo_daria.contains("irregularidades.H-2"), "{falta:?}");
+    // Declarada, queda como se declara y las dos medidas siguen a la vista.
+    let declarada = |p: &mut Value| {
+        p["irregularidades"]["H-2"] = json!({"hay": false, "motivo": "se revisó el entrante"});
+    };
+    let s = calcular_con_sismica(declarada, |_| {}, con_planta_en_c).unwrap();
+    let h2 = de(&s, "H-2");
+    assert_eq!(h2.estado, NO_HAY);
+    assert!(
+        h2.detalle
+            .contains("por lo declarado en lo que quedó por decidir"),
+        "{}",
+        h2.detalle
+    );
+    assert!(h2.detalle.contains("0.3333"), "{}", h2.detalle);
+    assert!(!s.faltas.iter().any(|f| f.dato.starts_with("H-2")));
+}

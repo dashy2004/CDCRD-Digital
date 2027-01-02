@@ -127,3 +127,17 @@ pub fn calcular_proyecto(proyecto: &Proyecto, carpeta: &Path) -> Resultado<(Sali
         .extend(del_libro.map(|a| format!("Libro de ETABS: {a}")));
     Ok((salida, lectura.etabs))
 }
+
+/// Lee el proyecto y su libro de ETABS, y calcula.
+pub fn calcular_archivo(ruta: &Path) -> Resultado<Salida> {
+    let texto = std::fs::read_to_string(ruta).map_err(|e| ErrorNucleo::archivo(ruta, e))?;
+    let proyecto = Proyecto::de_texto(&texto).map_err(|e| ErrorNucleo::formato(ruta, e))?;
+    let carpeta = ruta.parent().unwrap_or(Path::new(""));
+    match calcular_proyecto(&proyecto, carpeta) {
+        Ok((salida, _)) => Ok(salida),
+        Err(ErrorNucleo::Entrada(e)) if e.starts_with("falta «etabs_xlsx»") => {
+            Err(ErrorNucleo::formato(ruta, e))
+        }
+        Err(otro) => Err(otro),
+    }
+}

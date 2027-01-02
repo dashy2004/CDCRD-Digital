@@ -53,10 +53,10 @@ fn los_seis_entrantes_de_siempre_se_miden_en_su_esquina_concava() {
     // L: 20 × 10 sin la esquina de 8 × 4. Xp = 8 de 20, 0.40; Yp = 4 de 10, 0.40.
     let en_l = [([0.0, 20.0], [0.0, 6.0]), ([0.0, 12.0], [6.0, 10.0])];
     assert_eq!(partes(&en_l), [0.4, 0.4]);
-    // T: barra de 20 × 4 arriba y alma de 4 × 6 en el centro. A cada lado del alma la barra
-    // vuela 8 m de 20, 0.40; la barra sube 4 m de 10 sobre la esquina, 0.40.
+    // T: barra de 20 × 4 arriba y alma de 4 × 6 en el centro. A cada lado del alma queda un
+    // rectángulo vacío de 8 × 6: 8 m de 20, 0.40, y 6 m de 10, 0.60.
     let en_t = [([0.0, 20.0], [6.0, 10.0]), ([8.0, 12.0], [0.0, 6.0])];
-    assert_eq!(partes(&en_t), [0.4, 0.4]);
+    assert_eq!(partes(&en_t), [0.4, 0.6]);
     // Cruz de 12 × 12 con brazos de 4 m: cada brazo sale 4 m de 12, 0.3333, en las dos.
     let en_cruz = [
         ([0.0, 12.0], [4.0, 8.0]),
@@ -86,15 +86,15 @@ fn los_seis_entrantes_de_siempre_se_miden_en_su_esquina_concava() {
         ([5.0, 10.0], [14.0, 20.0]),
     ];
     assert_eq!(partes(&en_c), [0.5, 0.3]);
-    // Escalonada: 20 × 4, encima 12 × 4 y encima 6 × 4. En el primer escalón, Xp = 8 de 20,
-    // 0.40, e Yp = 4 de 12, 0.3333.
+    // Escalonada: 20 × 4, encima 12 × 4 y encima 6 × 4. En la esquina queda un rectángulo
+    // vacío de 8 × 8: 8 m de 20, 0.40, y 8 m de 12, 0.6667.
     let escalonada = [
         ([0.0, 20.0], [0.0, 4.0]),
         ([0.0, 12.0], [4.0, 8.0]),
         ([0.0, 6.0], [8.0, 12.0]),
     ];
     let [x, y] = partes(&escalonada);
-    assert!((x - 0.4).abs() < 1e-12 && (y - 1.0 / 3.0).abs() < 1e-12);
+    assert!((x - 0.4).abs() < 1e-12 && (y - 2.0 / 3.0).abs() < 1e-12);
 }
 
 #[test]

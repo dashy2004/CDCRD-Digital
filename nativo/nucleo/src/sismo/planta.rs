@@ -55,6 +55,9 @@ pub struct Planta {
     /// Contorno de cada paño que es abertura: un objeto sin sección de losa dibujado sobre ella.
     #[serde(skip)]
     pub(super) huecos: Vec<Vec<[f64; 2]>>,
+    /// Si tiene paños y «Area Assignments» no nombra ninguno: no se sabe cuáles son losa.
+    #[serde(skip)]
+    pub(super) panos_sin_seccion: bool,
     /// Contorno de cada paño; vacío si la planta se dedujo de las vigas.
     #[serde(skip)]
     pub(super) panos: Vec<Vec<[f64; 2]>>,
@@ -198,6 +201,7 @@ impl<'a> Geometria<'a> {
             de_la_planta: nudos,
             contorno: Vec::new(),
             huecos: Vec::new(),
+            panos_sin_seccion: false,
             panos: Vec::new(),
         });
         Some(Self {
