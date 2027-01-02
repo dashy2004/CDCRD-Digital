@@ -286,8 +286,9 @@ Con pocos datos del proyecto y el libro de tablas de ETABS calcula, con el CDCRD
 Título 2, edición de julio de 2026): el peso sísmico W, el período aproximado Ta, su límite
 Cu·Ta y el período usado en cada dirección, Cs con sus mínimos, el cortante en la base, su
 reparto por niveles con el cortante de piso y el vuelco, el factor de escala del análisis
-espectral y los factores de las combinaciones con sismo. Termina con 0 si el cálculo queda
-COMPLETO y con 1 si falta algún dato.
+espectral, los factores de las combinaciones con sismo, el giro de la planta (CIT y Ax) y las
+derivas de diseño por columna. Termina con 0 si el cálculo queda COMPLETO y todo lo comprobado
+cumple, y con 1 si falta algún dato o algo NO CUMPLE.
 
 ```json
 {
@@ -302,7 +303,8 @@ COMPLETO y con 1 si falta algún dato.
     "qx": "EX", "qy": "EY",
     "torsion_accidental": "MT",
     "modal": "Modal"
-  }
+  },
+  "desplazamientos": {"archivos": ["etabs/nudos EX.csv.gz", "etabs/nudos Modal.csv.gz"], "unidad": "m"}
 }
 ```
 
@@ -310,7 +312,9 @@ COMPLETO y con 1 si falta algún dato.
 - `categoria_de_riesgo`: I a IV; da Ie (Tabla 3). `sistema`: la clave de la Tabla 11; da R, Ω0 y Cd.
 - `casos`: el papel de cada caso, con las mismas claves que un bloque de `fuentes.json`. Son
   obligatorios `muerta` (las cargas del peso sísmico; `{"caso": "Almacén", "factor": 0.25}` para
-  una fracción), `ex`, `ey` y `modal`. Se comprueba el tipo de cada caso en el libro.
+  una fracción), `ex`, `ey` y `modal`. Se comprueba el tipo de cada caso en el libro. El giro y
+  la torsión accidental de las derivas piden además `qx`, `qy` y `torsion_accidental`, uno solo
+  de cada uno.
 
 Lo opcional que sustituye a un valor medido o deducido va como `{"valor": …, "motivo": "…"}`. Sin
 motivo es un error, y la salida informa el valor medido junto al adoptado:
@@ -321,7 +325,7 @@ motivo es un error, y la salida informa el valor medido junto al adoptado:
 | `hn` | Altura sísmica total, en m | La suma de alturas de «Story Definitions», con un aviso |
 | `cu` | Coeficiente Cu | El de la Tabla 15; con SD1 < 0.2 g no lo hay y queda INCOMPLETO |
 | `redundancia` | ρ, 1.0 o 1.3 | 1.0 en la categoría C (2.10.5.1.1) y 1.3 en las D, E y F (2.10.5.1.2). En las A y B el Código no lo fija: sin declararlo queda INCOMPLETO |
-| `peso_en_la_base` | Peso que cae en el nivel de la base, en kN | La fila de la base de «Mass Summary by Story» |
+| `peso_en_la_base` | Peso que cae en el nivel de la base, en kN | La fila «Base» de «Mass Summary by Story» |
 
 Otras claves opcionales:
 
@@ -331,36 +335,125 @@ Otras claves opcionales:
 - `niveles`: los niveles que reciben fuerza, cada uno con `nombre`, `pisos` (los del modelo cuya
   masa suma) y, si se adopta, `altura_m` con su `motivo`. Sin ella, es nivel cada piso con masa, a
   la elevación del libro. Un piso con masa que quede fuera es un error.
-- `sa_igual_a_sds`: toma Sa = SDS, que 2.10.8.1.2 permite, en vez de leer el espectro en el
-  período. Solo cambia el resultado en la rampa inicial (T < T0) y pasado Ts.
+- `sa_igual_a_sds`: toma Sa = SDS para cualquier período, que 2.10.8.1.2 permite.
+- `usar_la_rampa`, con `motivo`: usa la rama ascendente del espectro cuando T < T0.
+- `muertas_que_restan` y `pisos_sin_masa`, con `nombres` y `motivo`: los casos de carga muerta
+  cuya reacción es de signo contrario y se acepta que reste, y los pisos sin fila de masa que se
+  acepta que no pesen.
+- `desplazamientos`: los archivos `.csv` o `.csv.gz` con la tabla «Joint Displacements» y su
+  `unidad` de longitud, cuando no va en el libro.
+- `diafragma_rigido`, con `motivo`: deja usar las tablas «Max Over Avg» de ETABS para el giro si
+  no hay desplazamientos de los nudos.
+- `tabla_19`: la fila de la Tabla 19 (`hasta_4_niveles_sin_muros`, `mamposteria_en_voladizo`,
+  `muros_de_ductilidad_limitada` o `demas`, que es la que se toma sin declararla).
+  `dos_lineas_de_resistencia`: `true` o `false`; hace falta cuando el límite pasa de 0.010·hpx
+  en las categorías D, E y F (2.10.11.2).
+
+Un número que no puede ser (una altura de 1e300, una masa negativa, una participación modal mayor
+que 1) es un error que nombra el dato. Los topes son físicos y amplios, no del Código. Una clave
+repetida en el `proyecto.json` también es un error.
 
 `sismo.json` trae el estado, la edición del Código, de qué modelo salió, lo que falta (`faltas`,
-con la tabla que lo daría), los avisos, lo adoptado, y cada resultado con sus `pasos`: fórmula,
-números, numeral y página del PDF (la impresa más 3). Lo de cada dirección está en `direcciones`.
-Además corre con esos números los verificadores `cortante-dinamico` y `masa-modal`.
+con la tabla que lo daría), los avisos, lo adoptado, las `comprobaciones` con su veredicto
+(CUMPLE o NO CUMPLE) y cada resultado con sus `pasos`: fórmula, números, numeral y página del PDF
+(la impresa más 3). Lo de cada dirección está en `direcciones`, y el giro y las derivas, en
+`giro_y_derivas`. Además corre con esos números los verificadores `cortante-dinamico` y
+`masa-modal`.
 
 Cómo se decide lo que el Código deja abierto:
 
 - El período de cada dirección es el del modo que más masa mueve en ella, sin pasar de Cu·Ta
-  (2.10.8.2.1.6). Si ese modo mueve menos de la mitad de la masa, se avisa.
+  (2.10.8.2.1.6). Si ese modo mueve menos de la mitad de la masa, se avisa. Si otro modo mueve al
+  menos el 90 % de lo que mueve él, se dan los dos y se usa el que da más cortante.
+- Por debajo de T0, el cortante estático se calcula con la meseta, Sa = SDS, y no con la rama
+  ascendente de la ecuación 11. **Es una decisión del programa hacia el lado seguro, no una
+  exigencia del Código**: la salida lo dice, con el valor de la ecuación al lado y cuánto cambia.
+  Quien quiera la rampa declara `usar_la_rampa`.
+- Los umbrales de SDS, SD1 y S1 (Tablas 9, 10 y 15, ecuación 24 y 2.10.8.2.1.7) se leen con una
+  holgura de 1e-9: 2/3 × 0.30 es 0.20.
 - W es la suma de las reacciones verticales de los casos `muerta`. El peso de cada nivel es la
-  masa de su piso por la gravedad. Si las dos cuentas difieren más de 0.5 %, se avisa.
+  masa de su piso por la gravedad. Si las dos cuentas difieren más de 0.5 %, se avisa; si más de
+  2 %, el resultado queda INCOMPLETO: falta o sobra un patrón de carga, y el factor de escala
+  hereda la diferencia entera. Olvidar el peso propio deja W en una fracción y la escala en
+  1.000. Una reacción de signo contrario no resta en silencio.
+- Cada fila de «Mass Summary by Story» tiene que ser un piso o «Base», sin mirar mayúsculas. Una
+  fila que no es ninguno, un piso sin fila y un nombre repetido (más de una torre) dejan el
+  resultado INCOMPLETO.
 - El peso del nivel de la base no recibe fuerza. Vb se calcula con W completo, que lo incluye,
-  y se reparte entero entre los niveles; la salida da también lo que valdría sin ese peso.
+  y se reparte entero entre los niveles; la salida da también lo que valdría sin ese peso. Si el
+  caso estático del modelo concuerda con ese otro valor, se explica: no es un fallo.
+- La masa del nivel más alto se pone en la cota del piso. Si sus nudos están a cotas distintas
+  (una cubierta con cumbrera) y el libro trae «Assembled Joint Masses», se usa la cota media
+  pesada con la masa; si no la trae, un aviso da la cota más baja y la más alta y las fuerzas por
+  nivel con cada una. Una altura adoptada en `niveles` manda sobre las dos.
 - El factor de escala, máx(1, Vb/Vt), es solo para fuerzas. Las derivas se escalan solo con
-  S1 ≥ 0.6 g (2.10.8.2.1.7).
-- Las combinaciones del libro que llevan un caso espectral se contrastan con los factores
-  calculados, con 0.5 % de tolerancia. Si lo traen dentro de otra combinación, se abre y los
-  factores se multiplican; de una envolvente se revisa cada combinación que nombra. Las que no
-  se pueden abrir se avisan.
-- Si `hn` o la altura de un nivel se adopta y `hn` no coincide con el nivel más alto, un aviso
-  da las dos cotas y la del piso más alto del modelo: pueden estar medidas desde bases distintas.
+  S1 ≥ 0.6 g (2.10.8.2.1.7). Un caso espectral que da más cortante en la otra dirección que en
+  la suya deja el resultado INCOMPLETO: los casos están cruzados.
+- Pasar del límite de altura de la Tabla 11, una masa modal menor que el 90 % y una deriva mayor
+  que la admisible son comprobaciones con veredicto NO CUMPLE, no avisos.
+- Las combinaciones del libro que llevan un caso espectral se contrastan enteras, con 0.5 % de
+  tolerancia: todas las cargas muertas con un mismo factor, que es el de la 6 (1.2 + 0.2·SDS) o
+  el de la 7 (0.9 − 0.2·SDS) según lleve otras cargas, y el sismo con una dirección al 100 % y la
+  otra al 30 %. Sin Ev solo vale en la 7 y en la 9, para la interfaz entre el suelo y la
+  estructura (2.10.6.3.1, p. 72). Cada desacuerdo lleva su razón, y se avisa si el conjunto no
+  cubre la 6 y la 7 con cada dirección al 100 %. El factor declarado de un caso va dentro del
+  factor esperado. Las anidadas se abren; de una envolvente se revisa cada una que nombra.
 
-Tablas de ETABS que usa: Story Definitions, Base Reactions, Mass Summary by Story, Modal
-Participating Mass Ratios, Load Case Definitions - Summary, Mass Source Definition y Load
-Combination Definitions. Si falta la de masas o la reacción de un caso, dice cuál y qué cálculo se
-queda sin hacer. Todavía no calcula el giro de la planta, las derivas, el diafragma ni las
-irregularidades, y trabaja con un solo libro.
+#### Giro de la planta y derivas
+
+- **Dónde hay piso.** Con «Floor Object Connectivity», la planta de cada nivel es la de sus
+  paños. Sin ella se deduce, y se dice: el nivel tiene losa si algún objeto de área suyo es losa,
+  y hay piso en un nudo si a él llega una viga del nivel a la cota del piso. ETABS parte las
+  columnas en cada piso aunque allí no haya losa.
+- **CIT** (2.10.8.1.13, ecuación 30) con las derivas, y **Ax** (2.10.8.1.14, ecuación 31) con los
+  desplazamientos, entre 1 y 3. Se miden con el caso estático más y menos la torsión accidental,
+  en las esquinas de los dos bordes extremos de la losa de cada nivel: Δmáx es la mayor de las
+  cuatro y Δprom, su promedio con la menor. Al lado va la lectura con el promedio de todos los
+  nudos de cada borde; para clasificar manda la mayor. Las tablas «Max Over Avg» de ETABS
+  promedian todos los puntos del diafragma: solo se usan con `diafragma_rigido`, y solas dejan
+  el giro INCOMPLETO.
+- **Torsión accidental.** La excentricidad con que se hizo el caso de torsión del modelo sale de
+  «Story Forces»: su momento en cada nivel entre la fuerza del caso estático. Si no es el 5 % de
+  la dimensión perpendicular al sismo, el caso se multiplica por el cociente: en el giro, el de
+  cada nivel; en las derivas, que cruzan niveles, el del conjunto. La salida da también el
+  resultado con el caso tal como está.
+- **Cerca de un límite** (a menos del 2 % de 1.20 o de 1.40) la salida da cuatro cifras y avisa
+  de que el resultado cambia de lado con una diferencia muy pequeña.
+- **Derivas de diseño**, δ = Cd·δe/Ie (ecuación 32), por columna y entre nudos con piso. Un tramo
+  que atraviesa un nivel sin losa sigue hasta la losa siguiente o la cima. Si dentro del tramo
+  cambia la sección sin que haya piso (acaba la columna de hormigón y sigue un poste), se dan los
+  dos finales y manda el mayor. El tramo que arranca en la base se mide desde el terreno.
+- δe se combina **modo a modo** (CQC o SRSS, como corrió el caso) con «Response Spectrum Modal
+  Info» y los desplazamientos modales de «Joint Displacements». La unidad de las formas modales
+  se mide: el cortante en la base combinado de las reacciones modales tiene que ser el del caso,
+  salvo una potencia de diez. Las amplitudes se llevan al espectro de diseño del cálculo. La
+  salida dice cuánto difiere el CQC propio del caso espectral del libro.
+- La torsión accidental entra una sola vez, por el mayor de dos caminos: la deriva del caso de
+  torsión, por la proporción entre el desplazamiento espectral y el estático del nudo de arriba;
+  o, si el caso espectral de ETABS lleva su propia excentricidad, lo que sus desplazamientos
+  pasan del CQC sin torsión, llevado al 5 %. Con H-1, esa parte se multiplica por Ax.
+- Sin H-1, 2.10.8.1.18 permite medir entre centros de masa; aquí se mide siempre en todas las
+  columnas, que incluyen los bordes (2.10.8.1.19), y se dice.
+
+Tablas de ETABS que usa. Con el modelo analizado, en *Display > Show Tables*, con todos los casos
+y todos los modos:
+
+| Para | Tablas |
+|---|---|
+| Cortante, reparto, escala y combinaciones | Story Definitions, Base Reactions (con los modos del caso modal), Mass Summary by Story, Modal Participating Mass Ratios, Load Case Definitions - Summary, Mass Source Definition, Load Combination Definitions |
+| Planta de cada nivel | Point Object Connectivity, Beam Object Connectivity, Area Assignments - Section Properties; mejor, Floor Object Connectivity |
+| Giro | Joint Displacements de los casos estáticos y del de torsión; Story Forces |
+| Derivas | Column Object Connectivity, Frame Assignments - Section Properties, Load Case Definitions - Response Spectrum, Response Spectrum Modal Info, Joint Displacements del caso modal (todos los modos) y de los espectrales |
+| Cota de una cubierta inclinada | Assembled Joint Masses |
+
+La tabla que falta deja INCOMPLETO solo lo que depende de ella, y la salida dice cuál es.
+«Joint Displacements» puede ir en el libro o en archivos `.csv` o `.csv.gz` con sus mismos
+encabezados; de un caso modal tiene cientos de miles de filas y se lee fila a fila, guardando
+solo los casos con papel. Todavía no clasifica el diafragma ni las demás irregularidades, ni
+escribe el capítulo de la memoria, y trabaja con un solo libro.
+
+Sin probar con un libro real: «Floor Object Connectivity», «Assembled Joint Masses» y «Joint
+Displacements» dentro del `.xlsx`. Sus columnas se tomaron de los nombres de ETABS.
 
 ## Compilar
 

@@ -23,6 +23,7 @@ mod libro;
 mod mensajes;
 mod muros;
 mod resultados;
+mod sismica;
 mod tablas;
 mod unidades;
 mod vacias;
@@ -36,6 +37,10 @@ pub use contrato::{
     Nudos, Patron, Pila, Reaccion, SeccionArea, SeccionPortico, SismoEstatico, Vigas,
 };
 pub(crate) use diseno::EXCEDE as NUDO_EXCEDE;
+pub use sismica::{
+    leer_sismica, Archivos, Barra, CasoEspectral, FuerzaDePiso, Losa, MaxSobrePromedio,
+    ModoEspectral, Movimientos, Punto, Sismica,
+};
 pub use tablas::Tablas;
 
 const OBLIGATORIAS: [&str; 5] = [PISOS, BASE, DERIVAS, CORTANTES, MODAL];

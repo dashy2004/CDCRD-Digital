@@ -10,7 +10,7 @@ use cdcrd_nucleo::{ErrorNucleo, Resultado};
 use crate::comprobar_salida;
 
 /// `cdcrd sismo <proyecto.json> [-o <sismo.json>]`. Termina con 0 si el cálculo está completo y
-/// con 1 si quedó INCOMPLETO.
+/// todo lo comprobado cumple, y con 1 si quedó INCOMPLETO o algo NO CUMPLE.
 pub fn sismo(argumentos: &[&str]) -> Resultado<ExitCode> {
     let (proyecto, salida) = match argumentos {
         [proyecto] => (Path::new(proyecto), None),
@@ -30,9 +30,8 @@ pub fn sismo(argumentos: &[&str]) -> Resultado<ExitCode> {
         guardar_json(ruta, &calculado)?;
         println!("Cálculo en {}", ruta.display());
     }
-    Ok(ExitCode::from(u8::from(
-        calculado.estado != sismo::COMPLETO,
-    )))
+    let con_reparos = calculado.estado != sismo::COMPLETO || calculado.no_cumple();
+    Ok(ExitCode::from(u8::from(con_reparos)))
 }
 
 fn o_falta(valor: Option<f64>, decimales: usize, unidad: &str) -> String {
@@ -70,8 +69,16 @@ fn resumen(s: &Salida) -> String {
         .as_deref()
         .unwrap_or("falta");
     let rho = s.diseno.rho.map_or("falta".to_owned(), |x| x.to_string());
+    let veredicto = if s.no_cumple() {
+        " · hay comprobaciones que NO CUMPLEN"
+    } else {
+        ""
+    };
     let mut lineas = vec![
-        format!("Cálculo sísmico — {}, edición de {}: {}", s.codigo, s.edicion_del_codigo, s.estado),
+        format!(
+            "Cálculo sísmico — {}, edición de {}: {}{veredicto}",
+            s.codigo, s.edicion_del_codigo, s.estado
+        ),
         format!("Modelo: {} ({})", s.modelo.nombre, s.modelo.archivo),
         format!(
             "Ss = {:.3} g · S1 = {:.3} g · SDS = {:.4} g · SD1 = {:.4} g · categoría de diseño sísmico {categoria}",
@@ -89,11 +96,40 @@ fn resumen(s: &Salida) -> String {
         ),
     ];
     lineas.extend(s.direcciones.iter().map(renglon));
+    lineas.extend(s.giro_y_derivas.giro.iter().map(|g| {
+        format!(
+            "Giro en {}: CIT {:.4} en «{}» · {} · Ax {:.4}",
+            g.direccion, g.cit, g.nivel, g.clasificacion, g.ax_que_se_aplica
+        )
+    }));
+    lineas.extend(s.giro_y_derivas.derivas.iter().map(|d| {
+        let mayor = d.mayor.as_ref().map_or("falta".to_owned(), |f| {
+            format!(
+                "{:.5} en x = {}, y = {}, de {} m a {} m (h = {:.2} m; sin torsión {:.5})",
+                f.con_ax.or(f.con_torsion).unwrap_or(f.sin_torsion),
+                f.x,
+                f.y,
+                f.z_abajo_m,
+                f.z_arriba_m,
+                f.altura_m,
+                f.sin_torsion
+            )
+        });
+        format!(
+            "Deriva en {}: {mayor} · límite {}·h · {}",
+            d.direccion, d.limite.fraccion, d.veredicto
+        )
+    }));
     let c = &s.combinaciones;
     lineas.push(format!(
         "Carga muerta con sismo: {:.4}·D y {:.4}·D (Ev = {:.4}·D)",
         c.muerta_con_ev_que_carga, c.muerta_con_ev_que_descarga, c.ev_sobre_d
     ));
+    let comprobadas = s
+        .comprobaciones
+        .iter()
+        .map(|c| format!("{}: {}. {}", c.veredicto, c.que, c.detalle));
+    let comprobadas: Vec<String> = comprobadas.collect();
     let mut lista = |titulo: &str, textos: Vec<String>| {
         if !textos.is_empty() {
             lineas.push(format!("{titulo}: {}", textos.len()));
@@ -109,6 +145,7 @@ fn resumen(s: &Salida) -> String {
             a.dato, a.adoptado, a.unidad, a.motivo
         )
     });
+    lista("Comprobaciones", comprobadas);
     lista("Adoptados", adoptados.collect());
     let faltas = s
         .faltas

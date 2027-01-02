@@ -1,0 +1,210 @@
+//! Lo que el cálculo del giro y de las derivas necesita del libro y el contrato de la memoria no
+//! trae: dónde está cada nudo, qué une cada columna y cada viga, cómo corrió cada caso espectral
+//! y cuánto se movió cada nudo.
+//!
+//! Se lee aparte del resto del libro, y cada tabla por su cuenta: la que falta queda anotada en
+//! `ausentes` y deja sin hacer solo lo que depende de ella. Las fuerzas van en tonf, las
+//! longitudes en m y las aceleraciones en m/s², sea cual sea la unidad del libro.
+//!
+//! Los desplazamientos pueden venir dentro del libro, en la tabla «Joint Displacements», o en
+//! archivos `.csv` y `.csv.gz` con las mismas columnas. Solo se guardan los casos que se piden.
+
+mod archivos;
+mod hoja;
+mod movimientos;
+mod partes;
+
+#[cfg(test)]
+mod pruebas;
+
+use std::collections::HashMap;
+use std::path::Path;
+
+use crate::{hojas, ErrorNucleo, Resultado};
+
+pub use movimientos::Movimientos;
+
+pub(crate) const PUNTOS: &str = "Point Object Connectivity";
+pub(crate) const COLUMNAS: &str = "Column Object Connectivity";
+pub(crate) const VIGAS: &str = "Beam Object Connectivity";
+pub(crate) const LOSAS: &str = "Floor Object Connectivity";
+pub(crate) const SECCIONES: &str = "Frame Assignments - Section Properties";
+pub(crate) const AREAS: &str = "Area Assignments - Section Properties";
+pub(crate) const ESPECTRALES: &str = "Load Case Definitions - Response Spectrum";
+pub(crate) const MODOS: &str = "Response Spectrum Modal Info";
+pub(crate) const FUERZAS: &str = "Story Forces";
+pub(crate) const MAX_DERIVAS: &str = "Story Max Over Avg Drifts";
+pub(crate) const MAX_DESPLAZAMIENTOS: &str = "Story Max Over Avg Displacements";
+pub(crate) const DIAFRAGMAS: &str = "Diaphragm Definitions";
+pub(crate) const MASAS_DE_NUDO: &str = "Assembled Joint Masses";
+pub(crate) const DESPLAZAMIENTOS: &str = "Joint Displacements";
+
+/// Las tablas de este módulo, para decidir qué hojas del libro se cargan.
+const TABLAS: [&str; 14] = [
+    PUNTOS,
+    COLUMNAS,
+    VIGAS,
+    LOSAS,
+    SECCIONES,
+    AREAS,
+    ESPECTRALES,
+    MODOS,
+    FUERZAS,
+    MAX_DERIVAS,
+    MAX_DESPLAZAMIENTOS,
+    DIAFRAGMAS,
+    MASAS_DE_NUDO,
+    DESPLAZAMIENTOS,
+];
+
+/// Un nudo del modelo.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Punto {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    /// Piso al que ETABS lo asigna; el de la base no está en «Story Definitions».
+    pub piso: String,
+}
+
+/// Una columna o una viga: los nudos de sus extremos y su sección.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Barra {
+    pub nombre: String,
+    pub piso: String,
+    pub i: String,
+    pub j: String,
+    /// Sección asignada; vacía si el libro no trae las asignaciones.
+    pub seccion: String,
+}
+
+/// Un paño de piso: los nudos de su contorno, en orden.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Losa {
+    pub piso: String,
+    pub puntos: Vec<String>,
+}
+
+/// Cómo corrió un caso espectral.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CasoEspectral {
+    pub nombre: String,
+    /// Direcciones cargadas, como las llama ETABS: «U1», «U2».
+    pub cargas: Vec<String>,
+    pub caso_modal: String,
+    /// «CQC», «SRSS»…
+    pub combinacion: String,
+    /// Fracción de la dimensión del diafragma con que ETABS añade una torsión estática.
+    pub excentricidad: f64,
+    /// Ángulo de la carga, en grados.
+    pub angulo: f64,
+}
+
+/// Un modo dentro de un caso espectral.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModoEspectral {
+    pub caso: String,
+    pub modo: i64,
+    pub periodo: f64,
+    pub amortiguamiento: f64,
+    /// Aceleración espectral con que corrió, en m/s², en U1 y en U2.
+    pub aceleracion: [f64; 2],
+    /// Amplitud modal, en m, en U1 y en U2.
+    pub amplitud: [f64; 2],
+}
+
+/// El cortante y el momento torsor de un caso al pie de un piso, en tonf y tonf·m.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FuerzaDePiso {
+    pub piso: String,
+    pub caso: String,
+    pub vx: f64,
+    pub vy: f64,
+    pub t: f64,
+}
+
+/// El cociente entre el máximo y el promedio que ETABS da para un piso y un caso.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MaxSobrePromedio {
+    pub piso: String,
+    pub caso: String,
+    /// «X» o «Y».
+    pub direccion: String,
+    pub cociente: f64,
+    /// Si es de derivas; si no, de desplazamientos.
+    pub de_derivas: bool,
+}
+
+/// Lo leído para el giro y las derivas. Lo que no está en el libro queda vacío y en `ausentes`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Sismica {
+    pub puntos: HashMap<String, Punto>,
+    pub columnas: Vec<Barra>,
+    pub vigas: Vec<Barra>,
+    /// `None` si el libro no trae «Floor Object Connectivity».
+    pub losas: Option<Vec<Losa>>,
+    /// Pisos con algún objeto de área que es losa; `None` si no está la tabla de asignaciones.
+    pub pisos_con_losa: Option<Vec<String>>,
+    pub espectrales: Vec<CasoEspectral>,
+    pub modos: Vec<ModoEspectral>,
+    pub fuerzas_de_piso: Vec<FuerzaDePiso>,
+    pub max_sobre_promedio: Vec<MaxSobrePromedio>,
+    /// Nombre de cada diafragma y su rigidez, como la escribe ETABS.
+    pub diafragmas: Vec<(String, String)>,
+    /// Masa de cada nudo en X, en tonf·s²/m; `None` si no está «Assembled Joint Masses».
+    pub masas_de_nudo: Option<Vec<(String, f64)>>,
+    pub movimientos: Movimientos,
+    /// Tablas de este módulo que el libro no trae o trae vacías.
+    pub ausentes: Vec<&'static str>,
+    /// Lo que conviene saber de la lectura y no impide usarla.
+    pub avisos: Vec<String>,
+}
+
+impl Sismica {
+    pub fn falta(&self, tabla: &str) -> bool {
+        self.ausentes.contains(&tabla)
+    }
+}
+
+/// De dónde salen los desplazamientos cuando no van en el libro.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Archivos<'a> {
+    pub rutas: Vec<std::path::PathBuf>,
+    /// Unidad de longitud de sus columnas de desplazamiento.
+    pub unidad: &'a str,
+}
+
+fn error(mensaje: impl Into<String>) -> ErrorNucleo {
+    ErrorNucleo::Entrada(mensaje.into())
+}
+
+/// Lee del libro lo que hace falta para el giro y las derivas. De los desplazamientos solo
+/// guarda los casos que `interesa` acepta.
+pub fn leer_sismica(
+    ruta: &Path,
+    archivos: Option<&Archivos>,
+    interesa: &dyn Fn(&str) -> bool,
+) -> Resultado<Sismica> {
+    let del_libro = archivos.is_none();
+    let quiere = |hoja: &hojas::Hoja| {
+        hoja::titulo_de(hoja)
+            .is_some_and(|t| TABLAS.contains(&t.as_str()) && (del_libro || t != DESPLAZAMIENTOS))
+    };
+    let libro = hojas::abrir_exportacion(ruta, &quiere)?;
+    let leer = || {
+        let mut s = partes::leer(&libro)?;
+        match archivos {
+            Some(a) => {
+                for archivo in &a.rutas {
+                    archivos::leer(archivo, a.unidad, interesa, &mut s.movimientos)?;
+                }
+            }
+            None => match hoja::Tabla::de(&libro, DESPLAZAMIENTOS)? {
+                Some(tabla) => movimientos::de_tabla(&tabla, interesa, &mut s.movimientos)?,
+                None => s.ausentes.push(DESPLAZAMIENTOS),
+            },
+        }
+        Ok(s)
+    };
+    leer().map_err(|e: ErrorNucleo| ErrorNucleo::formato(ruta, e))
+}

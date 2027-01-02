@@ -16,40 +16,86 @@
 //! edición de julio de 2026; el texto de `md/vol-1/T02.md` pierde varios símbolos (vea
 //! `nativo/README.md`).
 
+mod columnas;
 mod combinaciones;
+mod combinaciones_libro;
+mod comprobaciones;
 mod cortante;
+mod cqc;
+mod derivas;
+mod derivas_resumen;
+mod direccion;
 mod entrada;
+mod entrada_comprobar;
 mod escala;
+mod espectral;
+mod etapa2;
+mod giro;
+mod giro_resumen;
+mod limite;
+mod niveles;
 mod parametros;
 mod pasos;
 mod periodo;
 mod peso;
+mod planta;
 mod tablas;
+mod techo;
+mod torsion;
 
 #[cfg(test)]
 mod edificio_pruebas;
 #[cfg(test)]
+mod edificio_sismica;
+#[cfg(test)]
 mod pruebas;
 #[cfg(test)]
+mod pruebas_derivas;
+#[cfg(test)]
+mod pruebas_derivas_faltas;
+#[cfg(test)]
 mod pruebas_faltas;
+#[cfg(test)]
+mod pruebas_giro;
+#[cfg(test)]
+mod pruebas_revision;
+#[cfg(test)]
+mod pruebas_revision_combos;
+#[cfg(test)]
+mod pruebas_techo;
 
 use std::path::Path;
 
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 
 pub use combinaciones::{Combinaciones, ComboDelLibro, FactoresDelCaso};
+pub use comprobaciones::{Comprobacion, CUMPLE, NO_CUMPLE};
 pub use cortante::{Cortante, FilaDeReparto, Reparto};
-pub use entrada::{Adopcion, NivelDeclarado, Proyecto, SitioDeclarado};
+pub use derivas::FilaDeDeriva;
+pub use derivas_resumen::{Contraste, Derivas};
+pub use direccion::EnDireccion;
+pub use entrada::{
+    Adopcion, ArchivosDeDesplazamientos, Excepcion, Motivo, NivelDeclarado, Proyecto,
+    SitioDeclarado,
+};
 pub use escala::{Escala, EscalaDeDerivas, Estatico};
+pub use espectral::Espectral;
+pub use etapa2::GiroYDerivas;
+pub use giro::{Esquina, FilaDeGiro, Giro};
+pub use limite::Limite;
 pub use parametros::{Diseno, Sitio};
 pub use pasos::{Adoptado, Cita, Falta, Paso};
-pub use periodo::{Periodo, PeriodoDeDireccion};
+pub use periodo::{ModoParecido, Periodo, PeriodoDeDireccion, SinLoDeclarado};
 pub use peso::{CasoDePeso, Nivel, Peso};
+pub use planta::Planta;
+pub use techo::CotaDelTecho;
+pub use torsion::{Torsion, TorsionDeNivel};
 
-use crate::bloques::{modos_de, Bloque, Papel, Papeles};
-use crate::etabs::Etabs;
-use crate::{datos, etabs, verificaciones, ErrorNucleo, Resultado};
+use crate::bloques::{Bloque, Papel, Papeles};
+use crate::etabs::{Archivos, Etabs, Sismica};
+use crate::{etabs, ErrorNucleo, Resultado};
+use direccion::Entorno;
 use pasos::Registro;
 
 const CODIGO: &str = "CDCRD, Tomo I, Título 2";
@@ -95,19 +141,6 @@ pub struct Modelo {
     pub version: String,
 }
 
-/// Lo calculado en una dirección. Cada parte es `None` si le faltó un dato, que está en `faltas`.
-#[derive(Debug, Clone, Serialize)]
-pub struct EnDireccion {
-    pub direccion: &'static str,
-    pub periodo: Option<PeriodoDeDireccion>,
-    pub cortante: Option<Cortante>,
-    pub reparto: Option<Reparto>,
-    pub escala: Option<Escala>,
-    pub escala_de_derivas: Option<EscalaDeDerivas>,
-    /// El caso estático del modelo, si el proyecto lo declara.
-    pub estatico: Option<Estatico>,
-}
-
 #[derive(Debug, Clone, Serialize)]
 pub struct Salida {
     /// COMPLETO solo si no faltó ningún dato.
@@ -121,20 +154,31 @@ pub struct Salida {
     pub faltas: Vec<Falta>,
     pub avisos: Vec<String>,
     pub adoptados: Vec<Adoptado>,
+    /// Lo comprobado contra el Código, con su veredicto.
+    pub comprobaciones: Vec<Comprobacion>,
     pub sitio: Sitio,
     pub diseno: Diseno,
     pub peso: Peso,
     pub periodo: Option<Periodo>,
     pub direcciones: Vec<EnDireccion>,
+    /// Giro de la planta (CIT y Ax) y derivas de diseño.
+    pub giro_y_derivas: GiroYDerivas,
     pub combinaciones: Combinaciones,
     /// Resultado de los verificadores `cortante-dinamico` y `masa-modal` con estos números.
     pub verificaciones: Value,
 }
 
+impl Salida {
+    /// Si alguna comprobación contra el Código no cumple.
+    pub fn no_cumple(&self) -> bool {
+        self.comprobaciones.iter().any(|c| c.veredicto == NO_CUMPLE)
+    }
+}
+
 /// Lee el proyecto y su libro de ETABS, y calcula.
 pub fn calcular_archivo(ruta: &Path) -> Resultado<Salida> {
-    let proyecto =
-        Proyecto::de_json(datos::leer_json(ruta)?).map_err(|e| ErrorNucleo::formato(ruta, e))?;
+    let texto = std::fs::read_to_string(ruta).map_err(|e| ErrorNucleo::archivo(ruta, e))?;
+    let proyecto = Proyecto::de_texto(&texto).map_err(|e| ErrorNucleo::formato(ruta, e))?;
     let Some(libro) = proyecto
         .etabs_xlsx
         .as_deref()
@@ -146,29 +190,75 @@ pub fn calcular_archivo(ruta: &Path) -> Resultado<Salida> {
         ));
     };
     let carpeta = ruta.parent().unwrap_or(Path::new(""));
-    let lectura = etabs::leer_libro(&carpeta.join(libro.trim()))?;
-    let mut salida = calcular(&proyecto, &lectura.etabs)?;
-    let del_libro = lectura
-        .avisos
-        .into_iter()
-        .map(|a| format!("Libro de ETABS: {a}"));
+    let libro = carpeta.join(libro.trim());
+    let lectura = etabs::leer_libro(&libro)?;
+    let archivos = proyecto.desplazamientos.as_ref().map(|d| Archivos {
+        rutas: d.archivos.iter().map(|a| carpeta.join(a.trim())).collect(),
+        unidad: d.unidad.trim(),
+    });
+    let con_papel = casos_con_desplazamientos(&proyecto);
+    let interesa = |caso: &str| {
+        con_papel
+            .iter()
+            .any(|c| c.eq_ignore_ascii_case(caso.trim()))
+    };
+    let sismica = etabs::leer_sismica(&libro, archivos.as_ref(), &interesa)?;
+    let mut salida = calcular(&proyecto, &lectura.etabs, &sismica)?;
+    let del_libro = lectura.avisos.into_iter().chain(sismica.avisos.clone());
+    let del_libro = del_libro.map(|a| format!("Libro de ETABS: {a}"));
     salida.avisos.extend(del_libro);
     Ok(salida)
 }
 
-/// Calcula con un proyecto ya leído y los datos de su modelo.
-pub fn calcular(p: &Proyecto, e: &Etabs) -> Resultado<Salida> {
+/// Los casos de los que hacen falta los desplazamientos de los nudos.
+fn casos_con_desplazamientos(p: &Proyecto) -> Vec<String> {
+    let papeles = [
+        Papel::EspectralX,
+        Papel::EspectralY,
+        Papel::EstaticoX,
+        Papel::EstaticoY,
+        Papel::TorsionAccidental,
+        Papel::Modal,
+    ];
+    let casos = papeles.into_iter().flat_map(|papel| p.casos.de(papel));
+    casos.map(str::to_owned).collect()
+}
+
+/// Calcula con un proyecto ya leído, los datos de su modelo y lo leído para el giro y las
+/// derivas.
+pub fn calcular(p: &Proyecto, e: &Etabs, g: &Sismica) -> Resultado<Salida> {
     p.comprobar()?;
     let mut r = Registro::default();
     let papeles = papeles_del_modelo(p, e, &mut r)?;
     let sitio = parametros::sitio(&p.sitio, &mut r)?;
     let (diseno, sistema) = parametros::diseno(p, &sitio, &mut r)?;
-    let peso = peso::peso(p, e, &papeles, &mut r)?;
+    let mut peso = peso::peso(p, e, &papeles, &mut r)?;
+    techo::revisar(e, g, &mut peso, &mut r);
     let periodo = periodo::periodo(p, e, &sistema.id, sitio.parametros.sd1, &mut r)?;
+    let mut comprobaciones = Vec::new();
     if let Some(t) = &periodo {
         let categoria = diseno.categoria_de_diseno_sismico.as_deref();
-        parametros::revisar_altura(&sistema, categoria, t.hn_m, &mut r);
+        comprobaciones.extend(comprobaciones::altura(&sistema, categoria, t.hn_m, &mut r));
         revisar_origen_de_alturas(p, e, &peso, t.hn_m, &mut r);
+        let sobre_hn = |x: &&Nivel| {
+            x.origen_de_la_altura.starts_with("adoptada") && x.altura_m > t.hn_m + COTA_IGUAL
+        };
+        if let Some(alto) = peso.niveles.iter().find(sobre_hn) {
+            return Err(ErrorNucleo::Entrada(format!(
+                "la altura adoptada del nivel «{}», {} m, queda por encima de la altura sísmica, \
+                 hn = {} m: las dos se miden desde la base sísmica",
+                alto.nombre,
+                pasos::n(alto.altura_m),
+                pasos::n(t.hn_m)
+            )));
+        }
+    }
+    if let Some(rampa) = &p.usar_la_rampa {
+        r.avisar(format!(
+            "Si el período queda por debajo de T0, el cortante se calcula con la rama ascendente \
+             del espectro, como declara «usar_la_rampa»: {}",
+            rampa.motivo.trim()
+        ));
     }
     let entorno = Entorno {
         p,
@@ -179,16 +269,35 @@ pub fn calcular(p: &Proyecto, e: &Etabs) -> Resultado<Salida> {
         peso: &peso,
         periodo: periodo.as_ref(),
     };
-    let direcciones: Vec<EnDireccion> = DIRECCIONES
+    let direcciones = DIRECCIONES
         .into_iter()
         .map(|d| entorno.en_direccion(d, &mut r))
-        .collect();
+        .collect::<Resultado<Vec<EnDireccion>>>()?;
     let escalas = [
         direcciones[0].escala.as_ref(),
         direcciones[1].escala.as_ref(),
     ];
     let combinaciones = combinaciones::combinaciones(e, &papeles, &sitio, &diseno, escalas, &mut r);
-    let verificaciones = verificar(e, &papeles, periodo.as_ref(), &direcciones);
+    let verificaciones = comprobaciones::verificar(e, &papeles, periodo.as_ref(), &direcciones);
+    comprobaciones.extend(comprobaciones::de_los_verificadores(
+        &verificaciones,
+        &mut r,
+    ));
+    let segunda = etapa2::Entrada {
+        p,
+        e,
+        g,
+        papeles: &papeles,
+        sitio: &sitio,
+        diseno: &diseno,
+        escalas,
+    };
+    let (giro_y_derivas, de_la_segunda) = etapa2::calcular(&segunda, &mut r)?;
+    comprobaciones.extend(de_la_segunda);
+    let extrema = DIRECCIONES.map(|d| giro_y_derivas.giro_en(d).map(|x| x.extrema));
+    comprobaciones.extend(comprobaciones::redundancia_con_giro(
+        &diseno, extrema, &mut r,
+    ));
     Ok(Salida {
         estado: if r.faltas.is_empty() {
             COMPLETO
@@ -207,11 +316,13 @@ pub fn calcular(p: &Proyecto, e: &Etabs) -> Resultado<Salida> {
         faltas: r.faltas,
         avisos: r.avisos,
         adoptados: r.adoptados,
+        comprobaciones,
         sitio,
         diseno,
         peso,
         periodo,
         direcciones,
+        giro_y_derivas,
         combinaciones,
         verificaciones,
     })
@@ -259,112 +370,4 @@ fn papeles_del_modelo(p: &Proyecto, e: &Etabs, r: &mut Registro) -> Resultado<Pa
     r.avisos
         .extend(papeles.avisos().iter().map(|a| format!("Casos: {a}")));
     Ok(papeles)
-}
-
-/// Lo que cada dirección necesita de lo ya calculado.
-struct Entorno<'a> {
-    p: &'a Proyecto,
-    e: &'a Etabs,
-    papeles: &'a Papeles,
-    sitio: &'a Sitio,
-    diseno: &'a Diseno,
-    peso: &'a Peso,
-    periodo: Option<&'a Periodo>,
-}
-
-impl Entorno<'_> {
-    fn en_direccion(&self, d: Direccion, r: &mut Registro) -> EnDireccion {
-        let periodo = periodo::de_direccion(self.e, self.papeles, d, self.periodo, r);
-        let cortante = match (&periodo, self.peso.w_kn) {
-            (Some(t), Some(w)) => Some(cortante::cortante(
-                self.sitio,
-                self.diseno,
-                t.t_usado_s,
-                self.p.sa_igual_a_sds,
-                self.peso,
-                w,
-            )),
-            _ => None,
-        };
-        let reparto = match (&periodo, &cortante) {
-            (Some(t), Some(c)) => self.reparto(d, t.t_usado_s, c, r),
-            _ => None,
-        };
-        let escala = cortante
-            .as_ref()
-            .and_then(|c| escala::escala(self.e, self.papeles, d, c, r));
-        let escala_de_derivas = match (&cortante, &escala) {
-            (Some(c), Some(f)) => Some(escala::escala_de_derivas(
-                self.sitio,
-                self.diseno,
-                c.w_kn,
-                f,
-                d,
-            )),
-            _ => None,
-        };
-        let estatico = cortante
-            .as_ref()
-            .and_then(|c| escala::estatico(self.e, self.papeles, d, c, r));
-        EnDireccion {
-            direccion: d.letra(),
-            periodo,
-            cortante,
-            reparto,
-            escala,
-            escala_de_derivas,
-            estatico,
-        }
-    }
-
-    fn reparto(&self, d: Direccion, t_s: f64, c: &Cortante, r: &mut Registro) -> Option<Reparto> {
-        if self.peso.niveles.is_empty() {
-            // La falta de las masas o de los pisos ya está anotada.
-            return None;
-        }
-        let reparto = cortante::reparto(self.peso, d, t_s, c);
-        if reparto.is_none() {
-            return r.falta(
-                &format!("reparto del cortante en {}", d.letra()),
-                "los niveles no tienen peso por altura con que repartir",
-                "tablas «Mass Summary by Story» y «Story Definitions» de ETABS",
-            );
-        }
-        reparto
-    }
-}
-
-/// Corre los verificadores que ya existen con los números de este cálculo.
-fn verificar(
-    e: &Etabs,
-    papeles: &Papeles,
-    periodo: Option<&Periodo>,
-    direcciones: &[EnDireccion],
-) -> Value {
-    let fila = |d: &EnDireccion| {
-        let (t, c, f) = (
-            d.periodo.as_ref()?,
-            d.cortante.as_ref()?,
-            d.escala.as_ref()?,
-        );
-        Some(json!({
-            "direccion": d.direccion,
-            "periodo_modelo_s": t.t_modelo_s,
-            "periodo_limite_2_10_8_1_4_s": periodo?.cu_ta_s,
-            "periodo_usado_vb_s": t.t_usado_s,
-            "vb_kn": c.v_kn,
-            "vu_kn": f.vu_kn,
-        }))
-    };
-    let filas: Vec<Value> = direcciones.iter().filter_map(fila).collect();
-    let modos = modos_de(e, papeles.de(Papel::Modal).first());
-    let acumulados: Vec<Value> = modos
-        .iter()
-        .map(|m| json!({"modo": m.modo, "sum_ux": m.suma_ux, "sum_uy": m.suma_uy}))
-        .collect();
-    json!({
-        "cortante_dinamico": verificaciones::verificar(
-            "cortante-dinamico", &json!({"direcciones": filas})),
-        "masa_modal": verificaciones::verificar("masa-modal", &json!({"modos": acumulados})),
-    })
 }

@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use super::entrada::{Proyecto, SitioDeclarado};
 use super::pasos::{cita, n, paso, Cita, Paso, Registro};
-use super::tablas::{self, LimiteDeAltura, Sistema};
+use super::tablas::{self, Sistema};
 use crate::sitio::{
     categorias, factores, parametros, ubicar, ClaseSitio, Codigo, Parametros, Punto, Ubicacion,
 };
@@ -14,9 +14,9 @@ use crate::Resultado;
 const MAPAS: Cita = cita("2.9.4.2", "Figuras 4 y 5", 46);
 const FACTORES_DE_SITIO: Cita = cita("2.9.2", "Tablas 7 y 8", 44);
 const ACELERACIONES: Cita = cita("2.9.4.4", "ecuaciones 7 a 10", 46);
-const CATEGORIA: Cita = cita("2.9.5", "Tablas 9 y 10", 49);
+const CATEGORIA: Cita = cita("2.9.5", "Tablas 9 y 10", 51);
 const IMPORTANCIA: Cita = cita("2.5.1.2", "Tabla 3", 32);
-const SISTEMAS: Cita = cita("2.10.2", "Tabla 11", 54);
+const SISTEMAS: Cita = cita("2.10.2", "Tabla 11, pp. 53 a 58", 53);
 const RHO_UNO: Cita = cita("2.10.5.1.1", "", 70);
 const RHO_EVALUADO: Cita = cita("2.10.5.1.2", "", 70);
 
@@ -244,31 +244,4 @@ fn redundancia(p: &Proyecto, categoria: Option<&str>, r: &mut Registro) -> (Opti
         );
     }
     (deducido, origen)
-}
-
-/// Avisa si la Tabla 11 no permite el sistema, o esa altura, en la categoría del proyecto.
-pub(super) fn revisar_altura(
-    sistema: &Sistema,
-    categoria: Option<&str>,
-    hn: f64,
-    r: &mut Registro,
-) {
-    let Some(categoria) = categoria else {
-        return;
-    };
-    match sistema.limite_de_altura(categoria) {
-        LimiteDeAltura::NoPermitido => r.avisar(format!(
-            "La Tabla 11 no permite el sistema {} en la categoría de diseño sísmico {categoria} \
-             (2.10.2, p. 54 del PDF).",
-            sistema.id
-        )),
-        LimiteDeAltura::Metros(limite) if hn > limite => r.avisar(format!(
-            "La altura sísmica, {} m, pasa del límite de {} m que la Tabla 11 da al sistema {} en \
-             la categoría de diseño sísmico {categoria} (2.10.2, p. 54 del PDF).",
-            n(hn),
-            n(limite),
-            sistema.id
-        )),
-        LimiteDeAltura::Metros(_) | LimiteDeAltura::SinLimite | LimiteDeAltura::NoConsta => {}
-    }
 }

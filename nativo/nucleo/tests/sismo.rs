@@ -8,7 +8,7 @@ mod libros;
 
 use std::path::PathBuf;
 
-use cdcrd_nucleo::sismo::{calcular_archivo, Salida, COMPLETO, INCOMPLETO};
+use cdcrd_nucleo::sismo::{calcular_archivo, Salida, INCOMPLETO};
 use serde_json::{json, Value};
 
 const G: f64 = 9.806_65;
@@ -212,12 +212,20 @@ fn igual(a: f64, b: f64) -> bool {
     (a - b).abs() <= 1e-9 * b.abs()
 }
 
+/// El libro de estas pruebas no trae las tablas del giro y de las derivas: lo único que falta
+/// es la planta de los niveles, de la que dependen los dos, y todo lo demás está completo.
+fn solo_falta_el_giro_y_las_derivas(s: &Salida) -> bool {
+    let de_la_planta = |f: &cdcrd_nucleo::sismo::Falta| f.dato.starts_with("planta");
+    s.estado == INCOMPLETO && !s.faltas.is_empty() && s.faltas.iter().all(de_la_planta)
+}
+
 #[test]
-fn el_proyecto_y_su_libro_en_disco_dan_el_calculo_completo() {
+fn el_proyecto_y_su_libro_en_disco_dan_el_calculo_de_lo_que_el_libro_trae() {
     let s = Carpeta::nueva("completo", &proyecto(), Some(&tablas(&KN_Y_M)))
         .calcular()
         .unwrap();
-    assert_eq!(s.estado, COMPLETO, "{:?}", s.faltas);
+    assert!(solo_falta_el_giro_y_las_derivas(&s), "{:?}", s.faltas);
+    assert!(s.faltas[0].lo_daria.contains("Point Object Connectivity"));
     assert_eq!(s.modelo.archivo, "edificio.xlsx");
     assert_eq!(s.edicion_del_codigo, "julio de 2026 (versión 2026-07)");
     // W = 14 000 + 4 500 = 18 500 kN. En X: Cs = 0.72 × 1.25 / 4.5 = 0.2 y Vb = 3 700 kN.
@@ -237,7 +245,7 @@ fn un_libro_en_kgf_mm_y_kg_da_lo_mismo_que_en_kn_y_m() {
     let s = Carpeta::nueva("unidades", &proyecto(), Some(&tablas(&KGF_Y_MM)))
         .calcular()
         .unwrap();
-    assert_eq!(s.estado, COMPLETO, "{:?}", s.faltas);
+    assert!(solo_falta_el_giro_y_las_derivas(&s), "{:?}", s.faltas);
     assert!(igual(s.peso.w_kn.unwrap(), 18_500.0), "{:?}", s.peso.w_kn);
     assert!(igual(s.peso.peso_en_la_base_kn.unwrap(), 500.0));
     assert!(igual(s.periodo.as_ref().unwrap().hn_m, 16.0));

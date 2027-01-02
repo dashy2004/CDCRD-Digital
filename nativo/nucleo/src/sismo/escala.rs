@@ -10,12 +10,16 @@ use super::peso::{KN_POR_TONF, TOLERANCIA};
 use super::Direccion;
 use crate::bloques::{en_mapa, Papel, Papeles};
 use crate::etabs::Etabs;
+use crate::sitio::alcanza;
 
 const ESCALA: Cita = cita("2.10.8.2.1.6", "", 80);
-const DERIVAS: Cita = cita("2.10.8.2.1.7", "", 80);
+const DERIVAS: Cita = cita("2.10.8.2.1.7", "", 81);
 const TABLA_DE_REACCIONES: &str = "tabla «Base Reactions» de ETABS";
 /// Parte del cortante que puede ir en la otra dirección sin que se dude del papel del caso.
 const ORTOGONAL_ADMITIDA: f64 = 0.5;
+/// Factor de escala por encima del cual el cortante del caso espectral no puede ser el del
+/// modelo: es un tope de sentido común, no del Código.
+const ESCALA_CREIBLE: f64 = 100.0;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Escala {
@@ -79,6 +83,19 @@ pub(super) fn escala(
             TABLA_DE_REACCIONES,
         );
     };
+    if ortogonal > vu_kn {
+        return r.falta(
+            &format!("cortante modal combinado en {}", d.letra()),
+            format!(
+                "el caso «{caso}», declarado como {}, da {} kN en su dirección y {} kN en la \
+                 otra: los casos espectrales están cruzados o el caso no es de esa dirección",
+                papel.nombre(),
+                n(vu_kn),
+                n(ortogonal)
+            ),
+            "«casos.ex» y «casos.ey» en el proyecto, cada uno con el caso de su dirección",
+        );
+    }
     if ortogonal > ORTOGONAL_ADMITIDA * vu_kn {
         r.avisar(format!(
             "El caso «{caso}», declarado como {}, da {} kN en su dirección y {} kN en la otra: \
@@ -89,6 +106,18 @@ pub(super) fn escala(
         ));
     }
     let factor = (c.v_kn / vu_kn).max(1.0);
+    if !vu_kn.is_finite() || factor > ESCALA_CREIBLE {
+        return r.falta(
+            &format!("cortante modal combinado en {}", d.letra()),
+            format!(
+                "el caso «{caso}» da {vu_kn:e} kN en la base y el cortante calculado es {} kN: un \
+                 factor de escala de más de {ESCALA_CREIBLE} no es creíble; revise el número y \
+                 su unidad",
+                n(c.v_kn)
+            ),
+            TABLA_DE_REACCIONES,
+        );
+    }
     Some(Escala {
         caso: caso.to_owned(),
         vu_kn,
@@ -127,12 +156,12 @@ pub(super) fn escala_de_derivas(
     escala: &Escala,
     d: Direccion,
 ) -> EscalaDeDerivas {
-    if s.s1 < S1_DE_LA_ECUACION_24 {
+    if !alcanza(s.s1, S1_DE_LA_ECUACION_24) {
         return EscalaDeDerivas {
             aplica: false,
             factor: 1.0,
             nota: format!(
-                "S1 = {} g es menor que 0.6 g: las derivas no se escalan (2.10.8.2.1.7, p. 80 del PDF).",
+                "S1 = {} g es menor que 0.6 g: las derivas no se escalan (2.10.8.2.1.7, pp. 80 y 81 del PDF).",
                 n(s.s1)
             ),
             paso: None,
@@ -170,6 +199,8 @@ pub struct Estatico {
     /// Cortante del caso entre Vb.
     pub razon_con_vb: f64,
     pub concuerda_con: &'static str,
+    /// Qué significa esa concordancia, en una frase.
+    pub nota: String,
 }
 
 /// `None` si el proyecto no declara un caso estático para la dirección o el libro no lo trae.
@@ -190,9 +221,18 @@ pub(super) fn estatico(
     let [v_kn, _] = cortante_del_caso(e, papeles, caso, d)?;
     let cerca = |otro: f64| (v_kn / otro - 1.0).abs() <= TOLERANCIA;
     let sin_base = c.v_sin_el_peso_en_la_base_kn;
+    let mut nota = String::new();
     let concuerda_con = if cerca(c.v_kn) {
+        nota = "El caso estático del modelo lleva el mismo cortante que el calculado.".to_owned();
         "Vb con todo el peso sísmico"
     } else if sin_base.is_some_and(cerca) {
+        nota = format!(
+            "El caso estático del modelo da {} kN, que es Cs por el peso de los niveles sin el \
+             del nivel de la base: ETABS no le pone fuerza a la masa de la base. No es un fallo: \
+             el cortante calculado, {} kN, lleva todo el peso sísmico.",
+            n(v_kn),
+            n(c.v_kn)
+        );
         "Vb sin el peso del nivel de la base"
     } else {
         r.avisar(format!(
@@ -213,5 +253,6 @@ pub(super) fn estatico(
         v_kn,
         razon_con_vb: v_kn / c.v_kn,
         concuerda_con,
+        nota,
     })
 }

@@ -14,7 +14,9 @@ mod ubicacion;
 use serde::Serialize;
 use unicode_normalization::UnicodeNormalization;
 
-pub use espectro::{categorias, parametros, Categorias, Parametros, PERIODO_FINAL};
+pub use espectro::{
+    alcanza, categorias, parametros, Categorias, Parametros, HOLGURA_DE_UMBRAL, PERIODO_FINAL,
+};
 pub use factores::factores;
 pub use salida::{capas_del_mapa, texto_para_etabs, CapasDelMapa};
 pub use ubicacion::{ubicar, Ubicacion, Zona};

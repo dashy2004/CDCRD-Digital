@@ -16,6 +16,15 @@ const DOS_TERCIOS: f64 = 2.0 / 3.0;
 const ARRANQUE: f64 = 0.4;
 /// T0 = 0.2 · SD1 / SDS.
 const FRACCION_T0: f64 = 0.2;
+/// Holgura con que un valor calculado alcanza un umbral del Código. SD1 = 2/3 × 0.30 sale
+/// 0.19999999999999998 y es el 0.20 de la Tabla 10: sin holgura caería en la categoría de abajo.
+pub const HOLGURA_DE_UMBRAL: f64 = 1e-9;
+
+/// Si `valor` llega a `umbral`, con la holgura de la aritmética. Es la única comparación con que
+/// se leen los umbrales de SDS, SD1 y S1 (Tablas 9, 10 y 15, ecuación 24 y 2.10.8.2.1.7).
+pub fn alcanza(valor: f64, umbral: f64) -> bool {
+    valor >= umbral - HOLGURA_DE_UMBRAL
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Parametros {
@@ -84,7 +93,7 @@ pub struct Categorias {
 /// La más severa de las Tablas 9 y 10; con S1 ≥ 0.75 g rigen 2.9.5.1 y 2.9.5.2.
 pub fn categorias(sds: f64, sd1: f64, s1: f64) -> Categorias {
     const S1_EXTREMO: f64 = 0.75;
-    if s1 >= S1_EXTREMO {
+    if alcanza(s1, S1_EXTREMO) {
         return Categorias {
             riesgo_i_ii_iii: "E".to_owned(),
             riesgo_iv: "F".to_owned(),
@@ -94,7 +103,8 @@ pub fn categorias(sds: f64, sd1: f64, s1: f64) -> Categorias {
     let tabla = &datos["categoria_diseno_sismico"];
     let en_tabla = |filas: &Value, minimo: &str, maximo: &str, x: f64, columna: &str| {
         let fila = filas.as_array().into_iter().flatten().find(|f| {
-            f[minimo].as_f64().is_none_or(|m| x >= m) && f[maximo].as_f64().is_none_or(|m| x < m)
+            f[minimo].as_f64().is_none_or(|m| alcanza(x, m))
+                && f[maximo].as_f64().is_none_or(|m| !alcanza(x, m))
         });
         fila.and_then(|f| f[columna].as_str())
             .unwrap_or("?")
@@ -183,6 +193,20 @@ mod pruebas {
         assert_eq!(categorias(0.167, 0.0, 0.1).riesgo_i_ii_iii, "B");
         assert_eq!(categorias(0.50, 0.0, 0.1).riesgo_i_ii_iii, "D");
         assert_eq!(categorias(0.0, 0.133, 0.1).riesgo_iv, "D");
+    }
+
+    #[test]
+    fn un_umbral_se_alcanza_aunque_la_aritmetica_se_quede_un_pelo_corta() {
+        // Clase B, S1 = 0.30 g: SD1 = 2/3 × 1.0 × 0.30 = 0.19999999999999998, que es 0.20.
+        let sd1 = 2.0 / 3.0 * 0.30;
+        assert!(sd1 < 0.20 && alcanza(sd1, 0.20));
+        assert_eq!(categorias(0.10, sd1, 0.30).riesgo_i_ii_iii, "D");
+        // SDS = 2/3 × 0.75 = 0.5 y S1 = 0.75 − 1e-12 también llegan.
+        assert_eq!(categorias(2.0 / 3.0 * 0.75, 0.0, 0.1).riesgo_i_ii_iii, "D");
+        assert_eq!(categorias(0.1, 0.1, 0.75 - 1e-12).riesgo_i_ii_iii, "E");
+        // Lo que de verdad queda por debajo no llega.
+        assert!(!alcanza(0.1999, 0.20));
+        assert_eq!(categorias(0.10, 0.1999, 0.30).riesgo_i_ii_iii, "C");
     }
 
     #[test]

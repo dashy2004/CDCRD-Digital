@@ -24,6 +24,10 @@ pub(super) enum Magnitud {
     Masa,
     /// Acero transversal por unidad de longitud, en m²/m.
     AreaPorLongitud,
+    /// En tonf·m.
+    Momento,
+    /// En m/s².
+    Aceleracion,
 }
 
 impl Magnitud {
@@ -37,6 +41,8 @@ impl Magnitud {
             Self::Fuerza => [1, 0, 0],
             Self::Presion => [1, -2, 0],
             Self::Masa => [1, -1, 2],
+            Self::Momento => [1, 1, 0],
+            Self::Aceleracion => [0, 1, -2],
         }
     }
 }
@@ -258,6 +264,9 @@ mod pruebas {
             (9.806_65, "kN-s²/m", Magnitud::Masa, 1.0),
             (1.0, "kip-s²/ft", Magnitud::Masa, 1.488_163_943_569_553_8),
             (500.0, "mm²/m", Magnitud::AreaPorLongitud, 0.0005),
+            (9.806_65, "kN-m", Magnitud::Momento, 1.0),
+            (2.7241, "m/sec2", Magnitud::Aceleracion, 2.7241),
+            (1000.0, "mm/sec²", Magnitud::Aceleracion, 1.0),
             (5.0, "cm²/m", Magnitud::AreaPorLongitud, 0.0005),
             (
                 1.0,

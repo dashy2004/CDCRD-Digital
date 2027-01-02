@@ -131,7 +131,7 @@ fn sin_reaccion_de_una_muerta_o_de_un_espectral_queda_incompleto() {
 fn la_altura_y_los_niveles_adoptados_llevan_el_valor_medido_al_lado() {
     let s = calcular_con(
         |p| {
-            p["hn"] = json!({"valor": 14.5, "motivo": "los muros no llegan a la cubierta"});
+            p["hn"] = json!({"valor": 15.5, "motivo": "los muros no llegan a la cubierta"});
             p["niveles"] = json!([
                 {"nombre": "Techo", "pisos": ["Cubierta", "N3"], "altura_m": 15.0,
                  "motivo": "la losa parcial de N3 se cuelga de la cubierta"},
@@ -142,9 +142,9 @@ fn la_altura_y_los_niveles_adoptados_llevan_el_valor_medido_al_lado() {
         |_| {},
     )
     .unwrap();
-    assert_eq!(s.periodo.as_ref().unwrap().hn_m, 14.5);
+    assert_eq!(s.periodo.as_ref().unwrap().hn_m, 15.5);
     let hn = s.adoptados.iter().find(|a| a.dato == "hn").unwrap();
-    assert_eq!((hn.medido, hn.adoptado), (Some(16.0), 14.5));
+    assert_eq!((hn.medido, hn.adoptado), (Some(16.0), 15.5));
     let techo = &s.peso.niveles[0];
     // 4 000 + 2 000 = 6 000 kN a 15 m; el libro pone la cubierta a 16 m.
     assert!(igual(techo.peso_kn[0], 6_000.0));
@@ -236,19 +236,6 @@ fn el_proyecto_de_ejemplo_se_lee_y_una_clave_desconocida_no() {
     con_errata["categoria_riesgo"] = json!("III");
     let e = Proyecto::de_json(con_errata).unwrap_err().to_string();
     assert!(e.contains("categoria_riesgo"), "{e}");
-}
-
-#[test]
-fn en_la_rampa_del_espectro_sa_baja_salvo_que_se_pida_la_meseta() {
-    let con_modo_corto = |e: &mut Etabs| e.modal[1].periodo = 0.05;
-    let en_x = |s: &super::Salida| s.direcciones[0].cortante.clone().unwrap();
-    // T = 0.05 s es la mitad de T0 = 0.1 s: Sa = 0.72 × (0.4 + 0.6 × 0.5) = 0.504 g.
-    // Cs = 0.504 × 1.25 / 4.5 = 0.14.
-    let rampa = calcular_con(|_| {}, con_modo_corto).unwrap();
-    assert!(cerca(en_x(&rampa).sa_g, 0.504, 1e-9) && cerca(en_x(&rampa).cs, 0.14, 1e-9));
-    // 2.10.8.1.2 permite Sa = SDS: Cs = 0.2.
-    let meseta = calcular_con(|p| p["sa_igual_a_sds"] = json!(true), con_modo_corto).unwrap();
-    assert!(igual(en_x(&meseta).cs, 0.2));
 }
 
 #[test]

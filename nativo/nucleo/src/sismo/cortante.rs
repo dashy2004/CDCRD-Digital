@@ -7,6 +7,7 @@ use super::parametros::{Diseno, Sitio};
 use super::pasos::{cita, n, paso, Cita, Paso};
 use super::peso::{Nivel, Peso};
 use super::Direccion;
+use crate::sitio::alcanza;
 
 const CORTANTE: Cita = cita("2.10.8.1.1", "ecuación 21", 73);
 const COEFICIENTE: Cita = cita("2.10.8.1.2", "ecuación 22", 74);
@@ -29,6 +30,12 @@ pub struct Cortante {
     /// Aceleración espectral de diseño en el período usado, en g.
     pub sa_g: f64,
     pub origen_de_sa: String,
+    /// Lo que da el espectro de 2.9.4.5 en el período usado, en g. Difiere de `sa_g` cuando se
+    /// toma la meseta en vez de la rama ascendente.
+    pub sa_de_la_ecuacion_g: f64,
+    /// Por qué `sa_g` no es el valor de la ecuación y cuánto cambia; `None` si lo es.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nota_de_sa: Option<String>,
     /// Cs de la ecuación 22, antes de los mínimos.
     pub cs_calculado: f64,
     pub cs_minimo_ec_23: f64,
@@ -44,29 +51,66 @@ pub struct Cortante {
     pub pasos: Vec<Paso>,
 }
 
+/// Con qué ordenada del espectro se calcula Cs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum LecturaDeSa {
+    /// Sa = SDS para cualquier período, que 2.10.8.1.2 permite («sa_igual_a_sds»).
+    Meseta,
+    /// El espectro en el período usado; por debajo de T0, la meseta en vez de la rama ascendente.
+    /// Es una decisión de este programa hacia el lado seguro, no una exigencia del Código.
+    SinRampa,
+    /// El espectro tal cual, con su rama ascendente («usar_la_rampa», con motivo).
+    ConRampa,
+}
+
+/// La ordenada que se usa, de dónde sale y, si no es la de la ecuación, la nota que lo dice.
+pub(super) fn ordenada(s: &Sitio, t_s: f64, lectura: LecturaDeSa) -> (f64, String, Option<String>) {
+    let (sds, literal) = (s.parametros.sds, s.parametros.sa(t_s));
+    let en_la_rampa = s.parametros.t0.is_some_and(|t0| t_s < t0);
+    match lectura {
+        LecturaDeSa::Meseta => (sds, "Sa = SDS, como permite 2.10.8.1.2".to_owned(), None),
+        LecturaDeSa::SinRampa if en_la_rampa => {
+            let t0 = s.parametros.t0.unwrap_or(0.0);
+            let nota = format!(
+                "T = {} s es menor que T0 = {} s: la ecuación 11 del espectro (2.9.4.5) da Sa = {} g \
+                 y el cortante se calcula con la meseta, Sa = SDS = {} g, un {} % más. Es una \
+                 decisión de este programa hacia el lado seguro, que 2.10.8.1.2 permite; no es una \
+                 exigencia del Código. Para usar la rama ascendente declare «usar_la_rampa» con su \
+                 motivo.",
+                n(t_s),
+                n(t0),
+                n(literal),
+                n(sds),
+                n(100.0 * (sds / literal - 1.0))
+            );
+            let origen = format!(
+                "Sa = SDS: T = {} s queda por debajo de T0 = {} s y no se usa la rama ascendente",
+                n(t_s),
+                n(t0)
+            );
+            (sds, origen, Some(nota))
+        }
+        LecturaDeSa::SinRampa | LecturaDeSa::ConRampa => (
+            literal,
+            format!("espectro de diseño de 2.9.4.5 en T = {} s", n(t_s)),
+            None,
+        ),
+    }
+}
+
 pub(super) fn cortante(
     s: &Sitio,
     ds: &Diseno,
     t_s: f64,
-    sa_igual_a_sds: bool,
+    lectura: LecturaDeSa,
     peso: &Peso,
     w_kn: f64,
 ) -> Cortante {
-    let (sa_g, origen_de_sa) = if sa_igual_a_sds {
-        (
-            s.parametros.sds,
-            "Sa = SDS, como permite 2.10.8.1.2".to_owned(),
-        )
-    } else {
-        (
-            s.parametros.sa(t_s),
-            format!("espectro de diseño de 2.9.4.5 en T = {} s", n(t_s)),
-        )
-    };
+    let (sa_g, origen_de_sa, nota_de_sa) = ordenada(s, t_s, lectura);
     let cs_calculado = sa_g * ds.ie / ds.r;
     let cs_minimo_ec_23 = (FRACCION_DE_SDS * s.parametros.sds * ds.ie).max(PISO_DE_CS);
     let cs_minimo_ec_24 =
-        (s.s1 >= S1_DE_LA_ECUACION_24).then_some(FRACCION_DE_S1 * s.s1 * ds.ie / ds.r);
+        alcanza(s.s1, S1_DE_LA_ECUACION_24).then_some(FRACCION_DE_S1 * s.s1 * ds.ie / ds.r);
     let minimo = cs_minimo_ec_23.max(cs_minimo_ec_24.unwrap_or(0.0));
     let (cs, rige) = if cs_calculado >= minimo {
         (cs_calculado, "la ecuación 22")
@@ -79,6 +123,8 @@ pub(super) fn cortante(
     let sin_pasos = Cortante {
         sa_g,
         origen_de_sa,
+        sa_de_la_ecuacion_g: s.parametros.sa(t_s),
+        nota_de_sa,
         cs_calculado,
         cs_minimo_ec_23,
         cs_minimo_ec_24,

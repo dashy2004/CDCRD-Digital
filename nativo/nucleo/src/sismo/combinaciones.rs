@@ -8,10 +8,11 @@
 
 use serde::Serialize;
 
+pub use super::combinaciones_libro::ComboDelLibro;
+use super::combinaciones_libro::{sin_cubrir, Esperado};
 use super::escala::Escala;
 use super::parametros::{Diseno, Sitio};
 use super::pasos::{cita, n, paso, Cita, Paso, Registro};
-use super::peso::TOLERANCIA;
 use super::{Direccion, DIRECCIONES};
 use crate::bloques::{Papel, Papeles};
 use crate::etabs::{Combinacion, Etabs};
@@ -48,17 +49,6 @@ pub struct FactoresDelCaso {
     pub con_omega_al_30: f64,
 }
 
-/// Una combinación del libro que lleva un caso espectral, y cómo se lee.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct ComboDelLibro {
-    pub nombre: String,
-    /// Si nombra a otras combinaciones, que se abrieron para leer sus casos.
-    pub anidada: bool,
-    /// Caso, factor y a qué corresponde; `None` si no corresponde a nada de lo calculado.
-    pub terminos: Vec<(String, f64, Option<String>)>,
-    pub concuerda: bool,
-}
-
 #[derive(Debug, Clone, Serialize)]
 pub struct Combinaciones {
     /// Ev como fracción de la carga muerta: 0.2·SDS.
@@ -75,6 +65,8 @@ pub struct Combinaciones {
     pub casos: Vec<FactoresDelCaso>,
     pub expresiones: Vec<String>,
     pub del_libro: Vec<ComboDelLibro>,
+    /// Las combinaciones 6 y 7 que el Código pide y ninguna del libro cubre.
+    pub sin_cubrir_en_el_libro: Vec<String>,
     pub notas: Vec<String>,
     pub pasos: Vec<Paso>,
     pub citas: Vec<Cita>,
@@ -95,14 +87,32 @@ pub(super) fn combinaciones(
         .into_iter()
         .filter_map(|d| Some(factores_del_caso(d, escalas[d.indice()]?, ds.rho?, ds)))
         .collect();
-    let esperados = esperados(papeles, &casos, carga, descarga);
-    let del_libro = del_libro(e, papeles, &esperados, r);
+    let factor_de = |d: Direccion| {
+        let papel = match d {
+            Direccion::X => Papel::EspectralX,
+            Direccion::Y => Papel::EspectralY,
+        };
+        papeles.de(papel).first().map_or(1.0, |c| papeles.factor(c))
+    };
+    let esperado = Esperado {
+        muertas: papeles
+            .de(Papel::Muerta)
+            .iter()
+            .map(|caso| (caso.as_str(), papeles.factor(caso)))
+            .collect(),
+        carga,
+        descarga,
+        casos: &casos,
+        declarados: [factor_de(Direccion::X), factor_de(Direccion::Y)],
+    };
+    let del_libro = del_libro(e, papeles, &esperado, r);
     let mut notas = vec![
         "Para la interfaz entre el suelo y la estructura, 2.10.6.3.1 permite Ev = 0 en las \
-         combinaciones 7 y 9."
+         combinaciones 7 y 9 (p. 72 del PDF); en la 6 y en la 8 no."
             .to_owned(),
     ];
-    notas.extend(nota_del_contraste(&del_libro, r));
+    let (del_contraste, sin_cubrir_en_el_libro) = notas_del_contraste(&del_libro, r);
+    notas.extend(del_contraste);
     Combinaciones {
         ev_sobre_d: ev,
         muerta_con_ev_que_carga: carga,
@@ -113,6 +123,7 @@ pub(super) fn combinaciones(
         expresiones: expresiones(carga, descarga, &casos),
         casos,
         del_libro,
+        sin_cubrir_en_el_libro,
         notas,
         pasos: pasos(sds, ev, carga, descarga),
         citas: vec![CON_SISMO, HORIZONTAL, SOBRERRESISTENCIA, ORTOGONAL],
@@ -173,35 +184,6 @@ fn expresiones(carga: f64, descarga: f64, casos: &[FactoresDelCaso]) -> Vec<Stri
     seis.into_iter().chain(siete).collect()
 }
 
-/// A qué puede corresponder el factor de cada caso en una combinación con sismo.
-fn esperados(
-    papeles: &Papeles,
-    casos: &[FactoresDelCaso],
-    carga: f64,
-    descarga: f64,
-) -> Vec<(String, String, f64)> {
-    let de_muerta = [
-        ("1.2 + 0.2·SDS, combinación 6", carga),
-        ("0.9 − 0.2·SDS, combinación 7", descarga),
-        ("1.2, con Ev = 0", MUERTA_QUE_CARGA),
-        ("0.9, con Ev = 0 (2.10.6.3.1)", MUERTA_QUE_DESCARGA),
-    ];
-    let muertas = papeles.de(Papel::Muerta).iter().flat_map(|caso| {
-        let factor = papeles.factor(caso);
-        de_muerta.map(|(lectura, valor)| (caso.clone(), lectura.to_owned(), factor * valor))
-    });
-    let espectrales = casos.iter().flat_map(|c| {
-        [
-            ("100 %: ρ × escala", c.al_100),
-            ("30 %: 0.3 × ρ × escala", c.al_30),
-            ("100 % con Ω0: Ω0 × escala", c.con_omega_al_100),
-            ("30 % con Ω0: 0.3 × Ω0 × escala", c.con_omega_al_30),
-        ]
-        .map(|(lectura, valor)| (c.caso.clone(), lectura.to_owned(), valor))
-    });
-    muertas.chain(espectrales).collect()
-}
-
 /// Si la combinación suma sus términos; una envolvente o una raíz de cuadrados no.
 fn es_suma(combo: &Combinacion) -> bool {
     let tipo = combo.tipo.trim();
@@ -234,7 +216,7 @@ fn abrir(e: &Etabs, combo: &Combinacion, factor: f64, nivel: usize) -> Option<Ve
 fn del_libro(
     e: &Etabs,
     papeles: &Papeles,
-    esperados: &[(String, String, f64)],
+    esperado: &Esperado,
     r: &mut Registro,
 ) -> Vec<ComboDelLibro> {
     let espectral = |caso: &str| {
@@ -255,17 +237,7 @@ fn del_libro(
         if !abierta.iter().any(|(caso, _)| espectral(caso)) {
             continue;
         }
-        let terminos: Vec<(String, f64, Option<String>)> = abierta
-            .iter()
-            .filter(|(caso, _)| esperados.iter().any(|(c, _, _)| c == caso))
-            .map(|(caso, factor)| (caso.clone(), *factor, lectura(esperados, caso, *factor)))
-            .collect();
-        leidas.push(ComboDelLibro {
-            nombre: nombre.clone(),
-            anidada,
-            concuerda: terminos.iter().all(|(_, _, lectura)| lectura.is_some()),
-            terminos,
-        });
+        leidas.push(esperado.leer(nombre, anidada, &abierta));
     }
     if !sin_abrir.is_empty() {
         r.avisar(format!(
@@ -277,38 +249,41 @@ fn del_libro(
     leidas
 }
 
-/// Lo que ese factor es, si coincide con alguno de los esperados para el caso. El signo no cuenta.
-fn lectura(esperados: &[(String, String, f64)], caso: &str, factor: f64) -> Option<String> {
-    let suyo = |valor: f64| valor != 0.0 && (factor.abs() / valor - 1.0).abs() <= TOLERANCIA;
-    let mut del_caso = esperados.iter().filter(|(c, _, _)| c == caso);
-    del_caso
-        .find(|(_, _, valor)| suyo(*valor))
-        .map(|(_, lectura, _)| lectura.clone())
-}
-
-fn nota_del_contraste(del_libro: &[ComboDelLibro], r: &mut Registro) -> Option<String> {
+/// Dice si las combinaciones del libro son las calculadas y si cubren las que pide el Código.
+fn notas_del_contraste(
+    del_libro: &[ComboDelLibro],
+    r: &mut Registro,
+) -> (Vec<String>, Vec<String>) {
     if del_libro.is_empty() {
-        return Some(
-            "El libro no trae combinaciones con los casos espectrales en sus términos: no hubo con \
-             qué contrastar los factores."
-                .to_owned(),
-        );
+        let nota = "El libro no trae combinaciones con los casos espectrales en sus términos: no \
+                    hubo con qué contrastar los factores.";
+        return (vec![nota.to_owned()], Vec::new());
     }
-    let distintas: Vec<&str> = del_libro
+    let mut notas = Vec::new();
+    let distintas: Vec<String> = del_libro
         .iter()
         .filter(|c| !c.concuerda)
-        .map(|c| c.nombre.as_str())
+        .map(|c| format!("{} ({})", c.nombre, c.desacuerdos.join("; ")))
         .collect();
     if distintas.is_empty() {
-        return Some(format!(
-            "Las {} combinaciones del libro con sismo espectral llevan los factores calculados.",
+        notas.push(format!(
+            "Las {} combinaciones del libro con sismo espectral son, enteras, las calculadas.",
             del_libro.len()
         ));
+    } else {
+        r.avisar(format!(
+            "Hay combinaciones del libro con sismo que no son las calculadas (tolerancia de \
+             0.5 %): {}. Vea «combinaciones.del_libro».",
+            distintas.join(" · ")
+        ));
     }
-    r.avisar(format!(
-        "Hay combinaciones del libro cuyos factores de carga muerta o de sismo no son los \
-         calculados (tolerancia de 0.5 %): {}. Vea «combinaciones.del_libro».",
-        distintas.join("; ")
-    ));
-    None
+    let faltan = sin_cubrir(del_libro);
+    if !faltan.is_empty() {
+        r.avisar(format!(
+            "Las combinaciones del libro no cubren todas las que pide el Código con Ev (2.4.2.1.2 \
+             y 2.10.7.1.1): falta {}.",
+            faltan.join(", ")
+        ));
+    }
+    (notas, faltan)
 }

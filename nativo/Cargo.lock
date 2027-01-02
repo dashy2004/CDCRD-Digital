@@ -575,6 +575,7 @@ version = "0.1.0"
 dependencies = [
  "calamine",
  "cfb",
+ "flate2",
  "indexmap",
  "quick-xml 0.42.0",
  "regex-lite",

@@ -5,6 +5,7 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::sitio::{alcanza, HOLGURA_DE_UMBRAL};
 use crate::{ErrorNucleo, Resultado};
 
 const TABLA_3: &str = include_str!("../../../../datos/machine/factores_importancia.json");
@@ -12,8 +13,8 @@ const TABLA_11: &str = include_str!("../../../../datos/machine/sistemas_estructu
 const TABLA_15: &str = include_str!("../../../../datos/machine/periodo_limite_superior.json");
 const TABLA_16: &str = include_str!("../../../../datos/machine/periodo_aproximado.json");
 
-/// Holgura para reconocer el valor exacto de una fila.
-const IGUAL: f64 = 1e-9;
+/// Holgura para reconocer el valor exacto de una fila: la misma de todos los umbrales.
+const IGUAL: f64 = HOLGURA_DE_UMBRAL;
 
 fn error<T>(mensaje: impl Into<String>) -> Resultado<T> {
     Err(ErrorNucleo::Entrada(mensaje.into()))
@@ -161,7 +162,7 @@ pub(super) fn cu(sd1: f64) -> Resultado<Cu> {
     if alto <= bajo {
         return error("la Tabla 15 de datos/machine tiene las filas en desorden");
     }
-    Ok(if sd1 >= alto - IGUAL {
+    Ok(if alcanza(sd1, alto) {
         Cu::DeFila(cu_alto)
     } else if (sd1 - bajo).abs() <= IGUAL {
         Cu::DeFila(cu_bajo)

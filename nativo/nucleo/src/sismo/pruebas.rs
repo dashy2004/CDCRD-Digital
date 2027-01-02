@@ -256,22 +256,45 @@ fn las_combinaciones_del_libro_se_contrastan_con_las_calculadas() {
         .map(|c| c.nombre.as_str())
         .collect();
     // «U1» no lleva sismo y no se mira.
-    assert_eq!(nombres, ["U6 X", "U7 Y"]);
+    assert_eq!(nombres, ["U6 X", "U6 Y", "U7 X", "U7 Y"]);
     assert!(s.combinaciones.del_libro.iter().all(|c| c.concuerda));
-    let lectura = s.combinaciones.del_libro[0].terminos[2].2.as_deref();
-    assert_eq!(lectura, Some("100 %: ρ × escala"));
+    let lecturas: Vec<&str> = s
+        .combinaciones
+        .del_libro
+        .iter()
+        .filter_map(|c| c.lectura.as_deref())
+        .collect();
+    let esperadas = [
+        "combinación 6, X al 100 %",
+        "combinación 6, Y al 100 %",
+        "combinación 7, X al 100 %",
+        "combinación 7, Y al 100 %",
+    ];
+    assert_eq!(lecturas, esperadas);
+    assert!(s.combinaciones.sin_cubrir_en_el_libro.is_empty());
     // Una combinación que olvida ρ en el sismo en X: 1.25 en vez de 1.625.
     let mala = calcular_con(
         |_| {},
         |e| {
-            let terminos = [("Dead", 1.344), ("SDL", 1.344), ("SX", 1.25), ("SY", 0.39)];
+            let terminos = [
+                ("Dead", 1.344),
+                ("SDL", 1.344),
+                ("Live", 1.0),
+                ("SX", 1.25),
+                ("SY", 0.39),
+            ];
             e.combos.insert("U6 sin ρ".to_owned(), combo(&terminos));
         },
     )
     .unwrap();
     let ultima = mala.combinaciones.del_libro.last().unwrap();
     assert!(!ultima.concuerda);
-    assert_eq!(ultima.terminos[2], ("SX".to_owned(), 1.25, None));
+    // Corresponden 1.625 y 0.39 con X al 100 %, o 0.4875 y 1.3 con Y al 100 %.
+    let razon = &ultima.desacuerdos[0];
+    assert!(
+        razon.contains("1.25 de «SX»") && razon.contains("1.625 y 0.39"),
+        "{razon}"
+    );
     assert!(
         mala.avisos.iter().any(|a| a.contains("U6 sin ρ")),
         "{:?}",
@@ -311,14 +334,14 @@ fn si_la_masa_del_modelo_no_es_la_de_las_muertas_se_avisa() {
     let s = calcular_con(
         |_| {},
         |e| {
-            e.mass_story[0] = ("Cubierta".to_owned(), masa(8_000.0), masa(8_000.0));
+            e.mass_story[0] = ("Cubierta".to_owned(), masa(4_150.0), masa(4_150.0));
         },
     )
     .unwrap();
     assert!(
         s.avisos
             .iter()
-            .any(|a| a.contains("no concuerda con la masa")),
+            .any(|a| a.contains("Revise la fuente de masa de ETABS")),
         "{:?}",
         s.avisos
     );

@@ -21,6 +21,22 @@ GitHub con estas mismas notas. Lo que aún no tiene versión va bajo "Sin public
   del análisis espectral y los factores de las combinaciones con sismo, cada uno con sus pasos,
   su numeral y su página. Lo que falta queda INCOMPLETO con la tabla que lo daría; lo adoptado
   lleva su motivo y el valor medido al lado. Tablas 3, 15 y 16 añadidas a `datos/machine`.
+- `cdcrd sismo`, giro y derivas: CIT y Ax con los desplazamientos de los dos extremos de la losa
+  de cada nivel, y no con las tablas «Max Over Avg» de ETABS, que promedian todo el diafragma;
+  derivas de diseño por columna, entre nudos con piso, combinadas modo a modo, con la torsión
+  accidental llevada al 5 % de la dimensión que toca y amplificada con Ax, contra la Tabla 19.
+  El tramo termina donde termina la columna de hormigón. Lee Joint Displacements (también en
+  `.csv.gz`), Response Spectrum Modal Info, las conectividades de nudos, columnas, vigas y losas,
+  y Story Forces. Dependencia directa nueva: `flate2`, que ya estaba en el árbol por `zip`.
+- `cdcrd sismo`, correcciones de la revisión: los umbrales de las Tablas 9 y 10 con holgura
+  (SD1 = 0.19999999999999998 es 0.20); por debajo de T0 el cortante usa la meseta salvo que se
+  declare la rampa; las filas de masa se reconocen sin mayúsculas y la que no es piso ni base no
+  se suma a la base; una reacción negativa no resta de W; las combinaciones del libro se
+  contrastan enteras y Ev = 0 solo vale en la 7 y en la 9; W y la masa que difieren más de 2 %,
+  los casos espectrales cruzados y un período en empate dejan de pasar por buenos; el límite de
+  altura y la masa modal son comprobaciones con veredicto; los números imposibles y las claves
+  repetidas son errores. Citas corregidas: Tablas 9 y 10, p. 51; Tabla 11, pp. 53 a 58;
+  escalamiento de derivas, p. 81.
 - Lectores de las hojas de cargas, espesores, espectro, cuasi permanente y Art. 38 en `.xlsx`,
   `.xlsm` y `.xls`, sin Excel instalado.
 - Lector de los resultados de ETABS desde el libro de tablas que exporta el programa, sin ETABS

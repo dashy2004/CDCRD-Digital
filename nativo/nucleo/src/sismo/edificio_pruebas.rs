@@ -19,8 +19,9 @@
 
 use serde_json::{json, Value};
 
+use super::edificio_sismica::{con_reacciones_modales, sismica};
 use super::{calcular, Proyecto, Salida};
-use crate::etabs::{Combinacion, Etabs, Mapa, Modo, Reaccion};
+use crate::etabs::{Combinacion, Etabs, Mapa, Modo, Reaccion, Sismica};
 use crate::Resultado;
 
 pub(super) const G: f64 = 9.806_65;
@@ -114,6 +115,20 @@ pub(super) fn edificio() -> Etabs {
             ]),
         ),
         (
+            "U6 Y",
+            combo(&[
+                ("Dead", 1.344),
+                ("SDL", 1.344),
+                ("Live", 1.0),
+                ("SX", 0.4875),
+                ("SY", 1.3),
+            ]),
+        ),
+        (
+            "U7 X",
+            combo(&[("Dead", 0.756), ("SDL", 0.756), ("SX", 1.625), ("SY", 0.39)]),
+        ),
+        (
             "U7 Y",
             combo(&[("Dead", 0.756), ("SDL", 0.756), ("SX", 0.4875), ("SY", 1.3)]),
         ),
@@ -121,7 +136,7 @@ pub(super) fn edificio() -> Etabs {
     .into_iter()
     .map(|(nombre, c)| (nombre.to_owned(), c))
     .collect();
-    Etabs {
+    let mut e = Etabs {
         modelo: "Edificio inventado".to_owned(),
         archivo: "inventado.xlsx".to_owned(),
         version: "ETABS v0".to_owned(),
@@ -153,7 +168,9 @@ pub(super) fn edificio() -> Etabs {
         ],
         casos_modales: vec!["Modal".to_owned(); 3],
         ..Etabs::default()
-    }
+    };
+    con_reacciones_modales(&mut e);
+    e
 }
 
 /// El proyecto del edificio inventado: sitio clase D, riesgo III y muros especiales (M-1).
@@ -190,10 +207,20 @@ pub(super) fn calcular_con(
     cambiar_proyecto: impl FnOnce(&mut Value),
     cambiar_modelo: impl FnOnce(&mut Etabs),
 ) -> Resultado<Salida> {
-    let (mut p, mut e) = (proyecto(), edificio());
+    calcular_con_sismica(cambiar_proyecto, cambiar_modelo, |_| {})
+}
+
+/// Como `calcular_con`, cambiando también lo leído para el giro y las derivas.
+pub(super) fn calcular_con_sismica(
+    cambiar_proyecto: impl FnOnce(&mut Value),
+    cambiar_modelo: impl FnOnce(&mut Etabs),
+    cambiar_sismica: impl FnOnce(&mut Sismica),
+) -> Resultado<Salida> {
+    let (mut p, mut e, mut g) = (proyecto(), edificio(), sismica());
     cambiar_proyecto(&mut p);
     cambiar_modelo(&mut e);
-    calcular(&Proyecto::de_json(p)?, &e)
+    cambiar_sismica(&mut g);
+    calcular(&Proyecto::de_json(p)?, &e, &g)
 }
 
 pub(super) fn calculado() -> Salida {
