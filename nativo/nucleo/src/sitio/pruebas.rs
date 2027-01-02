@@ -192,6 +192,43 @@ fn cerca_del_limite_de_zonas_o_de_los_5_km_se_avisa() {
     );
 }
 
+/// Avisos de lectura poco firme de `nombre` en el punto.
+fn avisos_de_rotulos(lat: f64, lon: f64, nombre: &str) -> Vec<String> {
+    let u = ubicar(Punto { lat, lon }).unwrap();
+    let de_rotulos = |a: &String| a.starts_with(&format!("{nombre} = ")) && a.contains("rótulos");
+    u.avisos.into_iter().filter(de_rotulos).collect()
+}
+
+#[test]
+fn entre_las_curvas_rotuladas_110_y_115_no_se_avisa_de_los_rotulos() {
+    // Dos puntos dentro de la curva rotulada 1.15 (en el segundo la malla se pasa 0.0012 g del
+    // rótulo) e Higüey, entre la de 1.10 y la de 1.15.
+    for (lat, lon, ss) in [
+        (18.6924, -68.4601, 1.15),
+        (18.598, -68.520, 1.151),
+        (18.617, -68.708, 1.114),
+    ] {
+        let u = ubicar(Punto { lat, lon }).unwrap();
+        assert!(cerca(u.ss_mapa, ss, 0.0006), "{u:?}");
+        assert!(u.avisos.iter().all(|a| !a.starts_with("Ss = ")), "{u:?}");
+    }
+}
+
+#[test]
+fn donde_los_rotulos_saltan_se_avisa_sin_decir_que_faltan() {
+    // Ss entre 1.15 y 1.30, Ss entre 0.70 y 0.90, y S1 entre 0.30 y 0.50.
+    for (lat, lon, nombre, tramo) in [
+        (18.96, -70.04, "Ss", "1.15 a 1.30"),
+        (18.806, -71.23, "Ss", "0.70 a 0.90"),
+        (18.806, -71.23, "S1", "0.30 a 0.50"),
+    ] {
+        let avisos = avisos_de_rotulos(lat, lon, nombre);
+        assert_eq!(avisos.len(), 1, "{nombre} {tramo}: {avisos:?}");
+        assert!(avisos[0].contains(tramo), "{avisos:?}");
+        assert!(!avisos[0].contains("sin rótulo"), "{avisos:?}");
+    }
+}
+
 #[test]
 fn el_texto_para_etabs_son_dos_columnas_sin_encabezado() {
     let e = espectro(consulta(18.47, -69.90, ClaseSitio::D, Codigo::R001)).unwrap();

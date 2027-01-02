@@ -85,7 +85,9 @@ equidistantes. O la lista de niveles del mapa no es la que se usó para trazar, 
 pusieron después con otro criterio. Desde el PDF no se puede saber. **Se siguen los rótulos**,
 que es lo que el código publica y lo que lee cualquiera en la figura. La otra lectura (paso
 uniforme de 0.02 g anclado en 0.90, 1.00 y 1.10) daría, por ejemplo, Ss ≈ 0.74 g en vez de
-0.63 g en Santo Domingo. La orden avisa cuando el punto cae en un tramo de 0.04 g.
+0.63 g en Santo Domingo. La orden avisa cuando el punto cae en un tramo de 0.04 g o
+en el de 0.30 a 0.50 g de S1; entre 1.10 y 1.15 g de Ss no avisa, porque las dos curvas llevan
+rótulo.
 
 Otros tres rótulos de curvas finas fijan su puesto: 0.62, 0.80 y 1.15 en Ss. El de 0.62 está
 en la tercera curva fina por debajo de la maestra de 0.70; contando de 0.02 en 0.02 desde 0.70
