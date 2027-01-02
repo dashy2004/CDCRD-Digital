@@ -43,12 +43,6 @@ impl Umbrales {
         self.categorias.iter().find(|(id, _, _)| id == tipo)
     }
 
-    /// Si la Tabla 14 aplica ese tipo en la categoría de diseño sísmico.
-    pub fn aplica(&self, tipo: &str, cds: &str) -> bool {
-        self.de(tipo)
-            .is_some_and(|(_, aplica, _)| aplica.iter().any(|c| c == cds))
-    }
-
     /// Si 2.10.4.2 prohíbe ese tipo en la categoría de diseño sísmico.
     pub fn prohibida(&self, tipo: &str, cds: &str) -> bool {
         self.de(tipo)

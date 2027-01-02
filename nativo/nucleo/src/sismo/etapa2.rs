@@ -131,12 +131,16 @@ fn giro_de(
     (d, cubiertas): (Direccion, &[Diafragma]),
     r: &mut Registro,
 ) -> Option<Giro> {
-    // Un nivel con losa cuyo diafragma se declara flexible no entra (2.10.8.1.13).
+    // Un nivel con losa declarado flexible no entra (2.10.8.1.13), pero solo si la ecuación 13
+    // lo confirma: la declaración sola no quita un CIT.
     let omitir = |piso: &str| {
-        let declarada = en.p.diafragma_de(piso).and_then(|x| x.clase_en(d.indice()));
-        declarada == Some("flexible")
+        let suyo = |x: &&Diafragma| x.con_losa && x.nivel == piso && x.direccion == d.letra();
+        cubiertas
+            .iter()
+            .find(suyo)
+            .is_some_and(|x| x.clase == FLEXIBLE)
     };
-    let lectura = t.map_or(String::new(), |t| lectura_que_rige(t, d.indice()));
+    let lectura = t.map_or(String::new(), |t| t.lectura_que_rige(d.indice()));
     let categoria = en.diseno.categoria_de_diseno_sismico.as_deref();
     let aplica_ax = matches!(categoria, Some("C" | "D" | "E" | "F"));
     // Con los desplazamientos de los nudos se miden los extremos, aunque el diafragma sea
@@ -172,39 +176,6 @@ fn giro_de(
         )
     })?;
     resumir(d, CON_TABLAS, filas, aplica_ax, lectura, r)
-}
-
-/// Cuál de las dos lecturas de la torsión de los niveles sin losa rige, y por qué.
-fn lectura_que_rige(t: &Torsion, i: usize) -> String {
-    let sin_losa: Vec<&torsion::TorsionDePiso> = t
-        .por_piso
-        .iter()
-        .filter(|x| !x.con_losa && x.momento_knm[i] > 0.0)
-        .collect();
-    let nombres = |suyos: &[&torsion::TorsionDePiso]| {
-        let dichos: Vec<String> = suyos.iter().map(|x| format!("«{}»", x.piso)).collect();
-        dichos.join(" y ")
-    };
-    let fuera: Vec<&torsion::TorsionDePiso> = sin_losa
-        .iter()
-        .copied()
-        .filter(|x| !x.se_suma_en[i])
-        .collect();
-    if sin_losa.is_empty() {
-        "no hay niveles sin losa con fuerza propia: las dos lecturas coinciden".to_owned()
-    } else if fuera.is_empty() {
-        format!(
-            "con la torsión accidental de {}, cada uno con su dimensión: su diafragma no está \
-             clasificado como flexible y rige la lectura más desfavorable",
-            nombres(&sin_losa)
-        )
-    } else {
-        format!(
-            "sin la torsión accidental de {}: su diafragma es flexible y ahí la torsión no es \
-             aplicable (2.10.8.1.9 y 2.10.8.1.13)",
-            nombres(&fuera)
-        )
-    }
 }
 
 /// Lo que el giro de una dirección dice contra el Código. El veredicto es de lo permitido, no
@@ -270,8 +241,11 @@ pub(super) fn calcular(
             sistema: (&en.diseno.sistema, sistema),
             estaticos,
         };
-        entrada.de_cubiertas(r)
+        let mut todos = entrada.de_cubiertas(r);
+        todos.extend(entrada.de_losas_declaradas_flexibles(r));
+        todos
     });
+    let mut comprobaciones = diafragma::de_las_declaraciones(&diafragmas, r);
     // Sin declaración en «diafragmas» rige la lectura más desfavorable: la torsión de un nivel
     // sin losa solo deja de sumarse si el proyecto lo declara y resulta flexible.
     let es_flexible = |piso: &str, i: usize| {
@@ -290,7 +264,7 @@ pub(super) fn calcular(
         };
         torsion(&entrada, r)
     });
-    for d in &diafragmas {
+    for d in diafragmas.iter().filter(|d| !d.con_losa) {
         let declarado = en.p.diafragma_de(&d.nivel).is_some();
         let dicho = match (d.clase == FLEXIBLE, declarado) {
             (true, true) => continue,
@@ -308,10 +282,9 @@ pub(super) fn calcular(
     }
     let mut salida = GiroYDerivas {
         plantas: geo.as_ref().map_or(Vec::new(), |x| x.plantas.clone()),
-        diafragmas: diafragmas.clone(),
+        diafragmas: diafragmas.iter().filter(|d| !d.con_losa).cloned().collect(),
         ..GiroYDerivas::default()
     };
-    let mut comprobaciones = Vec::new();
     let categoria = en.diseno.categoria_de_diseno_sismico.as_deref();
     for d in DIRECCIONES {
         if let Some(giro) = giro_de(en, geo.as_ref(), torsion.as_ref(), (d, &diafragmas), r) {

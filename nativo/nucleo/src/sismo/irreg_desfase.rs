@@ -24,7 +24,6 @@ const TABLAS: &str = "«Pier Section Properties» (muros) y «Column Object Conn
 /// Cuántos nombres se escriben de una lista larga.
 const NOMBRADOS: usize = 6;
 
-
 /// Lo que necesitan las irregularidades que salen de la geometría.
 pub(super) struct Contexto<'a> {
     pub p: &'a Proyecto,
@@ -45,7 +44,11 @@ fn columnas_que_no_bajan<'a>(c: &'a Contexto) -> Vec<&'a Barra> {
         let (Some(i), Some(j)) = (geo.punto(&columna.i), geo.punto(&columna.j)) else {
             return false;
         };
-        let (pie, nombre) = if i.z <= j.z { (i, &columna.i) } else { (j, &columna.j) };
+        let (pie, nombre) = if i.z <= j.z {
+            (i, &columna.i)
+        } else {
+            (j, &columna.j)
+        };
         if geo.es_de_la_base(nombre) {
             return false;
         }
@@ -72,7 +75,11 @@ fn nombrar<'a>(nombres: impl Iterator<Item = &'a str>) -> String {
     let todos: Vec<&str> = nombres.collect();
     let dichos = todos.iter().take(NOMBRADOS).map(|x| format!("«{x}»"));
     let resto = todos.len().saturating_sub(NOMBRADOS);
-    let cola = if resto > 0 { format!(" y {resto} más") } else { String::new() };
+    let cola = if resto > 0 {
+        format!(" y {resto} más")
+    } else {
+        String::new()
+    };
     format!("{}{cola}", dichos.collect::<Vec<_>>().join(", "))
 }
 
@@ -88,7 +95,10 @@ pub(super) fn desfases(
         match &c.g.machones {
             Some(machones) => {
                 halladas = muros::discontinuidades(c.e, machones);
-                let con_muros = c.e.stories.iter().filter(|(p, _)| del_piso(machones, p).next().is_some());
+                let con_muros =
+                    c.e.stories
+                        .iter()
+                        .filter(|(p, _)| del_piso(machones, p).next().is_some());
                 revisado.push(format!(
                     "{} machones de muro en {} pisos",
                     machones.len(),
@@ -109,7 +119,10 @@ pub(super) fn desfases(
     );
     if c.sistema.porticos {
         if c.g.columnas.is_empty() || c.geo.is_none() {
-            faltan.push("el libro no trae qué nudos une cada columna («Column Object Connectivity»)".to_owned());
+            faltan.push(
+                "el libro no trae qué nudos une cada columna («Column Object Connectivity»)"
+                    .to_owned(),
+            );
         } else if !sueltas.is_empty() {
             faltan.push(format!(
                 "{de_las_sueltas}. El libro no dice a qué pórtico pertenecen ni cuál es su plano: \
@@ -134,13 +147,26 @@ pub(super) fn desfases(
         let suyas = halladas.iter().filter(|d| tipos.contains(&d.tipo));
         let medidas = suyas.clone().map(|d| {
             let (medido, texto) = match d.desfase_m {
-                Some(desfase) => (desfase, format!("desfase del muro «{}» fuera de su plano", d.muro)),
+                Some(desfase) => (
+                    desfase,
+                    format!("desfase del muro «{}» fuera de su plano", d.muro),
+                ),
                 None => (
                     d.sin_muro_debajo_m,
-                    format!("largo del muro «{}» ({} m) sin muro debajo en su plano", d.muro, n(d.largo_m)),
+                    format!(
+                        "largo del muro «{}» ({} m) sin muro debajo en su plano",
+                        d.muro,
+                        n(d.largo_m)
+                    ),
                 ),
             };
-            mayor_que((&d.piso, ""), format!("{texto}, respecto de «{}»", d.piso_de_abajo), medido, 0.0, "m")
+            mayor_que(
+                (&d.piso, ""),
+                format!("{texto}, respecto de «{}»", d.piso_de_abajo),
+                medido,
+                0.0,
+                "m",
+            )
         });
         let mut resultado = f.medida(c.categoria, medidas.collect(), TABLAS);
         if let Some(m) = resultado.la_que_rige() {

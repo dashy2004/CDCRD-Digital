@@ -3,7 +3,9 @@
 //!
 //! Un muro es el segmento que va de su centro a medio largo a cada lado, en el ángulo de su
 //! eje. Para saber si baja se compara la sección de abajo del machón de un piso con la de
-//! arriba de los machones del piso inferior.
+//! arriba de los machones del piso inferior. Un muro sin apoyo en su plano está corrido fuera
+//! de él si debajo hay un muro paralelo que no tiene ya un muro encima en el suyo; si no, es un
+//! muro que no baja.
 
 use serde::Serialize;
 
@@ -107,28 +109,44 @@ pub(super) fn discontinuidades(e: &Etabs, machones: &[Machon]) -> Vec<Discontinu
                 let giro = (angulo_de_eje(q.angulo) - angulo_de_eje(m.angulo)).abs();
                 giro.min(180.0 - giro) <= PARALELO_GRADOS
             });
-            // Cada muro paralelo de abajo: su tramo sobre el eje de este y a qué distancia.
-            let vistos: Vec<([f64; 2], f64, f64)> = paralelos
+            // Un muro de abajo que ya tiene encima un muro en su plano no es este muro corrido.
+            let libre = |q: &Machon| {
+                !del_piso(machones, piso).any(|otro| {
+                    let (x, y) = (otro.centro[ABAJO][0], otro.centro[ABAJO][1]);
+                    let (centro, fuera) = respecto_a(q, ARRIBA, x, y);
+                    let holgura = (otro.espesor[ABAJO] + q.espesor[ARRIBA]) / 2.0 + SOBRE_EL_MURO;
+                    let alcance = (otro.ancho[ABAJO] + q.ancho[ARRIBA]) / 2.0;
+                    fuera.abs() <= holgura && centro.abs() < alcance
+                })
+            };
+            // Cada muro paralelo de abajo: su tramo sobre el eje de este, a qué distancia, con
+            // qué holgura están en el mismo plano y si está libre por arriba.
+            let vistos: Vec<([f64; 2], f64, f64, bool)> = paralelos
                 .map(|q| {
                     let (x, y) = (q.centro[ARRIBA][0], q.centro[ARRIBA][1]);
                     let (centro, fuera) = respecto_a(m, ABAJO, x, y);
                     let mitad = q.ancho[ARRIBA] / 2.0;
                     let holgura = (m.espesor[ABAJO] + q.espesor[ARRIBA]) / 2.0 + SOBRE_EL_MURO;
-                    ([centro - mitad, centro + mitad], fuera.abs(), holgura)
+                    (
+                        [centro - mitad, centro + mitad],
+                        fuera.abs(),
+                        holgura,
+                        libre(q),
+                    )
                 })
                 .collect();
-            let en_su_plano = vistos.iter().filter(|(_, fuera, holgura)| fuera <= holgura);
-            let apoyado = cubierto(medio, en_su_plano.map(|(tramo, _, _)| *tramo).collect());
+            let en_su_plano = vistos
+                .iter()
+                .filter(|(_, fuera, holgura, _)| fuera <= holgura);
+            let apoyado = cubierto(medio, en_su_plano.map(|x| x.0).collect());
             let sin_apoyo = (m.ancho[ABAJO] - apoyado).max(0.0);
             if sin_apoyo <= SOBRE_EL_MURO.max(SIN_APOYO_ADMITIDO * m.ancho[ABAJO]) {
                 continue;
             }
-            let desfasados = vistos.iter().filter(|(tramo, fuera, holgura)| {
-                fuera > holgura && tramo[1].min(medio) > tramo[0].max(-medio)
+            let desfasados = vistos.iter().filter(|(tramo, fuera, holgura, libre)| {
+                *libre && fuera > holgura && tramo[1].min(medio) > tramo[0].max(-medio)
             });
-            let desfase = desfasados
-                .map(|(_, fuera, _)| *fuera)
-                .min_by(f64::total_cmp);
+            let desfase = desfasados.map(|x| x.1).min_by(f64::total_cmp);
             let tipo = match (apoyado > SOBRE_EL_MURO, desfase) {
                 (true, _) => "en el plano",
                 (false, Some(_)) => "fuera del plano",

@@ -109,27 +109,57 @@ pub(super) fn tramos(geo: &Geometria) -> Columnas {
         .chain(inclinadas)
         .filter_map(|b| orientada(geo, b))
         .collect();
-    let por_abajo: HashMap<&str, &Pieza> = piezas.iter().map(|p| (p.abajo, p)).collect();
+    // De un nudo pueden salir varias piezas hacia arriba: la columna y un tubo inclinado.
+    let mut por_abajo: HashMap<&str, Vec<&Pieza>> = HashMap::new();
+    for pieza in &piezas {
+        por_abajo.entry(pieza.abajo).or_default().push(pieza);
+    }
     let cimas: HashSet<&str> = piezas.iter().map(|p| p.arriba).collect();
     let mut arranques: Vec<&Pieza> = piezas.iter().filter(|p| !cimas.contains(p.abajo)).collect();
     // El orden del libro no es estable entre lecturas: se ordena por el nombre del nudo.
     arranques.sort_by_key(|p| p.abajo);
     let mut salida = Columnas::default();
     for primera in arranques {
-        let mut cadena = vec![primera];
-        while let Some(siguiente) = por_abajo.get(cadena[cadena.len() - 1].arriba) {
-            if cadena.len() > piezas.len() {
-                break;
+        // Cada camino hasta una cima es una cadena; lo que comparten no se repite.
+        let mut pendientes = vec![vec![primera]];
+        let mut con_piso = false;
+        while let Some(cadena) = pendientes.pop() {
+            let siguientes = por_abajo.get(cadena[cadena.len() - 1].arriba);
+            match siguientes.filter(|_| cadena.len() <= piezas.len()) {
+                Some(siguientes) => {
+                    for siguiente in siguientes {
+                        let mut otra = cadena.clone();
+                        otra.push(siguiente);
+                        pendientes.push(otra);
+                    }
+                }
+                None => {
+                    for tramo in de_cadena(geo, &cadena).into_iter().flatten() {
+                        con_piso = true;
+                        let repetido =
+                            |t: &Tramo| t.abajo == tramo.abajo && t.arriba == tramo.arriba;
+                        if !salida.tramos.iter().any(repetido) {
+                            salida.tramos.push(tramo);
+                        }
+                    }
+                }
             }
-            cadena.push(siguiente);
         }
         salida.columnas += 1;
-        match de_cadena(geo, &cadena) {
-            Some(suyos) => salida.tramos.extend(suyos),
-            None => salida.sin_piso_al_pie += 1,
+        if !con_piso {
+            salida.sin_piso_al_pie += 1;
         }
     }
     salida
+}
+
+/// Los nudos que son pie o cabeza de un tramo de columna vertical: apoyos reales de un
+/// diafragma. No entran los postes que arrancan sobre otra estructura ni los tubos inclinados.
+pub(super) fn cabezas_de_columna(geo: &Geometria) -> HashSet<String> {
+    let verticales = tramos(geo).tramos.into_iter().filter(|t| !t.inclinada);
+    verticales
+        .flat_map(|t| t.abajo.into_iter().chain([t.arriba]))
+        .collect()
 }
 
 /// Los tramos de una columna; `None` si no arranca en la base ni en un piso.

@@ -79,11 +79,11 @@ fn del_techo<'a>(s: &'a Salida, direccion: &str) -> &'a super::Diafragma {
 }
 
 #[test]
-fn en_un_alero_en_voladizo_solo_vale_la_lectura_respecto_a_los_muros() {
-    // Los muros se mueven 10 mm; el centro, 12; las puntas del alero, 40. Entre extremos la
-    // recta pasa por las puntas libres: δMD = 40 − 10 = 30 en los muros, ΔPD = 40, cociente
-    // 0.75, que no mide nada. Respecto a los muros: la recta vale 10 mm, la punta se aparta
-    // 30 mm y ΔPD = 10 mm: cociente 3.0.
+fn un_alero_que_vuela_fuera_de_los_apoyos_no_hace_flexible_al_diafragma() {
+    // Los muros (x = 20 y x = 40) se mueven 10 mm; el centro, 12; las puntas del alero, 40. El
+    // cuerpo apoyado del diafragma va de muro a muro: la cuerda vale 10 mm, el centro se aparta
+    // 2 mm y ΔPD = 10 mm: cociente 0.2 en las dos lecturas. El alero va aparte: sus puntas se
+    // apartan 30 mm de esa cuerda, 3 veces ΔPD, y eso no es la flexión del diafragma.
     let s = calcular_con_sismica(
         lamina,
         con_piso_de_techo,
@@ -92,45 +92,60 @@ fn en_un_alero_en_voladizo_solo_vale_la_lectura_respecto_a_los_muros() {
     let s = s.unwrap();
     let en_y = del_techo(&s, "Y");
     let e13 = en_y.ecuacion_13.as_ref().expect("se midió");
-    assert!(!e13.entre_extremos_vale);
-    assert!(e13.voladizo.as_ref().unwrap().contains("voladizo"));
-    assert!(cerca(e13.entre_muros.as_ref().unwrap().cociente, 3.0, 1e-9));
-    // Con la única lectura que vale, pasa de 2: flexible por la ecuación 13.
-    assert_eq!((en_y.clase, en_y.cita.numeral), ("flexible", "2.10.3.2.1"));
-    assert!(en_y.por_que.contains("voladizo"), "{}", en_y.por_que);
+    assert!(e13
+        .entre_extremos
+        .entre
+        .contains("x = 20.00 m y x = 40.00 m"));
+    assert!(cerca(e13.entre_extremos.cociente, 0.2, 1e-9));
+    assert!(cerca(e13.entre_muros.as_ref().unwrap().cociente, 0.2, 1e-9));
+    let alero = e13
+        .fuera_del_cuerpo
+        .as_ref()
+        .expect("se da el alero aparte");
+    assert!(cerca(alero.cociente, 3.0, 1e-9) && cerca(alero.deflexion_mm, 30.0, 1e-9));
+    assert!(s
+        .avisos
+        .iter()
+        .any(|a| a.contains("«Techo»") && a.contains("alero")));
+    // No se demuestra flexible: con riostras en su plano, la lámina no basta.
+    assert_eq!(en_y.clase, "semirrígido");
+    assert!(!en_y.sin_decidir);
 }
 
 #[test]
-fn un_nudo_que_se_mueve_solo_no_es_la_deflexion_del_diafragma() {
-    // Todo el techo se mueve 10 mm y el centro 12. En la línea del centro se añade un tercer
-    // nudo, en y = 10, que se mueve 60 mm: flexión local de una correa. Con la mediana de la
-    // línea, 12 mm, la deflexión respecto a los muros es 2 mm y el cociente 0.2. Con la media,
-    // (12 + 12 + 60) / 3 = 28 mm, saldría 1.8.
-    let con_local = |g: &mut Sismica| {
+fn unos_nudos_del_alero_en_la_linea_del_centro_no_son_la_deflexion_del_diafragma() {
+    // Todo el techo se mueve 10 mm y el centro 12. En la línea del centro, x = 30, hay además
+    // dos cabezas de tubo del alero, en y = −5 y y = −8, que se mueven 60 mm. Quedan fuera del
+    // cuerpo apoyado (y de 0 a 20), así que la línea vale 12 mm y el cociente 0.2. Con ellas
+    // dentro, la mediana de la línea sería (12 + 60) / 2 = 36 mm y saldría 2.6: «flexible».
+    let con_tubos = |g: &mut Sismica| {
         con_alero([10.0, 10.0, 12.0, 10.0, 10.0])(g);
-        let punto = Punto {
-            x: 30.0,
-            y: 10.0,
-            z: 19.0,
-            piso: "Techo".to_owned(),
-        };
-        g.puntos.insert("LOCAL".to_owned(), punto);
-        g.vigas.push(barra("correa local", "V2-0", "LOCAL"));
-        let de_y = g.movimientos.de_caso.get_mut("EY").unwrap();
-        de_y.insert("LOCAL".to_owned(), [0.0, 0.060]);
+        for (nombre, y) in [("TUBO1", -5.0), ("TUBO2", -8.0)] {
+            let punto = Punto {
+                x: 30.0,
+                y,
+                z: 19.0,
+                piso: "Techo".to_owned(),
+            };
+            g.puntos.insert(nombre.to_owned(), punto);
+            g.vigas
+                .push(barra(&format!("correa {nombre}"), "V2-0", nombre));
+            let de_y = g.movimientos.de_caso.get_mut("EY").unwrap();
+            de_y.insert(nombre.to_owned(), [0.0, 0.060]);
+        }
     };
-    let s = calcular_con_sismica(lamina, con_piso_de_techo, con_local).unwrap();
+    let s = calcular_con_sismica(lamina, con_piso_de_techo, con_tubos).unwrap();
     let en_y = del_techo(&s, "Y");
     let e13 = en_y.ecuacion_13.as_ref().unwrap();
+    assert!(
+        cerca(e13.entre_extremos.cociente, 0.2, 1e-9),
+        "{}",
+        e13.entre_extremos.cociente
+    );
     assert!(cerca(e13.entre_muros.as_ref().unwrap().cociente, 0.2, 1e-9));
     let local = e13.nudo_local_mayor.as_ref().expect("se da el nudo local");
-    assert_eq!((local.x, local.y), (30.0, 10.0));
-    assert!(cerca(local.movido_mm, 60.0, 1e-9) && cerca(local.mediana_de_su_linea_mm, 12.0, 1e-9));
-    let aviso = s
-        .avisos
-        .iter()
-        .find(|a| a.contains("movimiento local") && a.contains("«Techo»"));
-    assert!(aviso.is_some(), "{:?}", s.avisos);
+    assert_eq!(local.x, 30.0);
+    assert!(local.y < 0.0 && cerca(local.movido_mm, 60.0, 1e-9));
     assert_eq!(en_y.clase, "semirrígido");
 }
 
@@ -265,7 +280,7 @@ fn el_cit_de_una_cubierta_sin_clase_decidida_no_cumple_ni_incumple() {
     let declarar = |clase: &'static str| {
         move |p: &mut Value| {
             p["diafragmas"] = json!([{
-                "pisos": ["Techo"], "clase_y": clase, "clase_x": "flexible",
+                "pisos": ["Techo"], "clase_y": clase, "clase_x": "rigido",
                 "motivo": "decisión de quien proyecta"
             }]);
         }
@@ -283,26 +298,35 @@ fn el_cit_de_una_cubierta_sin_clase_decidida_no_cumple_ni_incumple() {
         .unwrap();
     assert_eq!(propia.veredicto, super::CUMPLE);
     assert!(propia.detalle.starts_with("NO HAY"), "{}", propia.detalle);
-    assert!(!s
+    // En X se declara rígida: también tiene su CIT, con veredicto.
+    assert!(s
         .comprobaciones
         .iter()
-        .any(|c| c.que.contains("cubierta «Techo» en X")));
+        .any(|c| c.que.contains("cubierta «Techo» en X") && c.veredicto == super::CUMPLE));
     assert!(
         !s.faltas.iter().any(|f| f.dato.contains("«Techo»")),
         "{:?}",
         s.faltas
     );
-    // Declarada flexible, no hay CIT que dar.
+    // Declarada flexible sin que la ecuación 13 se pueda medir: no se acepta a ciegas. Falta,
+    // y el CIT sigue por decidir.
     let s = calcular_con_sismica(
         declarar("flexible"),
         con_piso_de_techo,
         con_techo_sobre_las_puntas,
     );
     let s = s.unwrap();
-    assert!(!s
+    assert_eq!(s.estado, INCOMPLETO);
+    let falta = s
+        .faltas
+        .iter()
+        .find(|f| f.dato.contains("declarado de «Techo» en Y"));
+    assert!(falta.expect("falta").falta.contains("no se pudo medir"));
+    let propia = s
         .comprobaciones
         .iter()
-        .any(|c| c.que.contains("cubierta «Techo»")));
+        .find(|c| c.que.contains("cubierta «Techo» en Y"));
+    assert_eq!(propia.expect("sigue su CIT").veredicto, HAY_QUE_DECIDIR);
 }
 
 #[test]

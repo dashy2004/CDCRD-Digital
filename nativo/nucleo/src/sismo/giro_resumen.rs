@@ -9,6 +9,11 @@ const TABLA_12: Cita = cita("2.10.4.1", "Tablas 12 y 13", 62);
 /// Cercanía a un límite, en tanto por uno, con que se avisa de que el resultado cambia de lado
 /// con una diferencia muy pequeña.
 const CERCA_DEL_LIMITE: f64 = 0.02;
+/// Diferencia del factor de torsión con 1 hasta la que el caso del modelo es el pedido.
+const FACTOR_EXACTO: f64 = 0.01;
+/// Cercanía a un límite con que un CIT estimado no se clasifica en firme.
+const MARGEN_DE_LA_ESTIMACION: f64 = 0.05;
+const CIT_TOPE: f64 = 1.60;
 
 /// Resume las filas de una dirección: el mayor CIT, su clase y el Ax que se aplica.
 pub(super) fn resumir(
@@ -59,6 +64,33 @@ pub(super) fn resumir(
     let cit_del_modelo = del_modelo(|f| f.cit_con_la_torsion_del_modelo);
     let ax_del_modelo = del_modelo(|f| f.ax_con_la_torsion_del_modelo);
     let mut notas = Vec::new();
+    // Si el caso de torsión no lleva la torsión pedida y se corrige con un factor, el CIT es
+    // una estimación: el momento no dobla igual los elementos puesto en otro nivel.
+    let estimado = (mayor.factor_de_torsion - 1.0).abs() > FACTOR_EXACTO;
+    if estimado {
+        notas.push(format!(
+            "El CIT en {} es una estimación: el caso de torsión del modelo se multiplicó por {:.4} \
+             para llevarlo a la torsión accidental pedida. Puede quedar corto; lo exacto es una \
+             corrida con el momento del 5 % aplicado en cada nivel.",
+            d.letra(),
+            mayor.factor_de_torsion
+        ));
+        for limite in [CIT_IRREGULAR, CIT_EXTREMO, CIT_TOPE] {
+            if (cit / limite - 1.0).abs() <= MARGEN_DE_LA_ESTIMACION {
+                let _: Option<()> = r.falta(
+                    &format!("giro de la planta en {}", d.letra()),
+                    format!(
+                        "el CIT, {cit:.4}, es una estimación (el caso de torsión se multiplicó \
+                         por {:.4}) y queda a menos del 5 % del límite de {limite:.2}: no se \
+                         clasifica en firme",
+                        mayor.factor_de_torsion
+                    ),
+                    "una corrida con la torsión accidental del 5 % aplicada en cada nivel, y sus \
+                     «Joint Displacements» y «Story Forces»",
+                );
+            }
+        }
+    }
     if cit >= CIT_SIN_PROMEDIO {
         let nota = format!(
             "En {}, nivel «{}», torsión {}: uno de los dos bordes extremos retrocede tanto que el \

@@ -266,3 +266,71 @@ mod pruebas {
         assert!(contiene(&pano, [1.0, 1.0]) && !contiene(&pano, [5.0, 1.0]));
     }
 }
+
+#[cfg(test)]
+mod pruebas_de_aberturas {
+    use super::*;
+    use crate::etabs::Punto;
+
+    /// Una losa de 40 m × 40 m hecha de ocho paños alrededor de un hueco central.
+    fn con_hueco(lineas: [f64; 4]) -> (Planta, Sismica) {
+        let mut g = Sismica::default();
+        let mut nudos = Vec::new();
+        for (i, x) in lineas.iter().enumerate() {
+            for (j, y) in lineas.iter().enumerate() {
+                let nombre = format!("{i}{j}");
+                let punto = Punto {
+                    x: *x,
+                    y: *y,
+                    z: 4.0,
+                    piso: "N1".to_owned(),
+                };
+                g.puntos.insert(nombre.clone(), punto);
+                nudos.push(nombre);
+            }
+        }
+        let mut panos = Vec::new();
+        for i in 0..3 {
+            for j in 0..3 {
+                if (i, j) != (1, 1) {
+                    let esquina = |a: usize, b: usize| [lineas[a], lineas[b]];
+                    panos.push(vec![
+                        esquina(i, j),
+                        esquina(i + 1, j),
+                        esquina(i + 1, j + 1),
+                        esquina(i, j + 1),
+                    ]);
+                }
+            }
+        }
+        let planta = Planta {
+            piso: "N1".to_owned(),
+            cota_m: 4.0,
+            x: [lineas[0], lineas[3]],
+            y: [lineas[0], lineas[3]],
+            nudos: nudos.len(),
+            origen: "de prueba",
+            losas_separadas: 1,
+            partes: Vec::new(),
+            grupos_de_vigas: 1,
+            de_la_planta: nudos,
+            panos,
+        };
+        (planta, g)
+    }
+
+    #[test]
+    fn un_hueco_grande_se_mide_contra_el_area_bruta() {
+        // Hueco de 24 m × 24 m en una losa de 40 m × 40 m: 576 / 1 600 = 0.36.
+        let (planta, g) = con_hueco([0.0, 8.0, 32.0, 40.0]);
+        let a = aberturas(&planta, &g).unwrap();
+        assert_eq!(
+            (a.cuantas, a.area_bruta_m2, a.suma_m2, a.mayor_m2),
+            (1, 1600.0, 576.0, 576.0)
+        );
+        // Uno de 10 m × 10 m: 100 / 1 600 = 0.0625. Y la losa no tiene entrantes.
+        let (planta, g) = con_hueco([0.0, 15.0, 25.0, 40.0]);
+        assert_eq!(aberturas(&planta, &g).unwrap().suma_m2, 100.0);
+        assert_eq!(entrante(&planta, &g).unwrap().menor_parte(), 0.0);
+    }
+}

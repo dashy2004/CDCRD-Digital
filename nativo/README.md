@@ -514,9 +514,33 @@ y todos los modos:
 La tabla que falta deja INCOMPLETO solo lo que depende de ella, y la salida dice cuál es.
 «Joint Displacements» puede ir en el libro o en archivos `.csv` o `.csv.gz` con sus mismos
 encabezados; de un caso modal tiene cientos de miles de filas y se lee fila a fila, guardando
-solo los casos con papel. Todavía no clasifica el diafragma de los niveles con losa ni las
-irregularidades H-2 a H-5 y V-1 a V-6, ni escribe el capítulo de la memoria, y trabaja con un
-solo libro.
+solo los casos con papel. Todavía no escribe el capítulo de la memoria, y trabaja con un solo
+libro.
+
+#### Diafragma de las losas e irregularidades
+
+`sismo.json` trae en `irregularidades` el diafragma de cada nivel con losa (`diafragmas`), las
+de planta (`en_planta`, H-1 a H-5, Tabla 12) y las verticales (`verticales`, V-1 a V-6, Tabla
+14), cada una en **hay**, **no hay** o **no se pudo comprobar**, con lo medido, el límite, el
+nivel, las tablas de ETABS de las que sale y el numeral. Lo que no se pudo comprobar es una
+falta, dice qué tabla lo daría y deja el resultado INCOMPLETO; `recuento` lo cuenta a la vista.
+Lo que solo puede afirmar una persona se declara en `irregularidades`, por su clave, con `hay` y
+`motivo`; la resistencia de cada piso, en `resistencia_de_piso`. `exigencias` da lo que el Código
+pide por lo hallado, y cada irregularidad tiene su comprobación: CUMPLE si se permite en la
+categoría de diseño sísmico y NO CUMPLE si está prohibida.
+
+- H-2 y las aberturas de H-3 salen de los paños de «Floor Object Connectivity»; sin ellos, H-2
+  se mide con los nudos con viga y las aberturas no se pueden medir.
+- H-4, V-4, H-5 y V-3 salen de «Pier Section Properties»: dónde está cada muro en cada piso.
+- V-1 y V-2, de la rigidez de cada piso entre losas, K = V / Δ, con el caso estático.
+- Un nivel sin losa no es un piso: no entra en las verticales. La Tabla 14 no trae irregularidad
+  de masa; se da la relación de pesos solo para información.
+- El diafragma se mide en su cuerpo apoyado, la caja de sus apoyos verticales; un alero o un ala
+  en voladizo va aparte y no decide la clase. Una clase declarada «flexible» se contrasta con la
+  ecuación 13: si no la respalda es NO CUMPLE, y si no se puede medir, falta.
+- Las combinaciones del libro con sismo tienen su comprobación, «Combinaciones sísmicas».
+- Un CIT que sale de multiplicar el caso de torsión por un factor es una estimación: a menos
+  del 5 % de 1.20, 1.40 o 1.60 no se clasifica en firme y queda como falta.
 
 El escalado del cortante dinámico está entre las `comprobaciones`: CUMPLE si no hace falta o si
 todas las combinaciones del libro con el caso llevan el factor, NO CUMPLE si alguna no lo lleva, y

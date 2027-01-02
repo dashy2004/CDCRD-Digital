@@ -1,7 +1,8 @@
 //! El CIT propio de un nivel sin losa: una cubierta de correas cuyo diafragma no es flexible
 //! gira como una planta más (2.10.8.1.13).
 //!
-//! Se mide con los nudos de sus vigas y riostras, en sus dos bordes extremos. La deriva de cada
+//! Se mide con los nudos de sus vigas y riostras que están en el cuerpo apoyado del diafragma
+//! (la caja de sus apoyos verticales, sin aleros), en sus dos bordes extremos. La deriva de cada
 //! esquina se toma contra el nudo de la losa más alta que esté en su vertical; si no hay
 //! ninguno (un alero que vuela más allá de las losas), desde la base, y la fila lo dice en
 //! `desde`. El factor de torsión es el de la losa de abajo, porque «Story Forces» no da el
@@ -14,6 +15,7 @@
 use super::comprobaciones::{comprobacion, Comprobacion, CUMPLE, NO_CUMPLE};
 use super::comprobar_escala::HAY_QUE_DECIDIR;
 use super::diafragma::{Diafragma, FLEXIBLE};
+use super::diafragma_flecha::del_cuerpo;
 use super::giro::{de_nivel_sin_losa, FilaDeGiro, Giro, CIT, CIT_EXTREMO, CIT_IRREGULAR};
 use super::pasos::{cita, Cita, Registro};
 use super::planta::Geometria;
@@ -48,7 +50,11 @@ pub(super) fn medir(
                 d.letra()
             ));
         };
-        let nudos = nudos_de(geo.g, &cubierta.nivel);
+        // Los bordes son los del cuerpo apoyado del diafragma, no los del alero.
+        let machones = geo.g.machones.as_deref().unwrap_or(&[]);
+        let todos = nudos_de(geo.g, &cubierta.nivel);
+        let caso = (t.estaticos[d.indice()].as_str(), d);
+        let nudos = del_cuerpo(geo, caso, &todos, machones, &cubierta.nivel);
         let Some(con_ella) = geo.con_nivel_sin_losa(&cubierta.nivel, nudos) else {
             no_se_pudo(
                 r,

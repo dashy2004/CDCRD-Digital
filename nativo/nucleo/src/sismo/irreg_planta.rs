@@ -14,12 +14,14 @@ use super::muros::{desvio, PARALELO_GRADOS};
 use super::pasos::{cita, n, Registro};
 use crate::etabs::Barra;
 
-const CAPA_MAQUINA: &str = include_str!("../../../../datos/machine/irregularidades_horizontales.json");
+const CAPA_MAQUINA: &str =
+    include_str!("../../../../datos/machine/irregularidades_horizontales.json");
 const H1: Fila = fila("H-1", "irregularidad torsional en planta");
 const H2: Fila = fila("H-2", "esquina reentrante");
 const H3: Fila = fila("H-3", "discontinuidad del diafragma");
 const H5: Fila = fila("H-5", "sistema no paralelo");
-const TABLAS_DEL_GIRO: &str = "«Joint Displacements» de los casos estáticos y del de torsión, «Story Forces»";
+const TABLAS_DEL_GIRO: &str =
+    "«Joint Displacements» de los casos estáticos y del de torsión, «Story Forces»";
 const TABLAS_DE_PLANTA: &str = "«Floor Object Connectivity»; sin ella, «Point Object Connectivity» y «Beam Object Connectivity»";
 const PANOS: &str = "«Floor Object Connectivity»";
 
@@ -55,10 +57,14 @@ static LIMITES: LazyLock<Option<Limites>> = LazyLock::new(|| {
     })
 });
 
-fn limites(f: &Fila, c: &Contexto) -> Result<&'static Limites, Irregularidad> {
+fn limites(f: &Fila, c: &Contexto) -> Result<&'static Limites, Box<Irregularidad>> {
     LIMITES.as_ref().ok_or_else(|| {
         let falta = "la Tabla 12 de datos/machine no trae sus límites";
-        f.sin_comprobar(c.categoria, falta, "datos/machine/irregularidades_horizontales.json")
+        Box::new(f.sin_comprobar(
+            c.categoria,
+            falta,
+            "datos/machine/irregularidades_horizontales.json",
+        ))
     })
 }
 
@@ -66,7 +72,10 @@ fn limites(f: &Fila, c: &Contexto) -> Result<&'static Limites, Irregularidad> {
 pub(super) fn h2(c: &Contexto, r: &mut Registro) -> (Irregularidad, Vec<(String, Entrante)>) {
     let (Some(geo), Ok(limites)) = (c.geo, limites(&H2, c)) else {
         let falta = "no se conoce la planta de ningún nivel con losa";
-        return (H2.sin_comprobar(c.categoria, falta, TABLAS_DE_PLANTA), Vec::new());
+        return (
+            H2.sin_comprobar(c.categoria, falta, TABLAS_DE_PLANTA),
+            Vec::new(),
+        );
     };
     let entrantes: Vec<(String, Entrante)> = geo
         .plantas
@@ -121,7 +130,7 @@ pub(super) fn h2(c: &Contexto, r: &mut Registro) -> (Irregularidad, Vec<(String,
 pub(super) fn h3(c: &Contexto, r: &mut Registro) -> (Irregularidad, Vec<(String, Aberturas)>) {
     let limites = match limites(&H3, c) {
         Ok(limites) => limites,
-        Err(sin) => return (sin, Vec::new()),
+        Err(sin) => return (*sin, Vec::new()),
     };
     let plantas = c.geo.map_or(&[][..], |geo| geo.plantas.as_slice());
     let aberturas: Vec<(String, Aberturas)> = plantas
@@ -138,7 +147,13 @@ pub(super) fn h3(c: &Contexto, r: &mut Registro) -> (Irregularidad, Vec<(String,
             n(a.mayor_m2),
             a.mayor_m2 / a.area_bruta_m2
         );
-        mayor_que((piso, ""), que, a.suma_m2 / a.area_bruta_m2, limites.abertura, "")
+        mayor_que(
+            (piso, ""),
+            que,
+            a.suma_m2 / a.area_bruta_m2,
+            limites.abertura,
+            "",
+        )
     });
     let mut resultado = H3.medida(c.categoria, medidas.collect(), PANOS);
     let medidas_todas = !plantas.is_empty() && aberturas.len() == plantas.len();
@@ -167,17 +182,24 @@ pub(super) fn h3(c: &Contexto, r: &mut Registro) -> (Irregularidad, Vec<(String,
              entre pisos adyacentes no sale de las tablas de ETABS: lo declara quien modeló",
             100.0 * limites.cambio_de_rigidez
         ));
-        resultado.detalle = format!("NO SE PUDO COMPROBAR la discontinuidad del diafragma. {de_aberturas}");
+        resultado.detalle =
+            format!("NO SE PUDO COMPROBAR la discontinuidad del diafragma. {de_aberturas}");
     }
     resultado.avisar_de_lo_cercano(r);
     let mut resultado = resultado.con_lo_declarado(c.p.irregularidades.get("H-3"), r);
     if let (Some(motivo), true) = (&resultado.declarado, resultado.estado != SIN_COMPROBAR) {
-        let dicho = if resultado.estado == HAY { "HAY" } else { "NO HAY" };
+        let dicho = if resultado.estado == HAY {
+            "HAY"
+        } else {
+            "NO HAY"
+        };
         if !resultado.detalle.starts_with("HAY") {
             resultado.detalle = format!(
                 "{dicho} discontinuidad del diafragma, por lo declarado en lo que no se midió: \
                  {motivo}. {}",
-                resultado.detalle.trim_start_matches("NO SE PUDO COMPROBAR la discontinuidad del diafragma. ")
+                resultado
+                    .detalle
+                    .trim_start_matches("NO SE PUDO COMPROBAR la discontinuidad del diafragma. ")
             );
         }
     }
@@ -214,15 +236,25 @@ pub(super) fn h5(c: &Contexto, r: &mut Registro) -> Irregularidad {
     }
     if c.sistema.porticos {
         let de_columna = |nudo: &String| c.g.columnas.iter().any(|k| &k.i == nudo || &k.j == nudo);
-        let vigas = c.g.vigas.iter().filter(|v| de_columna(&v.i) && de_columna(&v.j));
+        let vigas =
+            c.g.vigas
+                .iter()
+                .filter(|v| de_columna(&v.i) && de_columna(&v.j));
         let medidos: Vec<(&Barra, f64)> = vigas
-            .filter_map(|v| Some((v, desvio_de_barra(c, v).filter(|(_, largo)| *largo > 0.5)?.0)))
+            .filter_map(|v| {
+                Some((
+                    v,
+                    desvio_de_barra(c, v).filter(|(_, largo)| *largo > 0.5)?.0,
+                ))
+            })
             .collect();
         if medidos.is_empty() {
             faltan.push("las vigas entre columnas («Beam Object Connectivity» y «Column Object Connectivity»)");
         } else {
             revisados.push(format!("{} vigas entre columnas", medidos.len()));
-            let giradas = medidos.iter().filter(|(_, grados)| *grados > PARALELO_GRADOS);
+            let giradas = medidos
+                .iter()
+                .filter(|(_, grados)| *grados > PARALELO_GRADOS);
             medidas.extend(giradas.map(|(v, grados)| {
                 let que = format!("desvío de la viga «{}» respecto de X o de Y", v.nombre);
                 mayor_que((&v.piso, ""), que, *grados, PARALELO_GRADOS, "°")
@@ -259,14 +291,19 @@ pub(super) fn h5(c: &Contexto, r: &mut Registro) -> Irregularidad {
 pub(super) fn h1(c: &Contexto, giro: [Option<&Giro>; 2], r: &mut Registro) -> Irregularidad {
     let limites = match limites(&H1, c) {
         Ok(limites) => limites,
-        Err(sin) => return sin,
+        Err(sin) => return *sin,
     };
-    let medidas = giro.iter().flatten().filter(|g| !g.filas.is_empty()).map(|g| {
-        let que = format!("CIT = Δmáx / Δprom ({})", g.lectura_que_rige);
-        mayor_que((&g.nivel, g.direccion), que, g.cit, CIT_IRREGULAR, "")
-    });
+    let medidas = giro
+        .iter()
+        .flatten()
+        .filter(|g| !g.filas.is_empty())
+        .map(|g| {
+            let que = format!("CIT = Δmáx / Δprom ({})", g.lectura_que_rige);
+            mayor_que((&g.nivel, g.direccion), que, g.cit, CIT_IRREGULAR, "")
+        });
     let mut resultado = H1.medida(c.categoria, medidas.collect(), TABLAS_DEL_GIRO);
-    let flexibles = giro.iter().flatten().all(|g| g.filas.is_empty()) && giro.iter().all(Option::is_some);
+    let flexibles =
+        giro.iter().flatten().all(|g| g.filas.is_empty()) && giro.iter().all(Option::is_some);
     if flexibles {
         resultado.estado = NO_HAY;
         resultado.detalle = "NO HAY irregularidad torsional que evaluar: todos los diafragmas se \
@@ -279,8 +316,15 @@ pub(super) fn h1(c: &Contexto, giro: [Option<&Giro>; 2], r: &mut Registro) -> Ir
         .flatten()
         .filter(|g| g.h1)
         .map(|g| {
-            let grado = if g.cit > CIT_EXTREMO { "extrema" } else { "moderada" };
-            format!("{grado} en {} (CIT = {:.4} en «{}»)", g.direccion, g.cit, g.nivel)
+            let grado = if g.cit > CIT_EXTREMO {
+                "extrema"
+            } else {
+                "moderada"
+            };
+            format!(
+                "{grado} en {} (CIT = {:.4} en «{}»)",
+                g.direccion, g.cit, g.nivel
+            )
         })
         .collect();
     if !con_h1.is_empty() {
@@ -300,7 +344,8 @@ pub(super) fn h1(c: &Contexto, giro: [Option<&Giro>; 2], r: &mut Registro) -> Ir
          resistencia a cargas laterales esté a un lado del centro de masa del piso",
         100.0 * limites.resistencia_a_un_lado
     ));
-    resultado.detalle = format!("NO SE PUDO COMPROBAR del todo la irregularidad torsional. {del_cit}");
+    resultado.detalle =
+        format!("NO SE PUDO COMPROBAR del todo la irregularidad torsional. {del_cit}");
     let mut resultado = resultado.con_lo_declarado(c.p.irregularidades.get("H-1"), r);
     if let (Some(motivo), NO_HAY) = (&resultado.declarado, resultado.estado) {
         resultado.detalle = format!(

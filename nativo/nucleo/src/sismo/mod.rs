@@ -23,6 +23,7 @@ mod combinaciones;
 mod combinaciones_libro;
 mod comprobaciones;
 mod comprobar_escala;
+mod consecuencias;
 mod cortante;
 mod cqc;
 mod derivas;
@@ -30,6 +31,7 @@ mod derivas_centro;
 mod derivas_pasos;
 mod derivas_resumen;
 mod diafragma;
+mod diafragma_declarado;
 mod diafragma_flecha;
 mod diafragma_lecturas;
 mod direccion;
@@ -39,13 +41,18 @@ mod entrada_irregular;
 mod escala;
 mod espectral;
 mod etapa2;
+mod etapa3;
 mod giro;
 mod giro_bordes;
 mod giro_de_cubierta;
 mod giro_resumen;
 mod huella;
+mod irreg_altura;
+mod irreg_desfase;
+mod irreg_planta;
 mod irregularidades;
 mod limite;
+mod modelo;
 mod muros;
 mod niveles;
 mod parametros;
@@ -73,6 +80,8 @@ mod pruebas;
 #[cfg(test)]
 mod pruebas_alero;
 #[cfg(test)]
+mod pruebas_cuarta;
+#[cfg(test)]
 mod pruebas_cubierta;
 #[cfg(test)]
 mod pruebas_derivas;
@@ -83,6 +92,8 @@ mod pruebas_faltas;
 #[cfg(test)]
 mod pruebas_giro;
 #[cfg(test)]
+mod pruebas_irregulares;
+#[cfg(test)]
 mod pruebas_revision;
 #[cfg(test)]
 mod pruebas_revision_combos;
@@ -92,6 +103,8 @@ mod pruebas_segunda_revision;
 mod pruebas_techo;
 #[cfg(test)]
 mod pruebas_tercera;
+#[cfg(test)]
+mod pruebas_verticales;
 
 use std::path::Path;
 
@@ -115,7 +128,13 @@ pub use escala::{Escala, EscalaDeDerivas, Estatico};
 pub use espectral::Espectral;
 pub use etapa2::GiroYDerivas;
 pub use giro::{Esquina, FilaDeGiro, Giro};
+pub use huella::{Aberturas, Entrante};
+pub use irreg_altura::NO_LA_DEFINE;
+pub use irregularidades::{
+    Exigencia, Irregularidad, Irregularidades, Medida, Recuento, HAY, NO_HAY, SIN_COMPROBAR,
+};
 pub use limite::Limite;
+pub use muros::Discontinuidad;
 pub use parametros::{Diseno, Sitio};
 pub use pasos::{Adoptado, Cita, Falta, Paso};
 pub use periodo::{ModoParecido, Periodo, PeriodoDeDireccion, SinLoDeclarado};
@@ -124,14 +143,15 @@ pub use planta::Planta;
 pub use publico::{
     calcular_proyecto, filas_de_la_tabla_16, filas_de_la_tabla_19, sistemas_de_la_tabla_11, Opcion,
 };
+pub use rigidez::RigidezDePiso;
 pub use sin_losa::Dimension;
 pub use techo::CotaDelTecho;
 pub use torsion::{Torsion, TorsionDeNivel, TorsionDePiso};
 
-use crate::bloques::{Bloque, Papeles};
 use crate::etabs::{Etabs, Sismica};
 use crate::{ErrorNucleo, Resultado};
 use direccion::Entorno;
+use modelo::{papeles_del_modelo, revisar_origen_de_alturas};
 use pasos::Registro;
 
 const CODIGO: &str = "CDCRD, Tomo I, Título 2";
@@ -199,6 +219,8 @@ pub struct Salida {
     pub direcciones: Vec<EnDireccion>,
     /// Giro de la planta (CIT y Ax) y derivas de diseño.
     pub giro_y_derivas: GiroYDerivas,
+    /// Diafragma de los niveles con losa, irregularidades de 2.10.4 y lo que exigen.
+    pub irregularidades: Irregularidades,
     pub combinaciones: Combinaciones,
     /// Resultado de los verificadores `cortante-dinamico` y `masa-modal` con estos números.
     pub verificaciones: Value,
@@ -283,6 +305,7 @@ pub fn calcular(p: &Proyecto, e: &Etabs, g: &Sismica) -> Resultado<Salida> {
     ];
     let combinaciones = combinaciones::combinaciones(e, &papeles, &sitio, &diseno, escalas, &mut r);
     comprobaciones.extend(comprobar_escala::escalado(&direcciones, &combinaciones));
+    comprobaciones.extend(comprobar_escala::combinaciones_sismicas(&combinaciones));
     let verificaciones = comprobaciones::verificar(e, &papeles, periodo.as_ref(), &direcciones);
     comprobaciones.extend(comprobaciones::de_los_verificadores(
         &verificaciones,
@@ -308,6 +331,17 @@ pub fn calcular(p: &Proyecto, e: &Etabs, g: &Sismica) -> Resultado<Salida> {
     };
     let (giro_y_derivas, de_la_segunda) = etapa2::calcular(&segunda, &mut r)?;
     comprobaciones.extend(de_la_segunda);
+    let tercera = etapa3::Entrada {
+        p,
+        e,
+        g,
+        papeles: &papeles,
+        diseno: &diseno,
+        niveles: &peso.niveles,
+        giro_y_derivas: &giro_y_derivas,
+    };
+    let (irregularidades, de_la_tercera) = etapa3::calcular(&tercera, &mut r);
+    comprobaciones.extend(de_la_tercera);
     let extrema = DIRECCIONES.map(|d| giro_y_derivas.giro_en(d).map(|x| x.extrema));
     comprobaciones.extend(comprobaciones::redundancia_con_giro(
         &diseno, extrema, &mut r,
@@ -337,51 +371,8 @@ pub fn calcular(p: &Proyecto, e: &Etabs, g: &Sismica) -> Resultado<Salida> {
         periodo,
         direcciones,
         giro_y_derivas,
+        irregularidades,
         combinaciones,
         verificaciones,
     })
-}
-
-/// Avisa, con las cotas, si la altura sísmica o la de algún nivel se adoptó y hn no coincide con
-/// el nivel más alto: las dos pueden estar medidas desde bases distintas.
-fn revisar_origen_de_alturas(p: &Proyecto, e: &Etabs, peso: &Peso, hn_m: f64, r: &mut Registro) {
-    let Some(alto) = peso.niveles.first() else {
-        return;
-    };
-    let adoptada = p.hn.is_some() || p.niveles.iter().any(|nivel| nivel.altura_m.is_some());
-    if !adoptada || (hn_m - alto.altura_m).abs() <= COTA_IGUAL {
-        return;
-    }
-    let del_modelo: f64 = e.stories.iter().map(|(_, altura)| altura).sum();
-    let origen = |es_adoptada: bool| if es_adoptada { "adoptada" } else { "del libro" };
-    r.avisar(format!(
-        "Alturas con orígenes que pueden no coincidir: hn = {} m ({}) y el nivel más alto que \
-         recibe fuerza, «{}», está a {} m ({}). El libro mide desde la base del modelo, y su piso \
-         más alto queda a {} m. Compruebe que hn y las alturas de nivel salen de la misma base \
-         sísmica.",
-        pasos::n(hn_m),
-        origen(p.hn.is_some()),
-        alto.nombre,
-        pasos::n(alto.altura_m),
-        origen(alto.origen_de_la_altura.starts_with("adoptada")),
-        pasos::n(del_modelo)
-    ));
-}
-
-/// Busca en el modelo los casos declarados y comprueba su tipo; lo que no se pudo comprobar
-/// queda entre los avisos.
-fn papeles_del_modelo(p: &Proyecto, e: &Etabs, r: &mut Registro) -> Resultado<Papeles> {
-    let bloque = Bloque {
-        nombre: match p.nombre.trim() {
-            "" => "el proyecto".to_owned(),
-            nombre => nombre.to_owned(),
-        },
-        etabs: e.clone(),
-        casos: p.casos.clone(),
-        ..Bloque::default()
-    };
-    let papeles = bloque.papeles()?;
-    r.avisos
-        .extend(papeles.avisos().iter().map(|a| format!("Casos: {a}")));
-    Ok(papeles)
 }

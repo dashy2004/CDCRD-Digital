@@ -8,25 +8,29 @@
 //! El Código no dice entre qué puntos se traza la recta, y el cociente cambia mucho con ello.
 //! Se dan las dos lecturas:
 //!
-//! - **entre los extremos del diafragma**, como dibuja la Figura 9: la recta une sus dos
+//! - **entre los extremos del cuerpo apoyado**, como dibuja la Figura 9: la recta une sus dos
 //!   líneas extremas y ΔPD es el promedio de las dos;
-//!   No vale si un extremo es un voladizo más allá de la última línea de muros;
 //! - **entre los muros**: la recta es la de mínimos cuadrados por los nudos que están sobre
-//!   los muros de esa dirección, y ΔPD, el promedio de esos nudos.
+//!   los muros de esa dirección, y ΔPD, el promedio de esos nudos. Solo se mide entre las
+//!   líneas de muro extremas: más allá la recta se extrapola y no dice nada del diafragma.
+//!
+//! El **cuerpo apoyado** es la caja que encierra los apoyos verticales del nivel: los nudos
+//! que están sobre un muro o son cabeza de una columna vertical que baja hasta un piso o hasta
+//! la base (no un poste apoyado en otra estructura ni un tubo inclinado). Lo que queda fuera (un alero, un ala en
+//! voladizo) no es el diafragma que reparte la fuerza entre los elementos verticales: se mide
+//! aparte, como aviso, y nunca decide la clase. Si no se conoce ningún apoyo, entran todos.
 
 use serde::Serialize;
 
+use super::columnas::cabezas_de_columna;
 use super::muros::{del_piso, direccion_de, sobre_el_muro};
-use super::planta::Geometria;
+use super::planta::{Geometria, EN_EL_BORDE};
 use super::Direccion;
 use crate::etabs::Machon;
 
 /// Distancia, en m, con que dos nudos están en la misma línea del diafragma.
 const MISMA_LINEA: f64 = 0.01;
 const A_MM: f64 = 1000.0;
-/// Parte de la distancia entre las líneas de muro extremas desde la que lo que queda fuera es
-/// un voladizo.
-const VOLADIZO: f64 = 0.10;
 
 /// Una lectura de la ecuación 13.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -65,6 +69,9 @@ pub struct Ecuacion13 {
     pub voladizo: Option<String>,
     /// El nudo que más se aparta de la mediana de su línea: un movimiento local, no del diafragma.
     pub nudo_local_mayor: Option<NudoLocal>,
+    /// Lo que se apartan de la cuerda los nudos que quedan fuera del cuerpo apoyado del
+    /// diafragma (un alero, un ala en voladizo): se da aparte y no decide la clase.
+    pub fuera_del_cuerpo: Option<Flecha>,
     /// `None` si no hay nudos del nivel sobre dos líneas de muro de esa dirección.
     pub entre_muros: Option<Flecha>,
 }
@@ -77,14 +84,17 @@ impl Ecuacion13 {
     }
 }
 
-/// Un nudo del diafragma: dónde está, su coordenada sobre el vano, lo que se mueve y si está
-/// sobre un muro.
+/// Un nudo del diafragma: dónde está, su coordenada sobre el vano y en el otro eje, lo que se
+/// mueve, si está sobre un muro de la dirección y si es un apoyo vertical.
 struct Nudo {
+    nombre: String,
     x: f64,
     y: f64,
     coordenada: f64,
+    otra: f64,
     movido: f64,
     en_muro: bool,
+    apoyo: bool,
 }
 
 fn mediana(valores: &mut [f64]) -> f64 {
@@ -113,8 +123,74 @@ fn flecha(entre: String, (deflexion, en): (f64, f64), promedio: f64) -> Option<F
     })
 }
 
-/// Mide la ecuación 13 con los nudos dados. `None` si hay menos de tres líneas con
-/// desplazamiento o el caso no mueve los extremos.
+/// Los nudos del nivel con lo que hace falta de cada uno.
+fn nudos_medidos(
+    geo: &Geometria,
+    (caso, d): (&str, Direccion),
+    nudos: &[String],
+    machones: &[Machon],
+    piso: &str,
+) -> Vec<Nudo> {
+    let eje = 1 - d.indice();
+    let muros: Vec<&Machon> = del_piso(machones, piso).collect();
+    let cabezas = cabezas_de_columna(geo);
+    let de_columna = |nombre: &str| cabezas.contains(nombre);
+    let medidos = nudos.iter().filter_map(|nombre| {
+        let p = geo.punto(nombre)?;
+        let movido = geo.g.movimientos.de(caso, nombre)?[d.indice()];
+        let sobre: Vec<&&Machon> = muros
+            .iter()
+            .filter(|m| sobre_el_muro(m, p.x, p.y))
+            .collect();
+        Some(Nudo {
+            nombre: nombre.clone(),
+            x: p.x,
+            y: p.y,
+            coordenada: [p.x, p.y][eje],
+            otra: [p.y, p.x][eje],
+            movido,
+            en_muro: sobre.iter().any(|m| direccion_de(m) == Some(d.indice())),
+            apoyo: !sobre.is_empty() || de_columna(nombre),
+        })
+    });
+    medidos.collect()
+}
+
+/// El cuerpo apoyado del diafragma: la caja que encierra sus apoyos verticales (nudos sobre un
+/// muro o cabeza de columna), a lo largo del vano y a lo ancho. `None` si no se conoce ninguno.
+fn caja_de_apoyos(medidos: &[Nudo]) -> Option<[[f64; 2]; 2]> {
+    let apoyos = medidos.iter().filter(|n| n.apoyo);
+    apoyos.fold(None, |caja: Option<[[f64; 2]; 2]>, n| {
+        let c = caja.unwrap_or([[n.coordenada; 2], [n.otra; 2]]);
+        Some([
+            [c[0][0].min(n.coordenada), c[0][1].max(n.coordenada)],
+            [c[1][0].min(n.otra), c[1][1].max(n.otra)],
+        ])
+    })
+}
+
+fn en_la_caja(caja: Option<[[f64; 2]; 2]>, n: &Nudo) -> bool {
+    let entre =
+        |lados: [f64; 2], v: f64| v >= lados[0] - EN_EL_BORDE && v <= lados[1] + EN_EL_BORDE;
+    caja.is_none_or(|c| entre(c[0], n.coordenada) && entre(c[1], n.otra))
+}
+
+/// Los nudos del nivel que están en el cuerpo apoyado del diafragma, con el caso dado.
+pub(super) fn del_cuerpo(
+    geo: &Geometria,
+    (caso, d): (&str, Direccion),
+    nudos: &[String],
+    machones: &[Machon],
+    piso: &str,
+) -> Vec<String> {
+    let medidos = nudos_medidos(geo, (caso, d), nudos, machones, piso);
+    let caja = caja_de_apoyos(&medidos);
+    let dentro = medidos.into_iter().filter(|n| en_la_caja(caja, n));
+    dentro.map(|n| n.nombre).collect()
+}
+
+/// Mide la ecuación 13 con los nudos dados. `None` si el cuerpo apoyado tiene menos de tres
+/// líneas con desplazamiento o el caso no mueve sus extremos.
 pub(super) fn medir(
     geo: &Geometria,
     (caso, d): (&str, Direccion),
@@ -123,53 +199,39 @@ pub(super) fn medir(
     piso: &str,
 ) -> Option<Ecuacion13> {
     let eje = 1 - d.indice();
-    let muros: Vec<&Machon> = del_piso(machones, piso)
-        .filter(|m| direccion_de(m) == Some(d.indice()))
-        .collect();
-    let mut medidos: Vec<Nudo> = nudos
-        .iter()
-        .filter_map(|nombre| {
-            let p = geo.punto(nombre)?;
-            let movido = geo.g.movimientos.de(caso, nombre)?[d.indice()];
-            Some(Nudo {
-                x: p.x,
-                y: p.y,
-                coordenada: [p.x, p.y][eje],
-                movido,
-                en_muro: muros.iter().any(|m| sobre_el_muro(m, p.x, p.y)),
-            })
-        })
-        .collect();
+    let mut medidos = nudos_medidos(geo, (caso, d), nudos, machones, piso);
     medidos.sort_by(|a, b| a.coordenada.total_cmp(&b.coordenada));
-    // Cada línea: su coordenada y la mediana de lo que se mueven sus nudos. La mediana, y no la
-    // media, para que un nudo que se mueve solo (la flexión local de una correa) no pase por
-    // deflexión del diafragma. El nudo que más se aparta de su línea se da aparte.
+    let caja = caja_de_apoyos(&medidos);
+    let (cuerpo, fuera): (Vec<&Nudo>, Vec<&Nudo>) =
+        medidos.iter().partition(|n| en_la_caja(caja, n));
+    // Cada línea del cuerpo: su coordenada y la mediana de lo que se mueven sus nudos. La
+    // mediana, y no la media, para que un nudo que se mueve solo no pase por deflexión del
+    // diafragma. El nudo que más se aparta se da aparte.
     let mut lineas: Vec<(f64, f64)> = Vec::new();
-    let mut nudo_local_mayor: Option<NudoLocal> = None;
+    let mut local: Option<(f64, NudoLocal)> = None;
+    let mut anotar = |n: &Nudo, referencia: f64| {
+        let aparte = (n.movido - referencia).abs();
+        if local.as_ref().is_none_or(|(mayor, _)| aparte > *mayor) {
+            let dicho = NudoLocal {
+                x: n.x,
+                y: n.y,
+                movido_mm: n.movido * A_MM,
+                mediana_de_su_linea_mm: referencia * A_MM,
+            };
+            local = Some((aparte, dicho));
+        }
+    };
     let mut desde = 0;
-    while desde < medidos.len() {
-        let coordenada = medidos[desde].coordenada;
-        let hasta = medidos[desde..]
+    while desde < cuerpo.len() {
+        let coordenada = cuerpo[desde].coordenada;
+        let fin = cuerpo[desde..]
             .iter()
-            .position(|n| n.coordenada - coordenada > MISMA_LINEA)
-            .map_or(medidos.len(), |k| desde + k);
-        let suyos = &medidos[desde..hasta];
+            .position(|n| n.coordenada - coordenada > MISMA_LINEA);
+        let hasta = fin.map_or(cuerpo.len(), |k| desde + k);
+        let suyos = &cuerpo[desde..hasta];
         let mut movidos: Vec<f64> = suyos.iter().map(|n| n.movido).collect();
         let de_la_linea = mediana(&mut movidos);
-        for n in suyos {
-            let aparte = (n.movido - de_la_linea).abs();
-            let mayor = nudo_local_mayor.as_ref().map_or(0.0, |x| {
-                (x.movido_mm - x.mediana_de_su_linea_mm).abs() / A_MM
-            });
-            if aparte > mayor {
-                nudo_local_mayor = Some(NudoLocal {
-                    x: n.x,
-                    y: n.y,
-                    movido_mm: n.movido * A_MM,
-                    mediana_de_su_linea_mm: de_la_linea * A_MM,
-                });
-            }
-        }
+        suyos.iter().for_each(|n| anotar(n, de_la_linea));
         lineas.push((coordenada, de_la_linea));
         desde = hasta;
     }
@@ -181,50 +243,67 @@ pub(super) fn medir(
         |c: f64| primera.1 + (ultima.1 - primera.1) * (c - primera.0) / (ultima.0 - primera.0);
     let letra = ["X", "Y"][eje];
     let minuscula = letra.to_lowercase();
+    let promedio = ((primera.1 + ultima.1) / 2.0).abs();
     let entre_extremos = flecha(
         format!(
-            "los dos extremos del diafragma, {minuscula} = {:.2} m y {minuscula} = {:.2} m",
+            "los dos extremos del cuerpo apoyado del diafragma, {minuscula} = {:.2} m y \
+             {minuscula} = {:.2} m",
             primera.0, ultima.0
         ),
         mayor_separacion(&lineas, cuerda),
-        ((primera.1 + ultima.1) / 2.0).abs(),
+        promedio,
     )?;
-    let de_muro: Vec<&Nudo> = medidos.iter().filter(|n| n.en_muro).collect();
+    // Respecto a los muros, solo entre sus líneas extremas: más allá la recta se extrapola.
+    let de_muro: Vec<&Nudo> = cuerpo.iter().copied().filter(|n| n.en_muro).collect();
     let entre_muros = recta_por(&de_muro).and_then(|(recta, media, desde, hasta)| {
+        let entre: Vec<(f64, f64)> = lineas
+            .iter()
+            .copied()
+            .filter(|(c, _)| *c >= desde - MISMA_LINEA && *c <= hasta + MISMA_LINEA)
+            .collect();
         flecha(
             format!(
                 "la recta de mínimos cuadrados por los {} nudos que están sobre los muros de \
-                 esa dirección, de {minuscula} = {desde:.2} m a {minuscula} = {hasta:.2} m",
+                 esa dirección, de {minuscula} = {desde:.2} m a {minuscula} = {hasta:.2} m, sin \
+                 extrapolarla",
                 de_muro.len()
             ),
-            mayor_separacion(&lineas, |c| recta[0] + recta[1] * c),
+            mayor_separacion(&entre, |c| recta[0] + recta[1] * c),
             media.abs(),
         )
     });
-    // Un extremo en voladizo: queda más allá de la última línea de muros en más de una décima
-    // parte de la distancia entre las líneas de muro extremas. Ahí la recta entre extremos pasa
-    // por la punta libre y no mide la flexión del diafragma.
-    let voladizo = recta_por(&de_muro).and_then(|(_, _, desde, hasta)| {
-        let margen = VOLADIZO * (hasta - desde);
-        let vuela = [desde - primera.0, ultima.0 - hasta];
-        vuela.iter().any(|v| *v > margen).then(|| {
-            format!(
-                "el diafragma vuela {:.2} m y {:.2} m más allá de las líneas de muro extremas, \
-                 {minuscula} = {desde:.2} m y {minuscula} = {hasta:.2} m: es un voladizo, la recta \
-                 entre sus extremos pasa por la punta libre y esa lectura no vale",
-                vuela[0].max(0.0),
-                vuela[1].max(0.0)
+    // Lo que queda fuera del cuerpo apoyado: aleros y alas en voladizo. Se da aparte.
+    fuera.iter().for_each(|n| anotar(n, cuerda(n.coordenada)));
+    let de_fuera: Vec<(f64, f64)> = fuera.iter().map(|n| (n.coordenada, n.movido)).collect();
+    let fuera_del_cuerpo = (!de_fuera.is_empty())
+        .then(|| {
+            flecha(
+                format!(
+                    "los {} nudos que quedan fuera del cuerpo apoyado y la cuerda de este",
+                    de_fuera.len()
+                ),
+                mayor_separacion(&de_fuera, cuerda),
+                promedio,
             )
         })
+        .flatten();
+    let voladizo = fuera_del_cuerpo.as_ref().map(|f| {
+        format!(
+            "{} nudos del nivel quedan fuera de la caja de sus apoyos verticales (un alero o un \
+             ala en voladizo) y no entran en la medida; se apartan hasta {:.3} mm de la cuerda",
+            de_fuera.len(),
+            f.deflexion_mm
+        )
     });
     Some(Ecuacion13 {
         caso: caso.to_owned(),
         eje_del_vano: letra,
         lineas: lineas.len(),
         entre_extremos,
-        entre_extremos_vale: voladizo.is_none(),
+        entre_extremos_vale: true,
         voladizo,
-        nudo_local_mayor,
+        nudo_local_mayor: local.map(|(_, dicho)| dicho),
+        fuera_del_cuerpo,
         entre_muros,
     })
 }

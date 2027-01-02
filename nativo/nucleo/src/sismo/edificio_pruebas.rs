@@ -199,6 +199,16 @@ pub(super) fn proyecto() -> Value {
             "torsion_accidental": "MT",
             "modal": "Modal"
         },
+        "irregularidades": {
+            "H-1": {"hay": false, "motivo": "los núcleos están a los dos lados del centro de masa"},
+            "H-3": {"hay": false, "motivo": "losas macizas iguales y sin huecos"},
+            "H-4": {"hay": false, "motivo": "los muros de los núcleos bajan hasta la base"},
+            "H-5": {"hay": false, "motivo": "todos los muros van en X o en Y"},
+            "V-3": {"hay": false, "motivo": "los núcleos no cambian de dimensión en altura"},
+            "V-4": {"hay": false, "motivo": "los muros de los núcleos bajan en su plano"},
+            "V-5": {"hay": false, "motivo": "los mismos muros en todos los pisos"},
+            "V-6": {"hay": false, "motivo": "los mismos muros en todos los pisos"}
+        },
         "planta_por_vigas": {
             "motivo": "en N3 solo hay losa entre los núcleos; las columnas de punta lo cruzan"
         }

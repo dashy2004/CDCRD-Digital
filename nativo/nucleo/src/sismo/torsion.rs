@@ -100,6 +100,40 @@ pub struct Torsion {
 }
 
 impl Torsion {
+    /// Cuál de las dos lecturas de la torsión de los niveles sin losa rige, y por qué.
+    pub(super) fn lectura_que_rige(&self, i: usize) -> String {
+        let t = self;
+        let sin_losa: Vec<&TorsionDePiso> = t
+            .por_piso
+            .iter()
+            .filter(|x| !x.con_losa && x.momento_knm[i] > 0.0)
+            .collect();
+        let nombres = |suyos: &[&TorsionDePiso]| {
+            let dichos: Vec<String> = suyos.iter().map(|x| format!("«{}»", x.piso)).collect();
+            dichos.join(" y ")
+        };
+        let fuera: Vec<&TorsionDePiso> = sin_losa
+            .iter()
+            .copied()
+            .filter(|x| !x.se_suma_en[i])
+            .collect();
+        if sin_losa.is_empty() {
+            "no hay niveles sin losa con fuerza propia: las dos lecturas coinciden".to_owned()
+        } else if fuera.is_empty() {
+            format!(
+                "con la torsión accidental de {}, cada uno con su dimensión: su diafragma no está \
+                 clasificado como flexible y rige la lectura más desfavorable",
+                nombres(&sin_losa)
+            )
+        } else {
+            format!(
+                "sin la torsión accidental de {}: su diafragma es flexible y ahí la torsión no es \
+                 aplicable (2.10.8.1.9 y 2.10.8.1.13)",
+                nombres(&fuera)
+            )
+        }
+    }
+
     pub(super) fn del_nivel(&self, piso: &str, d: Direccion) -> Option<Factores> {
         let suyo = self.niveles.iter().find(|x| x.piso == piso)?;
         let i = d.indice();

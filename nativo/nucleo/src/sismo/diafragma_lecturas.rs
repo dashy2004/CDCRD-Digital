@@ -54,10 +54,12 @@ pub(super) fn por_la_ecuacion(
         e13.caso,
         lecturas.join("; ")
     );
-    if let Some(voladizo) = &e13.voladizo {
-        dicho.push_str(&format!(
-            " Solo vale la lectura respecto a los muros: {voladizo} (daría {:.4}).",
-            e13.entre_extremos.cociente
+    if let (Some(voladizo), Some(fuera)) = (&e13.voladizo, &e13.fuera_del_cuerpo) {
+        dicho.push_str(&format!(" Aparte: {voladizo}."));
+        r.avisar(format!(
+            "Diafragma de {donde}: {voladizo}, {:.4} veces ΔPD. Es el vuelo de un alero o de un \
+             ala, no la flexión del diafragma entre sus apoyos, y no decide su clase.",
+            fuera.cociente
         ));
     }
     if let Some(local) = &e13.nudo_local_mayor {

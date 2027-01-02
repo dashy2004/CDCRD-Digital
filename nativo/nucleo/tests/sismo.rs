@@ -213,9 +213,12 @@ fn igual(a: f64, b: f64) -> bool {
 }
 
 /// El libro de estas pruebas no trae las tablas del giro y de las derivas: lo único que falta
-/// es la planta de los niveles, de la que dependen los dos, y todo lo demás está completo.
+/// es la planta de los niveles, de la que dependen los dos, y las irregularidades, que sin
+/// ella y sin lo declarado no se pueden comprobar. Todo lo demás está completo.
 fn solo_falta_el_giro_y_las_derivas(s: &Salida) -> bool {
-    let de_la_planta = |f: &cdcrd_nucleo::sismo::Falta| f.dato.starts_with("planta");
+    let de_la_planta = |f: &cdcrd_nucleo::sismo::Falta| {
+        f.dato.starts_with("planta") || f.dato.starts_with("H-") || f.dato.starts_with("V-")
+    };
     s.estado == INCOMPLETO && !s.faltas.is_empty() && s.faltas.iter().all(de_la_planta)
 }
 

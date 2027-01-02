@@ -15,6 +15,7 @@
 use serde::Serialize;
 
 pub(super) use super::clase_de_sistema::ClaseDeSistema;
+pub(super) use super::diafragma_declarado::{de_las_declaraciones, es_flexible};
 use super::diafragma_flecha::{medir, Ecuacion13};
 use super::diafragma_lecturas::{por_la_ecuacion, COCIENTE_FLEXIBLE};
 use super::entrada::Proyecto;
@@ -31,7 +32,7 @@ pub const RIGIDO: &str = "rígido";
 pub const SEMIRRIGIDO: &str = "semirrígido";
 const SEMI: Cita = cita("2.10.3.1", "", 60);
 const LAMINA: Cita = cita("2.10.3.2", "condición 1", 60);
-const EXCEPCION: Cita = cita("2.10.3.2.1", "ecuación 13", 61);
+pub(super) const EXCEPCION: Cita = cita("2.10.3.2.1", "ecuación 13", 61);
 const LOSA: Cita = cita("2.10.3.3", "", 61);
 /// Límites de 2.10.3.2.1 y de 2.10.3.3.
 const ASPECTO_RIGIDO: f64 = 3.0;
@@ -53,6 +54,11 @@ pub struct Diafragma {
     /// Si la clase quedó sin decidir: nadie la declara y la ecuación 13 no se pudo medir o sus
     /// lecturas no coinciden. Entonces «semirrígido» es solo lo que dice el Código por defecto.
     pub sin_decidir: bool,
+    /// Por qué no se aceptó la clase declarada, si no se aceptó: una declaración de «flexible»
+    /// se contrasta siempre con la ecuación 13.
+    pub declaracion_rechazada: Option<String>,
+    /// Si no se aceptó porque la ecuación 13 no se pudo medir o no decide, y no porque dé menos.
+    pub declaracion_sin_medir: bool,
     pub cita: Cita,
 }
 
@@ -86,21 +92,10 @@ fn decidir(x: &mut Diafragma, clase: &'static str, cita: Cita, por_que: String) 
     x.por_que = por_que;
 }
 
-/// Marca la clase de un nivel sin losa como sin decidir: si la ecuación 13 no decide, o si dice
-/// que no es flexible con la sola lectura entre extremos, que sin la de los elementos verticales
-/// no distingue la flexión del diafragma del vuelo de un alero.
+/// Marca la clase de un nivel sin losa como sin decidir si la ecuación 13 no se pudo medir o
+/// sus lecturas no coinciden. Medida en el cuerpo apoyado, una sola lectura ya decide.
 fn sin_decidir(x: &mut Diafragma, por_ecuacion: Option<bool>) {
-    let sin_muros = x
-        .ecuacion_13
-        .as_ref()
-        .is_none_or(|e| e.entre_muros.is_none());
-    if por_ecuacion == Some(false) && sin_muros {
-        x.por_que.push_str(
-            " No hay lectura respecto a los elementos verticales (el nivel no tiene muros de esa \
-             dirección en «Pier Section Properties»): la de los extremos sola no decide.",
-        );
-    }
-    x.sin_decidir = por_ecuacion.is_none() || (por_ecuacion == Some(false) && sin_muros);
+    x.sin_decidir = por_ecuacion.is_none();
 }
 
 impl Entrada<'_> {
@@ -139,27 +134,49 @@ impl Entrada<'_> {
             ecuacion_13: e13,
             declarado: None,
             sin_decidir: false,
+            declaracion_rechazada: None,
+            declaracion_sin_medir: false,
             cita: SEMI,
         };
-        if let Some((clase, motivo)) =
-            declarado.and_then(|x| Some((x.clase_en(d.indice())?, &x.motivo)))
-        {
-            let (clase, cita) = match clase {
-                "flexible" => (FLEXIBLE, EXCEPCION),
-                "rigido" => (RIGIDO, LOSA),
-                _ => (SEMIRRIGIDO, SEMI),
-            };
-            decidir(
-                &mut resultado,
-                clase,
-                cita,
-                format!(
-                    "Declarado en «diafragmas»: {}. {de_la_ecuacion}",
-                    motivo.trim()
-                ),
-            );
-            resultado.declarado = Some(motivo.trim().to_owned());
-            return resultado;
+        let de_clase = declarado.and_then(|x| Some((x.clase_en(d.indice())?, x.motivo.trim())));
+        if let Some((clase, motivo)) = de_clase {
+            resultado.declarado = Some(motivo.to_owned());
+            // Fuera de la lámina metálica de 2.10.3.2, flexible solo si se demuestra (2.10.3.2.1).
+            let confirmado = por_ecuacion == Some(true);
+            let es_lamina = declarado.is_some_and(|x| x.lamina_metalica);
+            match clase {
+                "flexible" if confirmado => {
+                    let dicho = format!(
+                        "Declarado flexible ({motivo}), y la ecuación 13 lo confirma. {de_la_ecuacion}"
+                    );
+                    decidir(&mut resultado, FLEXIBLE, EXCEPCION, dicho);
+                    return resultado;
+                }
+                "flexible" if es_lamina => {}
+                "flexible" => {
+                    resultado.declaracion_sin_medir = por_ecuacion.is_none();
+                    resultado.declaracion_rechazada = Some(format!(
+                        "se declara flexible ({motivo}) y {}. {de_la_ecuacion} Fuera de la lámina \
+                         metálica de 2.10.3.2, un diafragma solo es flexible si se demuestra que \
+                         δMD / ΔPD pasa de 2 (2.10.3.2.1)",
+                        if por_ecuacion.is_none() {
+                            "la ecuación 13 no se pudo medir o sus lecturas no coinciden"
+                        } else {
+                            "la ecuación 13 no pasa de 2"
+                        }
+                    ));
+                }
+                otra => {
+                    let (clase, cita) = if otra == "rigido" {
+                        (RIGIDO, LOSA)
+                    } else {
+                        (SEMIRRIGIDO, SEMI)
+                    };
+                    let dicho = format!("Declarado en «diafragmas»: {motivo}. {de_la_ecuacion}");
+                    decidir(&mut resultado, clase, cita, dicho);
+                    return resultado;
+                }
+            }
         }
         if let Some(lamina) = declarado.filter(|x| x.lamina_metalica) {
             let [riostras, diagonales] = arriostramiento_en_el_plano(self.g, piso);
@@ -273,6 +290,26 @@ impl Entrada<'_> {
         salida
     }
 
+    /// Los niveles con losa declarados flexibles, con lo que dice la ecuación 13, antes del giro.
+    pub(super) fn de_losas_declaradas_flexibles(&self, r: &mut Registro) -> Vec<Diafragma> {
+        let mut salida = Vec::new();
+        for planta in &self.geo.plantas {
+            let Some(declarado) = self.p.diafragma_de(&planta.piso) else {
+                continue;
+            };
+            let lados = [planta.x[1] - planta.x[0], planta.y[1] - planta.y[0]];
+            let aspecto = lados[0].max(lados[1]) / lados[0].min(lados[1]);
+            for d in DIRECCIONES {
+                if declarado.clase_en(d.indice()) == Some("flexible") {
+                    let aparte = "la regla del rígido se evalúa con las irregularidades".to_owned();
+                    let de_losa = Some((aspecto, Err((false, aparte))));
+                    salida.push(self.clasificar(&planta.piso, d, &planta.de_la_planta, de_losa, r));
+                }
+            }
+        }
+        salida
+    }
+
     /// Los niveles con losa, de abajo arriba.
     pub(super) fn de_losas(&self, c: &Condiciones, r: &mut Registro) -> Vec<Diafragma> {
         let mut salida = Vec::new();
@@ -349,16 +386,4 @@ impl Entrada<'_> {
         }
         salida
     }
-}
-
-/// Si el diafragma del nivel es flexible con el sismo en esa dirección (0 es X y 1 es Y). La
-/// ecuación 13 se mide en cada dirección, y la torsión accidental también: el Código no pide
-/// que lo sea en las dos.
-pub(super) fn es_flexible(diafragmas: &[Diafragma], piso: &str, direccion: usize) -> bool {
-    let letra = ["X", "Y"][direccion];
-    let suyo = |x: &&Diafragma| normal(&x.nivel) == normal(piso) && x.direccion == letra;
-    diafragmas
-        .iter()
-        .find(suyo)
-        .is_some_and(|x| x.clase == FLEXIBLE)
 }

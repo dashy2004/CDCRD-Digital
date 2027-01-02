@@ -92,3 +92,52 @@ pub(super) fn escalado(direcciones: &[EnDireccion], c: &Combinaciones) -> Vec<Co
     }
     salida
 }
+
+const COMBINACIONES: Cita = cita("2.4.2.1.2", "combinaciones 6 y 7, y 2.10.7.1.1", 28);
+
+/// Las combinaciones del libro que llevan un caso espectral, contra las del Código: la carga
+/// muerta con Ev, una dirección al 100 % y la otra al 30 %, y el factor de cada caso. Una
+/// combinación sin sismo no entra. `None` si el libro no trae ninguna con sismo.
+pub(super) fn combinaciones_sismicas(c: &Combinaciones) -> Option<Comprobacion> {
+    if c.del_libro.is_empty() {
+        return None;
+    }
+    let que = "Combinaciones sísmicas";
+    let mal: Vec<String> = c
+        .del_libro
+        .iter()
+        .filter(|combo| !combo.concuerda)
+        .map(|combo| format!("«{}»: {}", combo.nombre, combo.desacuerdos.join("; ")))
+        .collect();
+    if mal.is_empty() {
+        let sin_cubrir = match c.sin_cubrir_en_el_libro.as_slice() {
+            [] => String::new(),
+            faltan => format!(
+                " El libro no trae todas las que el Código pide: falta {}.",
+                faltan.join(", ")
+            ),
+        };
+        let detalle = format!(
+            "Las {} combinaciones del libro con sismo llevan la carga muerta con Ev, una \
+             dirección al 100 % y la otra al 30 %, y el factor de cada caso.{sin_cubrir}",
+            c.del_libro.len()
+        );
+        return Some(comprobacion(que, CUMPLE, detalle, COMBINACIONES));
+    }
+    let detalle = format!(
+        "{} de las {} combinaciones del libro con sismo no son las del Código. {}{}.",
+        mal.len(),
+        c.del_libro.len(),
+        mal.iter()
+            .take(NOMBRADAS)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(". "),
+        if mal.len() > NOMBRADAS {
+            ". Y otras"
+        } else {
+            ""
+        }
+    );
+    Some(comprobacion(que, NO_CUMPLE, detalle, COMBINACIONES))
+}

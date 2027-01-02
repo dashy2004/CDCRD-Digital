@@ -60,7 +60,7 @@ fn una_columna_que_cruza_un_nivel_con_losa_sin_viga_pide_los_panos() {
     assert!(falta_de(&s, "planta del nivel").is_none(), "{:?}", s.faltas);
 }
 
-fn pano(piso: &str, z: f64, columnas: [&str; 4]) -> Losa {
+pub(super) fn pano(piso: &str, z: f64, columnas: [&str; 4]) -> Losa {
     Losa {
         piso: piso.to_owned(),
         puntos: columnas.iter().map(|c| nudo(c, z)).collect(),

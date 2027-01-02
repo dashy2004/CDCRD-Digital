@@ -252,7 +252,8 @@ pub struct Exigencia {
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Irregularidades {
-    /// El diafragma de cada nivel, en X y en Y.
+    /// El diafragma de cada nivel con losa, en X y en Y. Los de los niveles sin losa están en
+    /// `giro_y_derivas.diafragmas`.
     pub diafragmas: Vec<Diafragma>,
     /// H-1 a H-5, Tabla 12.
     pub en_planta: Vec<Irregularidad>,

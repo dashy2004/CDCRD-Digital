@@ -221,11 +221,11 @@ fn cerca_del_limite_se_dan_cuatro_cifras_y_se_avisa() {
         aviso.contains("1.2020") && aviso.contains("0.17 %"),
         "{aviso}"
     );
-    // Lejos del límite no hay aviso.
+    // Lejos del límite no hay aviso del CIT.
     assert!(!calculado()
         .avisos
         .iter()
-        .any(|a| a.contains("cambia de lado")));
+        .any(|a| a.contains("el CIT mayor") && a.contains("cambia de lado")));
 }
 
 #[test]
