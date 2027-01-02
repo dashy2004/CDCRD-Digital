@@ -65,12 +65,21 @@ fn el_caso_de_torsion_se_lleva_al_5_por_ciento_de_la_dimension_que_toca() {
     let n2 = t.niveles.iter().find(|x| x.piso == "N2").unwrap();
     assert!(cerca(n2.momento_knm, 3_046.32, 1e-6) && cerca(n2.fuerza_kn[1], 1_015.44, 1e-6));
     assert!(cerca(n2.excentricidad_del_caso_m[1], 3.0, 1e-9));
-    // En X hace falta el 5 % del ancho, 0.05 × 20 = 1 m. En N2 el caso lleva
-    // 3 046.32 / 1 080 = 2.8207 m: factor 1 / 2.8207 = 0.354526. En N3, 507.72 / 540 =
-    // 0.940222 m: factor 1.063578. La planta cambia y el factor también.
-    assert!(cerca(n2.factor[0], 0.354_526, 1e-6));
+    // En X hace falta el 5 % del ancho, 0.05 × 20 = 1 m, por la fuerza de cada nivel, sumado
+    // de cada nivel hacia arriba (2.10.8.1.11): al pie de la cubierta, 1 440 kN·m; de N3,
+    // 1 980; de N2, 3 060; de N1, 3 600. El caso deja ahí 4 061.76, 4 569.48, 7 615.80 y
+    // 9 138.96 kN·m. El factor de cada nivel es el cociente de los acumulados:
+    // 0.354526, 0.433310, 0.401796 y 0.393918.
+    assert!(cerca(n2.factor[0], 0.401_796, 1e-6));
+    assert!(cerca(n2.torsor_acumulado_pedido_knm[0], 3_060.0, 1e-6));
+    assert!(cerca(n2.torsor_acumulado_del_caso_knm, 7_615.80, 1e-6));
     let n3 = t.niveles.iter().find(|x| x.piso == "N3").unwrap();
-    assert!(cerca(n3.factor[0], 1.063_578, 1e-6));
+    assert!(cerca(n3.factor[0], 0.433_310, 1e-6));
+    // Sin niveles sin losa, las dos lecturas de la torsión de encima coinciden.
+    assert_eq!(
+        n3.factor_con_la_fuerza_de_encima,
+        n3.factor_sin_la_fuerza_de_encima
+    );
     // El conjunto: (1 440 + 540 + 1 080 + 540) × 1 m / 9 138.96 kN·m = 0.393918.
     assert!(cerca(t.factor_del_conjunto[0], 0.393_918, 1e-6));
     assert!(s
@@ -108,14 +117,14 @@ fn en_x_la_torsion_entra_con_el_factor_de_cada_nivel() {
     let s = calculado();
     let x = giro(&s, "X");
     // N2: deriva 3.5 − 1.5 = 2 mm en los dos bordes. El caso de torsión mueve el borde y = 0
-    // (1.0 − 0.4) / 3 = 0.2 mm, por 0.354526 = 0.070905 mm. CIT = 2.070905 / 2 = 1.035453.
+    // (1.0 − 0.4) / 3 = 0.2 mm, por 0.401796 = 0.080359 mm. CIT = 2.080359 / 2 = 1.040180.
     let n2 = fila(x, "N2", "+");
-    assert!(cerca(n2.factor_de_torsion, 0.354_526, 1e-6) && cerca(n2.cit, 1.035_453, 1e-6));
+    assert!(cerca(n2.factor_de_torsion, 0.401_796, 1e-6) && cerca(n2.cit, 1.040_180, 1e-6));
     // Sin llevarlo al ancho daría 2.2 / 2 = 1.10.
     assert!(cerca(n2.cit_con_la_torsion_del_modelo, 1.10, 1e-9));
-    // N3: 5 − 3.5 = 1.5 mm; torsión (1.4 − 1.0) / 3 × 1.063578 = 0.141810 mm: 1.094540.
-    assert!(cerca(fila(x, "N3", "+").cit, 1.094_540, 1e-6));
-    assert!(cerca(x.cit, 1.094_540, 1e-6) && x.nivel == "N3");
+    // N3: 5 − 3.5 = 1.5 mm; torsión (1.4 − 1.0) / 3 × 0.433310 = 0.057775 mm: 1.038516.
+    assert!(cerca(fila(x, "N3", "+").cit, 1.038_516, 1e-6));
+    assert!(cerca(x.cit, 1.040_180, 1e-6) && x.nivel == "N2");
 }
 
 #[test]
@@ -147,7 +156,7 @@ fn las_tablas_max_over_avg_no_sirven_para_el_cit_salvo_con_diafragma_rigido() {
     let giro_y = rigido
         .comprobaciones
         .iter()
-        .find(|c| c.que.ends_with("en Y"))
+        .find(|c| c.que.ends_with("torsional en Y"))
         .unwrap();
     assert_eq!(giro_y.veredicto, NO_CUMPLE);
     assert_eq!(giro_y.cita.numeral, "2.10.4.1.2.2");
@@ -169,7 +178,7 @@ fn con_irregularidad_h1_se_aplica_ax_y_se_avisa_de_las_conexiones() {
     let giro_y = s
         .comprobaciones
         .iter()
-        .find(|c| c.que.ends_with("en Y"))
+        .find(|c| c.que.ends_with("torsional en Y"))
         .unwrap();
     assert_eq!(giro_y.veredicto, CUMPLE);
     assert!(
@@ -226,12 +235,12 @@ fn la_irregularidad_extrema_en_las_dos_direcciones_pide_rho_1_3() {
     let s = calcular_con_sismica(
         |p| p["redundancia"] = json!({"valor": 1.0, "motivo": "prueba"}),
         |_| {},
-        con_mas_giro(5.0),
+        con_mas_giro(10.5),
     )
     .unwrap();
     let (x, y) = (giro(&s, "X"), giro(&s, "Y"));
-    // Y: 1 + 0.1 × 5 = 1.50. X en N3: 1 + 0.094540 × 5 = 1.4727.
-    assert!(cerca(y.cit, 1.50, 1e-9) && cerca(x.cit, 1.472_7, 1e-4));
+    // Y: 1 + 0.1 × 10.5 = 2.05. X en N2: 1 + 0.040180 × 10.5 = 1.4219.
+    assert!(cerca(y.cit, 2.05, 1e-9) && cerca(x.cit, 1.421_9, 1e-4));
     let rho = s
         .comprobaciones
         .iter()

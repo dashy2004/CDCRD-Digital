@@ -7,10 +7,14 @@
 //! - La torsión accidental se suma en valor absoluto, una sola vez, por dos caminos que estiman
 //!   lo mismo, y manda el mayor:
 //!   1. *trasladada*: la deriva del caso estático de torsión, llevada al 5 %, por la proporción
-//!      entre el desplazamiento espectral y el estático del nudo de arriba del tramo;
+//!      entre el cortante de piso del caso espectral y el del estático, que es la fuerza de
+//!      piso combinada de 2.10.8.2.1.9; al lado va la de la proporción de desplazamientos del
+//!      nudo de arriba, que es la que se usa si el libro no trae esos cortantes;
 //!   2. *del caso espectral*: si el caso de ETABS lleva su propia excentricidad, lo que sus
 //!      desplazamientos pasan del CQC sin torsión en ese mismo nudo, llevado al 5 %.
 //! - Con irregularidad H-1, la parte de la torsión se multiplica por Ax (2.10.8.2.1.10).
+//!
+//! Con S1 ≥ 0.6 g, δe lleva el factor de escala de las derivas de 2.10.8.2.1.7.
 //!
 //! El tramo que arranca en la base se mide desde el terreno: si el pie tiene resortes, su giro
 //! y su corrimiento quedan dentro.
@@ -19,6 +23,7 @@ use serde::Serialize;
 
 use super::columnas::Tramo;
 use super::espectral::Espectral;
+use super::peso::normal;
 use super::planta::Geometria;
 use super::torsion::{Torsion, EXCENTRICIDAD};
 use super::Direccion;
@@ -34,19 +39,29 @@ pub struct FilaDeDeriva {
     pub z_arriba_m: f64,
     pub altura_m: f64,
     pub termina_en: String,
-    /// δe: desplazamiento relativo elástico, combinado modo a modo, en mm.
+    /// Dónde se mide: en una columna o en un nudo del borde de la losa sin columna.
+    pub donde: &'static str,
+    /// δe: desplazamiento relativo elástico, combinado modo a modo, en mm, sin escalar.
     pub elastica_mm: f64,
+    /// Factor de escala de las derivas de 2.10.8.2.1.7, que multiplica a δe: 1 si S1 < 0.6 g.
+    pub factor_de_escala: f64,
     /// Deriva de diseño sin torsión accidental.
     pub sin_torsion: f64,
     /// Lo que daría restar los máximos combinados de arriba y de abajo: no es la deriva.
     pub restando_maximos: f64,
-    /// Parte elástica de la torsión accidental por cada camino, en mm.
+    /// Parte elástica de la torsión accidental por cada camino, en mm. La trasladada es la de
+    /// la proporción de fuerzas de piso (2.10.8.2.1.9) y, si el libro no trae los cortantes de
+    /// piso del caso espectral, la de desplazamientos.
     pub torsion_trasladada_mm: Option<f64>,
+    pub torsion_por_fuerzas_mm: Option<f64>,
+    pub torsion_por_desplazamientos_mm: Option<f64>,
     pub torsion_del_caso_espectral_mm: Option<f64>,
     /// Deriva de diseño con la torsión accidental, antes de Ax.
     pub con_torsion: Option<f64>,
     /// Con la parte de la torsión multiplicada por Ax. Es la que se compara con el límite.
     pub con_ax: Option<f64>,
+    /// La misma, llevando la torsión al espectro por la proporción de desplazamientos.
+    pub con_ax_por_desplazamientos: Option<f64>,
     pub porcentaje_del_limite: Option<f64>,
     /// Con torsión y con Ax, pero con el caso de torsión tal como está en el modelo, sin
     /// llevarlo al 5 % de la dimensión perpendicular: para ver cuánto pesa esa corrección.
@@ -91,37 +106,81 @@ pub(super) struct Datos<'a> {
     /// El Ax que saldría con el caso de torsión del modelo sin llevarlo al 5 %.
     pub ax_con_la_torsion_del_modelo: Option<f64>,
     pub limite: f64,
+    /// Factor de escala de las derivas de 2.10.8.2.1.7: 1 si S1 < 0.6 g.
+    pub factor_de_escala: f64,
+    /// Los pisos del modelo, de arriba abajo, como en «Story Definitions».
+    pub pisos: &'a [(String, f64)],
 }
 
 const A_MM: f64 = 1000.0;
 
+/// Lo que vale una magnitud al pie del tramo: en su nudo o, si no hay nudo en la vertical,
+/// interpolada entre dos nudos de la losa de abajo. Desde el terreno vale cero.
+fn al_pie(t: &Tramo, de: impl Fn(&str) -> Option<f64>) -> Option<f64> {
+    match (&t.abajo, &t.interpolado) {
+        (None, _) => Some(0.0),
+        (Some(nudo), None) => de(nudo),
+        (Some(nudo), Some((otro, peso))) => {
+            let (a, b) = (de(nudo)?, de(otro)?);
+            Some(a + peso * (b - a))
+        }
+    }
+}
+
 impl Datos<'_> {
+    /// Cortante de piso del caso espectral entre el del estático: la proporción de fuerzas de
+    /// 2.10.8.2.1.9. Se toma en el entrepiso en que arranca el tramo, el que sigue al piso de
+    /// su nudo de abajo; si «Story Forces» no lo trae, en el del nudo de arriba.
+    fn proporcion_de_fuerzas(&self, t: &Tramo, tor: &Torsion) -> Option<f64> {
+        let del_arranque = match &t.abajo {
+            Some(nudo) => {
+                let de_abajo = normal(&self.geo.punto(nudo)?.piso);
+                let k = self.pisos.iter().position(|(p, _)| normal(p) == de_abajo);
+                k.and_then(|k| k.checked_sub(1))
+                    .and_then(|k| self.pisos.get(k))
+            }
+            None => self.pisos.last(),
+        };
+        let de_arriba = &self.geo.punto(&t.arriba)?.piso;
+        let candidatos = [del_arranque.map(|(p, _)| p), Some(de_arriba)];
+        candidatos
+            .into_iter()
+            .flatten()
+            .find_map(|piso| self.proporcion_en(piso, tor))
+    }
+
+    fn proporcion_en(&self, piso: &str, tor: &Torsion) -> Option<f64> {
+        let i = self.d.indice();
+        let de = |caso: &str| {
+            let suya =
+                |f: &&crate::etabs::FuerzaDePiso| f.caso == caso && normal(&f.piso) == normal(piso);
+            let fila = self.geo.g.fuerzas_de_piso.iter().find(suya)?;
+            Some([fila.vx, fila.vy][i].abs())
+        };
+        let (espectral, estatico) = (de(&self.espectral.caso)?, de(&tor.estaticos[i])?);
+        (estatico > 0.0 && espectral > 0.0).then_some(espectral / estatico)
+    }
+
     /// La deriva de un tramo; `None` si falta el desplazamiento modal de alguno de sus nudos.
     pub fn de_tramo(&self, t: &Tramo) -> Option<FilaDeDeriva> {
         let (i, m) = (self.d.indice(), &self.geo.g.movimientos);
+        let f = self.factor_de_escala;
         let modal = |nudo: &str| m.modal(&self.espectral.caso_modal, nudo);
         let arriba = modal(&t.arriba)?;
-        let abajo = match &t.abajo {
-            Some(nudo) => Some(modal(nudo)?),
-            None => None,
-        };
-        let de_abajo = |k: usize| abajo.map_or(0.0, |u| u[k][i]);
+        let abajo: Vec<f64> = (0..arriba.len())
+            .map(|k| al_pie(t, |nudo| modal(nudo).and_then(|u| u.get(k)).map(|u| u[i])))
+            .collect::<Option<_>>()?;
         let h = t.altura();
-        let elastica = self
-            .espectral
-            .combinar(|k| arriba[k][i] - de_abajo(k), true);
-        let u_arriba = self.espectral.combinar(|k| arriba[k][i], true);
-        let u_abajo = self.espectral.combinar(de_abajo, true);
-        let sin_torsion = self.cd_sobre_ie * elastica / h;
+        let elastica = self.espectral.combinar(|k| arriba[k][i] - abajo[k], true);
+        let u_arriba = f * self.espectral.combinar(|k| arriba[k][i], true);
+        let u_abajo = f * self.espectral.combinar(|k| abajo[k], true);
+        let sin_torsion = self.cd_sobre_ie * f * elastica / h;
         // Casos estáticos: el de la dirección y el de torsión, con su factor.
         let estatico = self.torsion.and_then(|tor| {
             let de = |caso: &str, nudo: &str| Some(m.de(caso, nudo)?[i]);
             let relativo = |caso: &str| {
-                let abajo = match &t.abajo {
-                    Some(nudo) => de(caso, nudo)?,
-                    None => 0.0,
-                };
-                Some((de(caso, &t.arriba)? - abajo).abs())
+                let pie = al_pie(t, |nudo| de(caso, nudo))?;
+                Some((de(caso, &t.arriba)? - pie).abs())
             };
             let factor = tor.factor_del_conjunto[i];
             Some((
@@ -130,23 +189,34 @@ impl Datos<'_> {
                 factor * relativo(&tor.caso)?,
             ))
         });
-        let trasladada = estatico
+        // La torsión estática se lleva al espectro por la proporción de fuerzas de piso
+        // (2.10.8.2.1.9); al lado, por la de desplazamientos del nudo de arriba.
+        let por_desplazamientos = estatico
             .filter(|(de_arriba, _, _)| *de_arriba > 0.0)
             .map(|(de_arriba, _, de_torsion)| de_torsion * u_arriba / de_arriba);
+        let del_modelo_a_diseno = {
+            let del_modelo = self.espectral.combinar(|k| arriba[k][i], false);
+            (del_modelo > 0.0).then(|| u_arriba / del_modelo)
+        };
+        let por_fuerzas = self.torsion.and_then(|tor| {
+            let proporcion = self.proporcion_de_fuerzas(t, tor)?;
+            Some(estatico?.2 * proporcion * del_modelo_a_diseno?)
+        });
+        let trasladada = por_fuerzas.or(por_desplazamientos);
         let del_caso = self.del_caso_espectral(&t.arriba, arriba);
         let propia = del_caso.map(|(del_libro, sin_ella)| {
             let exceso = (del_libro / sin_ella - 1.0).max(0.0);
-            elastica * exceso * EXCENTRICIDAD / self.espectral.excentricidad_del_caso
+            f * elastica * exceso * EXCENTRICIDAD / self.espectral.excentricidad_del_caso
         });
-        let torsion = match (trasladada, propia) {
+        let mayor_con = |trasladada: Option<f64>| match (trasladada, propia) {
             (Some(a), Some(b)) => Some(a.max(b)),
             (a, b) => a.or(b),
         };
-        let con_torsion = torsion.map(|x| sin_torsion + self.cd_sobre_ie * x / h);
-        let con_ax = match (con_torsion, self.ax) {
-            (Some(con), Some(ax)) => Some(sin_torsion + ax * (con - sin_torsion)),
-            _ => None,
+        let con = |torsion: Option<f64>, ax: Option<f64>| {
+            Some(sin_torsion + ax? * self.cd_sobre_ie * torsion? / h)
         };
+        let con_torsion = con(mayor_con(trasladada), Some(1.0));
+        let con_ax = con(mayor_con(trasladada), self.ax);
         let factor = self.torsion.map_or(1.0, |tor| tor.factor_del_conjunto[i]);
         let del_modelo = match (trasladada, self.ax_con_la_torsion_del_modelo) {
             (Some(con_factor), Some(ax)) if factor > 0.0 => {
@@ -173,13 +243,18 @@ impl Datos<'_> {
             z_arriba_m: t.z_arriba,
             altura_m: h,
             termina_en: t.termina_en.clone(),
+            donde: t.donde(),
             elastica_mm: elastica * A_MM,
+            factor_de_escala: f,
             sin_torsion,
             restando_maximos: self.cd_sobre_ie * (u_arriba - u_abajo).abs() / h,
             torsion_trasladada_mm: trasladada.map(|x| x * A_MM),
+            torsion_por_fuerzas_mm: por_fuerzas.map(|x| x * A_MM),
+            torsion_por_desplazamientos_mm: por_desplazamientos.map(|x| x * A_MM),
             torsion_del_caso_espectral_mm: propia.map(|x| x * A_MM),
             con_torsion,
             con_ax,
+            con_ax_por_desplazamientos: con(mayor_con(por_desplazamientos), self.ax),
             porcentaje_del_limite: con_ax.map(|x| 100.0 * x / self.limite),
             con_la_torsion_del_modelo: del_modelo,
             estatica,

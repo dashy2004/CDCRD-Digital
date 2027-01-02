@@ -318,6 +318,7 @@ fn max_sobre_promedio() -> Vec<MaxSobrePromedio> {
         caso: "EY".to_owned(),
         direccion: "Y".to_owned(),
         cociente,
+        maximo: None,
         de_derivas,
     };
     // En desplazamientos: 10 / ((10 + 4) / 2) = 1.4286.

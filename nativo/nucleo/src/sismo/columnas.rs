@@ -30,11 +30,24 @@ pub(super) struct Tramo {
     pub piso: String,
     /// Dónde acaba este tramo: el nombre del nivel, «cubierta» o el fin de una sección.
     pub termina_en: String,
+    /// Si el pie no tiene nudo en la vertical: el otro nudo de la losa de abajo y su peso en la
+    /// interpolación lineal con `abajo`.
+    pub interpolado: Option<(String, f64)>,
+    /// Si no es una columna, sino un nudo del borde de la losa.
+    pub de_borde: bool,
 }
 
 impl Tramo {
     pub fn altura(&self) -> f64 {
         self.z_arriba - self.z_abajo
+    }
+
+    pub fn donde(&self) -> &'static str {
+        if self.de_borde {
+            "nudo del borde de la losa"
+        } else {
+            "columna"
+        }
     }
 }
 
@@ -142,6 +155,8 @@ fn de_cadena(geo: &Geometria, cadena: &[&Pieza]) -> Option<Vec<Tramo>> {
                 } else {
                     nombre_de(b)
                 },
+                interpolado: None,
+                de_borde: false,
             });
         }
     }

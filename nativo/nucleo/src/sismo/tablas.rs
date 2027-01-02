@@ -1,6 +1,7 @@
 //! Las tablas del Código que usa el cálculo sísmico, leídas de `datos/machine`: la 3 (Ie), la 11
 //! (R, Ω0 y Cd), la 15 (Cu) y la 16 (Ct y x). Ningún valor normativo está escrito aquí.
 
+use super::publico::Opcion;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::Value;
@@ -88,6 +89,30 @@ struct FilaDeSistema {
     cd: Option<f64>,
     #[serde(default)]
     hn: Value,
+}
+
+/// Todos los sistemas de la Tabla 11, con su clave y su nombre.
+pub(super) fn sistemas() -> Resultado<Vec<Opcion>> {
+    let tabla: Valores<FilaDeSistema> = leer(TABLA_11, "Tabla 11")?;
+    let filas = tabla.valores.into_iter();
+    Ok(filas
+        .map(|f| Opcion {
+            clave: f.id,
+            nombre: f.sistema,
+        })
+        .collect())
+}
+
+/// Todas las filas de la Tabla 16, con su clave y su nombre.
+pub(super) fn filas_de_periodo() -> Resultado<Vec<Opcion>> {
+    let tabla: Valores<FilaDePeriodo> = leer(TABLA_16, "Tabla 16")?;
+    let filas = tabla.valores.into_iter();
+    Ok(filas
+        .map(|f| Opcion {
+            clave: f.clave,
+            nombre: f.tipo,
+        })
+        .collect())
 }
 
 pub(super) fn sistema(clave: &str) -> Resultado<Sistema> {

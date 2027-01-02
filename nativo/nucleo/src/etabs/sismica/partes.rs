@@ -7,10 +7,11 @@ use crate::hojas::Libro;
 use crate::Resultado;
 
 use super::hoja::{texto_en, Tabla};
+use super::partes_muros::{leer_areas, leer_machones};
 use super::{
     Barra, CasoEspectral, FuerzaDePiso, Losa, MaxSobrePromedio, ModoEspectral, Punto, Sismica,
-    AREAS, COLUMNAS, DIAFRAGMAS, ESPECTRALES, FUERZAS, LOSAS, MASAS_DE_NUDO, MAX_DERIVAS,
-    MAX_DESPLAZAMIENTOS, MODOS, PUNTOS, SECCIONES, VIGAS,
+    AREAS, COLUMNAS, DIAFRAGMAS, ESPECTRALES, FUERZAS, LOSAS, MACHONES, MASAS_DE_NUDO, MAX_DERIVAS,
+    MAX_DESPLAZAMIENTOS, MODOS, PUNTOS, RIOSTRAS, SECCIONES, VIGAS,
 };
 
 /// Tipos de objeto de área que son piso, como los escribe ETABS.
@@ -39,6 +40,8 @@ pub(super) fn leer(libro: &Libro) -> Resultado<Sismica> {
     let max_desplazamientos = con(MAX_DESPLAZAMIENTOS)?;
     let diafragmas = con(DIAFRAGMAS)?;
     let masas = con(MASAS_DE_NUDO)?;
+    let riostras = con(RIOSTRAS)?;
+    let machones = con(MACHONES)?;
     if let Some(t) = &puntos {
         s.puntos = leer_puntos(t)?;
     }
@@ -51,6 +54,13 @@ pub(super) fn leer(libro: &Libro) -> Resultado<Sismica> {
     }
     if let Some(t) = &vigas {
         s.vigas = leer_barras(t, &seccion_de)?;
+    }
+    if let Some(t) = &riostras {
+        s.riostras = leer_barras(t, &seccion_de)?;
+    }
+    s.machones = machones.as_ref().map(leer_machones).transpose()?;
+    if let Some(t) = &areas {
+        s.areas = leer_areas(t)?;
     }
     s.losas = losas.as_ref().map(leer_losas).transpose()?;
     s.pisos_con_losa = areas.as_ref().map(pisos_con_losa).transpose()?;
@@ -275,6 +285,10 @@ fn leer_cocientes(t: &Tabla, de_derivas: bool) -> Resultado<Vec<MaxSobrePromedio
     let (piso, caso) = (t.texto(&["Story"])?, t.texto(&["OutputCase"])?);
     let direccion = t.texto(&["Direction"])?;
     let cociente = t.numero(&["Ratio"], Magnitud::Adimensional)?;
+    let maximo = match (de_derivas, t.texto_opcional(&["Maximum"])) {
+        (false, Some(_)) => Some(t.numero(&["Maximum"], Magnitud::Longitud)?),
+        _ => None,
+    };
     let mut cocientes = Vec::new();
     for f in t.filas() {
         if let Some(valor) = cociente.en(f, t)? {
@@ -283,6 +297,10 @@ fn leer_cocientes(t: &Tabla, de_derivas: bool) -> Resultado<Vec<MaxSobrePromedio
                 caso: texto_en(f, caso),
                 direccion: texto_en(f, direccion),
                 cociente: valor,
+                maximo: match maximo {
+                    Some(columna) => columna.en(f, t)?,
+                    None => None,
+                },
                 de_derivas,
             });
         }

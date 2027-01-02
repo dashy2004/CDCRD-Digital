@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use super::cortante::{Cortante, FRACCION_DE_S1, S1_DE_LA_ECUACION_24};
 use super::parametros::{Diseno, Sitio};
-use super::pasos::{cita, n, paso, Cita, Paso, Registro};
+use super::pasos::{cita, n, n1, paso, Cita, Paso, Registro};
 use super::peso::{KN_POR_TONF, TOLERANCIA};
 use super::Direccion;
 use crate::bloques::{en_mapa, Papel, Papeles};
@@ -230,20 +230,20 @@ pub(super) fn estatico(
             "El caso estático del modelo da {} kN, que es Cs por el peso de los niveles sin el \
              del nivel de la base: ETABS no le pone fuerza a la masa de la base. No es un fallo: \
              el cortante calculado, {} kN, lleva todo el peso sísmico.",
-            n(v_kn),
-            n(c.v_kn)
+            n1(v_kn),
+            n1(c.v_kn)
         );
         "Vb sin el peso del nivel de la base"
     } else {
         r.avisar(format!(
             "El caso estático «{caso}» da {} kN en la base en {} y el cortante calculado es {} kN{}: \
              no concuerdan.",
-            n(v_kn),
+            n1(v_kn),
             d.letra(),
-            n(c.v_kn),
+            n1(c.v_kn),
             sin_base.map_or(String::new(), |v| format!(
                 " ({} kN sin el peso del nivel de la base)",
-                n(v)
+                n1(v)
             ))
         ));
         "ninguno de los dos"

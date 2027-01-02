@@ -20,6 +20,54 @@ const TABLA: &str = "CDCRD T2 Tabla 14";
 const SUPERIOR: &str = "piso inmediatamente superior";
 const TRES: &str = "promedio de tres pisos superiores";
 
+/// Los umbrales de la Tabla 14, para el cálculo que mide por su cuenta la rigidez, la dimensión
+/// y la resistencia de cada piso. Salen de la misma capa máquina que usa este verificador.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Umbrales {
+    /// De V-1 y de V-2: parte de la rigidez del piso superior y parte del promedio de los tres
+    /// superiores por debajo de las cuales hay piso suave.
+    pub piso_suave: [[f64; 2]; 2],
+    /// De V-3: veces la dimensión del piso adyacente.
+    pub dimension: f64,
+    /// De V-5 y de V-6: parte de la resistencia del piso superior.
+    pub piso_debil: [f64; 2],
+    /// De V-3: por lo que se multiplican las fuerzas de conexiones y colectores.
+    pub amplificacion: f64,
+    /// Categorías en que V-4 admite la excepción de la columna.
+    pub excepcion_de_columna: Vec<String>,
+    categorias: Vec<(String, Vec<String>, Vec<String>)>,
+}
+
+impl Umbrales {
+    fn de(&self, tipo: &str) -> Option<&(String, Vec<String>, Vec<String>)> {
+        self.categorias.iter().find(|(id, _, _)| id == tipo)
+    }
+
+    /// Si la Tabla 14 aplica ese tipo en la categoría de diseño sísmico.
+    pub fn aplica(&self, tipo: &str, cds: &str) -> bool {
+        self.de(tipo)
+            .is_some_and(|(_, aplica, _)| aplica.iter().any(|c| c == cds))
+    }
+
+    /// Si 2.10.4.2 prohíbe ese tipo en la categoría de diseño sísmico.
+    pub fn prohibida(&self, tipo: &str, cds: &str) -> bool {
+        self.de(tipo)
+            .is_some_and(|(_, _, no)| no.iter().any(|c| c == cds))
+    }
+}
+
+pub(crate) fn umbrales() -> Result<Umbrales, String> {
+    let reglas = REGLAS.as_ref().map_err(Clone::clone)?;
+    Ok(Umbrales {
+        piso_suave: [0, 1].map(|i| [reglas.rigidez[i].superior, reglas.rigidez[i].promedio_tres]),
+        dimension: reglas.dimension_adyacente,
+        piso_debil: [0, 1].map(|i| reglas.resistencia[i].superior),
+        amplificacion: reglas.amplificacion_conexiones,
+        excepcion_de_columna: reglas.excepcion_columna_cds.clone(),
+        categorias: reglas.categorias.clone(),
+    })
+}
+
 /// Renglón de salida; lo que no se asigna queda en `null` e INCOMPLETO.
 #[derive(Default)]
 pub(super) struct Chequeo<'a> {

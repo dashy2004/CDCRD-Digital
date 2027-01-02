@@ -3,17 +3,15 @@
 
 use serde::Serialize;
 
-use super::columnas::Columnas;
+use super::bordes::tramos_de_borde;
+use super::columnas::{Columnas, Tramo};
 use super::comprobaciones::{CUMPLE, NO_CUMPLE};
 use super::derivas::{Datos, FilaDeDeriva};
+use super::derivas_pasos::pasos_de;
 use super::limite::Limite;
-use super::pasos::{cita, n, paso, Cita, Paso, Registro};
+use super::pasos::{cita, n, Cita, Paso, Registro};
 use super::INCOMPLETO;
 
-const DESPLAZAMIENTO: Cita = cita("2.10.8.1.17", "ecuación 32", 78);
-const MODO_A_MODO: Cita = cita("2.10.8.2.1.5", "", 80);
-const TORSION_ESTATICA: Cita = cita("2.10.8.2.1.9", "", 81);
-const TORSION_AMPLIFICADA: Cita = cita("2.10.8.2.1.10", "", 81);
 pub(super) const ADMISIBLE: Cita = cita("2.10.11", "Tabla 19", 95);
 /// Parte del mayor desplazamiento por debajo de la cual un nudo no entra en el contraste.
 const NUDO_QUE_CUENTA: f64 = 0.10;
@@ -45,6 +43,8 @@ pub struct Derivas {
     pub donde_se_mide: String,
     pub columnas: usize,
     pub tramos: usize,
+    /// Factor de escala de las derivas de 2.10.8.2.1.7; 1 si S1 < 0.6 g.
+    pub factor_de_escala: f64,
     /// Columnas que no arrancan en la base ni en un piso y quedan fuera de la cuenta.
     pub columnas_sin_piso_al_pie: usize,
     pub contraste_con_el_caso_espectral: Option<Contraste>,
@@ -169,129 +169,6 @@ fn por_piso(filas: &[FilaDeDeriva]) -> Vec<FilaDeDeriva> {
     mayores
 }
 
-fn pasos_de(datos: &Datos, f: &FilaDeDeriva, limite: &Limite) -> Vec<Paso> {
-    let d = datos.d.letra();
-    let esp = datos.espectral;
-    let donde = format!(
-        "x = {}, y = {}, de {} m a {} m",
-        n(f.x),
-        n(f.y),
-        n(f.z_abajo_m),
-        n(f.z_arriba_m)
-    );
-    let mut pasos = vec![
-        paso(
-            &format!("Desplazamiento relativo elástico en {d}, modo a modo"),
-            "δe = √(Σi Σj ρij·(φi,arriba − φi,abajo)·Yi·(φj,arriba − φj,abajo)·Yj)",
-            format!(
-                "{} de {} modos del caso «{}»; {donde}",
-                esp.combinacion, esp.modos, esp.caso_modal
-            ),
-            f.elastica_mm,
-            "mm",
-            MODO_A_MODO,
-        ),
-        paso(
-            &format!("Deriva de diseño en {d}, sin torsión accidental"),
-            "Δ = Cd·δe / (Ie·h)",
-            format!(
-                "{} × {} mm / ({} m × 1000)",
-                n(datos.cd_sobre_ie),
-                n(f.elastica_mm),
-                n(f.altura_m)
-            ),
-            f.sin_torsion,
-            "",
-            DESPLAZAMIENTO,
-        ),
-    ];
-    if let (Some(t), Some(q), Some(e)) = (
-        f.torsion_trasladada_mm,
-        f.de_arriba.de_torsion,
-        f.de_arriba.estatico,
-    ) {
-        pasos.push(paso(
-            "Torsión accidental llevada del caso estático al espectral",
-            "δt = δtorsión × (δespectral / δestático) en el nudo de arriba",
-            format!(
-                "{} mm × {} mm / {} mm",
-                n(q),
-                n(f.de_arriba.espectral),
-                n(e)
-            ),
-            t,
-            "mm",
-            TORSION_ESTATICA,
-        ));
-    }
-    if let (Some(t), Some((del_libro, sin_ella))) =
-        (f.torsion_del_caso_espectral_mm, f.de_arriba.del_caso)
-    {
-        pasos.push(paso(
-            "Torsión accidental que el caso espectral de ETABS ya lleva",
-            "δt = δe × (δcaso / δCQC − 1) × 0.05 / excentricidad del caso",
-            format!(
-                "{} mm × ({} / {} − 1) × 0.05 / {}",
-                n(f.elastica_mm),
-                n(del_libro),
-                n(sin_ella),
-                n(esp.excentricidad_del_caso)
-            ),
-            t,
-            "mm",
-            TORSION_ESTATICA,
-        ));
-    }
-    if let (Some(con), Some(con_ax), Some(ax)) = (f.con_torsion, f.con_ax, datos.ax) {
-        let torsion = f
-            .torsion_trasladada_mm
-            .unwrap_or(0.0)
-            .max(f.torsion_del_caso_espectral_mm.unwrap_or(0.0));
-        pasos.push(paso(
-            &format!("Deriva de diseño en {d} con torsión accidental"),
-            "Δt = Δ + Cd·δt / (Ie·h), con la mayor de las dos δt",
-            format!(
-                "{} + {} × {} mm / ({} m × 1000)",
-                n(f.sin_torsion),
-                n(datos.cd_sobre_ie),
-                n(torsion),
-                n(f.altura_m)
-            ),
-            con,
-            "",
-            TORSION_ESTATICA,
-        ));
-        pasos.push(paso(
-            &format!("Deriva de diseño en {d} con la torsión amplificada"),
-            "ΔAx = Δ + Ax·(Δt − Δ)",
-            format!(
-                "{} + {} × ({} − {})",
-                n(f.sin_torsion),
-                n(ax),
-                n(con),
-                n(f.sin_torsion)
-            ),
-            con_ax,
-            "",
-            TORSION_AMPLIFICADA,
-        ));
-        pasos.push(paso(
-            &format!("Parte del límite en {d}"),
-            "ΔAx / Δa",
-            format!(
-                "{} / {}; {}",
-                n(con_ax),
-                n(limite.fraccion),
-                limite.de_donde_sale
-            ),
-            100.0 * con_ax / limite.fraccion,
-            "%",
-            ADMISIBLE,
-        ));
-    }
-    pasos
-}
-
 pub(super) fn derivas(
     datos: &Datos,
     columnas: &Columnas,
@@ -301,23 +178,75 @@ pub(super) fn derivas(
 ) -> Derivas {
     let d = datos.d.letra();
     let dato = format!("derivas en {d}");
-    let filas: Vec<FilaDeDeriva> = columnas
-        .tramos
+    // Con H-1 entran también los nudos del borde de cada losa que no tienen columna.
+    let (de_borde, sin_punto_debajo) = match con_h1 {
+        Some(true) => tramos_de_borde(datos.geo, columnas),
+        _ => (Vec::new(), 0),
+    };
+    let tramos: Vec<&Tramo> = columnas.tramos.iter().chain(&de_borde).collect();
+    let medidos: Vec<(&Tramo, Option<FilaDeDeriva>)> =
+        tramos.iter().map(|t| (*t, datos.de_tramo(t))).collect();
+    let nudos_de = |t: &Tramo| {
+        let suyos = [
+            Some(&t.arriba),
+            t.abajo.as_ref(),
+            t.interpolado.as_ref().map(|x| &x.0),
+        ];
+        let dichos: Vec<String> = suyos
+            .into_iter()
+            .flatten()
+            .map(|x| format!("«{x}»"))
+            .collect();
+        dichos.join(" y ")
+    };
+    let sin_modal: Vec<&Tramo> = medidos
         .iter()
-        .filter_map(|t| datos.de_tramo(t))
+        .filter(|(_, f)| f.is_none())
+        .map(|x| x.0)
         .collect();
-    let sin_datos = columnas.tramos.len() - filas.len();
-    if sin_datos > 0 {
+    let sin_datos = sin_modal.len();
+    if let Some(primero) = sin_modal.first() {
         let _: Option<()> = r.falta(
             &dato,
             format!(
-                "{sin_datos} de los {} tramos de columna no tienen el desplazamiento modal de sus \
-                 nudos",
-                columnas.tramos.len()
+                "{sin_datos} de los {} tramos no tienen el desplazamiento modal de sus nudos en \
+                 el caso «{}»; el primero, el de los nudos {} (x = {}, y = {}). No se quitan de la \
+                 cuenta: la mayor deriva puede estar en ellos",
+                tramos.len(),
+                datos.espectral.caso_modal,
+                nudos_de(primero),
+                n(primero.x),
+                n(primero.y)
             ),
             "tabla «Joint Displacements» de ETABS, con todos los nudos en el caso modal",
         );
     }
+    let sin_torsion: Vec<&Tramo> = medidos
+        .iter()
+        .filter(|(_, f)| f.as_ref().is_some_and(|f| f.con_torsion.is_none()))
+        .map(|x| x.0)
+        .collect();
+    if let (Some(primero), Some(t)) = (sin_torsion.first(), datos.torsion) {
+        let _: Option<()> = r.falta(
+            &dato,
+            format!(
+                "{} de los {} tramos no tienen el desplazamiento de sus nudos en el caso \
+                 estático «{}» o en el de torsión «{}»; el primero, el de los nudos {} (x = {}, \
+                 y = {}). Su deriva quedaría sin la torsión accidental",
+                sin_torsion.len(),
+                tramos.len(),
+                t.estaticos[datos.d.indice()],
+                t.caso,
+                nudos_de(primero),
+                n(primero.x),
+                n(primero.y)
+            ),
+            "tabla «Joint Displacements» de ETABS, con todos los nudos en los casos estáticos y \
+             en el de torsión",
+        );
+    }
+    let con_falta_de_torsion = datos.torsion.is_some() && !sin_torsion.is_empty();
+    let filas: Vec<FilaDeDeriva> = medidos.into_iter().filter_map(|(_, f)| f).collect();
     let contraste = contrastar(datos, columnas, r);
     if contraste.is_none() {
         r.avisar(format!(
@@ -332,8 +261,10 @@ pub(super) fn derivas(
         .iter()
         .max_by(|a, b| a.la_que_rige().total_cmp(&b.la_que_rige()))
         .cloned();
-    let completo = sin_datos == 0 && mayor.as_ref().is_some_and(|f| f.con_ax.is_some());
-    if mayor.is_some() && sin_datos == 0 && !completo {
+    let completo = sin_datos == 0
+        && !con_falta_de_torsion
+        && mayor.as_ref().is_some_and(|f| f.con_ax.is_some());
+    if mayor.is_some() && sin_datos == 0 && !con_falta_de_torsion && !completo {
         let _: Option<()> = r.falta(
             &dato,
             "la deriva se calculó sin la torsión accidental o sin saber si hay que amplificarla \
@@ -347,9 +278,20 @@ pub(super) fn derivas(
         _ => INCOMPLETO,
     };
     let donde_se_mide = match con_h1 {
-        Some(true) => "En todas las columnas, que incluyen las de los bordes: hay irregularidad \
-                       H-1 y 2.10.8.1.19 pide la mayor diferencia en cualquier borde."
-            .to_owned(),
+        Some(true) => format!(
+            "En todas las columnas y en los {} nudos de los bordes extremos de cada losa que no \
+             tienen columna: hay irregularidad H-1 y 2.10.8.1.19 pide la mayor diferencia en \
+             cualquier punto de los bordes. Cada nudo de borde se mide contra el nudo de la losa \
+             de abajo que está en su vertical o, si no lo hay, contra el movimiento interpolado \
+             entre los dos nudos de esa losa que lo flanquean en la misma línea de borde.{}",
+            de_borde.len(),
+            match sin_punto_debajo {
+                0 => String::new(),
+                k => format!(
+                    " {k} nudos de borde quedaron fuera: la losa de abajo no llega a su línea."
+                ),
+            }
+        ),
         Some(false) => "En todas las columnas. Sin irregularidad H-1, 2.10.8.1.18 permite medir \
                         entre los centros de masa de los pisos, que da igual o menos; no se usó: \
                         la columna que más se mueve está del lado seguro."
@@ -370,7 +312,8 @@ pub(super) fn derivas(
             .map(|t| t.factor_del_conjunto[datos.d.indice()]),
         donde_se_mide,
         columnas: columnas.columnas,
-        tramos: columnas.tramos.len(),
+        tramos: tramos.len(),
+        factor_de_escala: datos.factor_de_escala,
         columnas_sin_piso_al_pie: columnas.sin_piso_al_pie,
         contraste_con_el_caso_espectral: contraste,
         mayor,

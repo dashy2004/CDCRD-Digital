@@ -347,7 +347,13 @@ Otras claves opcionales:
 - `tabla_19`: la fila de la Tabla 19 (`hasta_4_niveles_sin_muros`, `mamposteria_en_voladizo`,
   `muros_de_ductilidad_limitada` o `demas`, que es la que se toma sin declararla).
   `dos_lineas_de_resistencia`: `true` o `false`; hace falta cuando el límite pasa de 0.010·hpx
-  en las categorías D, E y F (2.10.11.2).
+  en las categorías D, E y F (2.10.11.2). Con un sistema de muros de mampostería o de ductilidad
+  limitada la fila no se supone: hay que declararla.
+- `diafragmas`: una lista con lo que el libro no dice del diafragma de un nivel. Cada entrada
+  lleva `pisos` (los de «Story Definitions»), su `motivo` y al menos una de estas: `lamina_metalica`
+  (`true` si es una lámina acanalada sin losa de concreto, 2.10.3.2), `clase` (`flexible`,
+  `rigido` o `semirrigido`, que se adopta tal cual) o `dimension_x_m` y `dimension_y_m` (lo que
+  mide en planta un nivel sin losa, en vez de lo medido en sus barras).
 
 Un número que no puede ser (una altura de 1e300, una masa negativa, una participación modal mayor
 que 1) es un error que nombra el dato. Los topes son físicos y amplios, no del Código. Una clave
@@ -412,11 +418,32 @@ Cómo se decide lo que el Código deja abierto:
   nudos de cada borde; para clasificar manda la mayor. Las tablas «Max Over Avg» de ETABS
   promedian todos los puntos del diafragma: solo se usan con `diafragma_rigido`, y solas dejan
   el giro INCOMPLETO.
-- **Torsión accidental.** La excentricidad con que se hizo el caso de torsión del modelo sale de
-  «Story Forces»: su momento en cada nivel entre la fuerza del caso estático. Si no es el 5 % de
-  la dimensión perpendicular al sismo, el caso se multiplica por el cociente: en el giro, el de
-  cada nivel; en las derivas, que cruzan niveles, el del conjunto. La salida da también el
-  resultado con el caso tal como está.
+- **Torsión accidental** (2.10.8.1.10 y 2.10.8.1.11). La que se pide al pie de un nivel es la
+  suma, de ese nivel hacia arriba, de la fuerza de cada nivel por el 5 % de la dimensión de ese
+  nivel perpendicular al sismo. Las fuerzas salen de «Story Forces», del caso estático, y se
+  compara con el torsor acumulado que el caso de torsión del modelo deja en ese mismo pie: el
+  caso se multiplica por el cociente. En el giro, el de cada nivel; en las derivas, el del pie del
+  nivel con losa más bajo. La salida da la torsión de cada piso (`torsion_accidental.por_piso`)
+  y el resultado con el caso tal como está.
+- **Niveles sin losa** (una cubierta de correas). Entran con su propia dimensión, que sale de los
+  nudos de sus vigas y riostras o se declara. Si «Story Forces» no trae su fila, su fuerza se
+  separa de la del nivel de abajo con la proporción del reparto calculado, y se dice. Su torsión
+  se suma mientras su diafragma no sea flexible: la salida da siempre las dos lecturas del CIT
+  (`cit_con_la_fuerza_de_encima` y `cit_sin_la_fuerza_de_encima`) y dice cuál rige y por qué.
+- **Diafragma de un nivel sin losa** (`giro_y_derivas.diafragmas`). Es flexible si se declara de
+  lámina metálica, el sistema es de muros de corte o de pórticos de acero arriostrados y no
+  tiene riostras en su plano ni vigas diagonales (2.10.3.2, condición 1). Si las tiene, trabaja
+  como una cercha y decide la ecuación 13 (2.10.3.2.1), δMD / ΔPD > 2 con el caso estático, que
+  se mide de dos maneras porque el Código no dice entre qué puntos: entre los dos extremos del
+  diafragma y respecto de la recta por los muros. Si las dos no coinciden, queda semirrígido.
+- **Con signo.** Las derivas y los desplazamientos de las esquinas van con su signo: un borde que
+  retrocede resta en el promedio. Si el promedio no queda del lado del máximo, la irregularidad
+  es extrema, el CIT se escribe 999 y Ax vale 3.
+- **Sin quitar nudos.** Un nudo de borde, o un tramo, sin desplazamiento en alguno de los casos
+  es una falta que nombra el nudo, el caso y la tabla; no sale de la cuenta.
+- **Unidad de los desplazamientos.** Si vienen de archivos, la unidad declarada se contrasta con
+  «Story Max Over Avg Displacements» del libro, piso a piso: si no cuadra es un error; si el
+  libro no trae la tabla, falta.
 - **Cerca de un límite** (a menos del 2 % de 1.20 o de 1.40) la salida da cuatro cifras y avisa
   de que el resultado cambia de lado con una diferencia muy pequeña.
 - **Derivas de diseño**, δ = Cd·δe/Ie (ecuación 32), por columna y entre nudos con piso. Un tramo
@@ -429,9 +456,15 @@ Cómo se decide lo que el Código deja abierto:
   salvo una potencia de diez. Las amplitudes se llevan al espectro de diseño del cálculo. La
   salida dice cuánto difiere el CQC propio del caso espectral del libro.
 - La torsión accidental entra una sola vez, por el mayor de dos caminos: la deriva del caso de
-  torsión, por la proporción entre el desplazamiento espectral y el estático del nudo de arriba;
-  o, si el caso espectral de ETABS lleva su propia excentricidad, lo que sus desplazamientos
-  pasan del CQC sin torsión, llevado al 5 %. Con H-1, esa parte se multiplica por Ax.
+  torsión, por la proporción entre el cortante de piso del caso espectral y el del estático
+  (2.10.8.2.1.9), con la de desplazamientos del nudo de arriba al lado
+  (`con_ax_por_desplazamientos`); o, si el caso espectral de ETABS lleva su propia excentricidad,
+  lo que sus desplazamientos pasan del CQC sin torsión, llevado al 5 %. Con H-1, esa parte se
+  multiplica por Ax.
+- Con S1 ≥ 0.6 g, δe lleva el factor de escala de las derivas de 2.10.8.2.1.7.
+- Con H-1 se miden también los nudos de los bordes extremos de cada losa que no tienen columna
+  (2.10.8.1.19), contra el nudo de la losa de abajo que está en su vertical o, si no lo hay,
+  contra el movimiento interpolado entre los dos nudos de esa losa que lo flanquean en el borde.
 - Sin H-1, 2.10.8.1.18 permite medir entre centros de masa; aquí se mide siempre en todas las
   columnas, que incluyen los bordes (2.10.8.1.19), y se dice.
 
@@ -442,15 +475,21 @@ y todos los modos:
 |---|---|
 | Cortante, reparto, escala y combinaciones | Story Definitions, Base Reactions (con los modos del caso modal), Mass Summary by Story, Modal Participating Mass Ratios, Load Case Definitions - Summary, Mass Source Definition, Load Combination Definitions |
 | Planta de cada nivel | Point Object Connectivity, Beam Object Connectivity, Area Assignments - Section Properties; mejor, Floor Object Connectivity |
-| Giro | Joint Displacements de los casos estáticos y del de torsión; Story Forces |
+| Giro | Joint Displacements de los casos estáticos y del de torsión; Story Forces; Story Max Over Avg Displacements, para contrastar la unidad |
+| Diafragma | Brace Object Connectivity, Pier Section Properties, Area Assignments - Section Properties |
 | Derivas | Column Object Connectivity, Frame Assignments - Section Properties, Load Case Definitions - Response Spectrum, Response Spectrum Modal Info, Joint Displacements del caso modal (todos los modos) y de los espectrales |
 | Cota de una cubierta inclinada | Assembled Joint Masses |
 
 La tabla que falta deja INCOMPLETO solo lo que depende de ella, y la salida dice cuál es.
 «Joint Displacements» puede ir en el libro o en archivos `.csv` o `.csv.gz` con sus mismos
 encabezados; de un caso modal tiene cientos de miles de filas y se lee fila a fila, guardando
-solo los casos con papel. Todavía no clasifica el diafragma ni las demás irregularidades, ni
-escribe el capítulo de la memoria, y trabaja con un solo libro.
+solo los casos con papel. Todavía no clasifica el diafragma de los niveles con losa ni las
+irregularidades H-2 a H-5 y V-1 a V-6, ni escribe el capítulo de la memoria, y trabaja con un
+solo libro.
+
+El escalado del cortante dinámico está entre las `comprobaciones`: CUMPLE si no hace falta o si
+todas las combinaciones del libro con el caso llevan el factor, NO CUMPLE si alguna no lo lleva, y
+HAY QUE APLICAR si el libro no trae combinaciones con que verlo.
 
 Sin probar con un libro real: «Floor Object Connectivity», «Assembled Joint Masses» y «Joint
 Displacements» dentro del `.xlsx`. Sus columnas se tomaron de los nombres de ETABS.

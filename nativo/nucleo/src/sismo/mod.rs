@@ -16,32 +16,46 @@
 //! edición de julio de 2026; el texto de `md/vol-1/T02.md` pierde varios símbolos (vea
 //! `nativo/README.md`).
 
+mod bordes;
 mod columnas;
 mod combinaciones;
 mod combinaciones_libro;
 mod comprobaciones;
+mod comprobar_escala;
 mod cortante;
 mod cqc;
 mod derivas;
+mod derivas_pasos;
 mod derivas_resumen;
+mod diafragma;
+mod diafragma_flecha;
 mod direccion;
 mod entrada;
 mod entrada_comprobar;
+mod entrada_irregular;
 mod escala;
 mod espectral;
 mod etapa2;
 mod giro;
 mod giro_resumen;
+mod huella;
+mod irregularidades;
 mod limite;
+mod muros;
 mod niveles;
 mod parametros;
 mod pasos;
 mod periodo;
 mod peso;
 mod planta;
+mod publico;
+mod rigidez;
+mod sin_losa;
 mod tablas;
 mod techo;
 mod torsion;
+mod torsion_sin_fila;
+mod unidad;
 
 #[cfg(test)]
 mod edificio_pruebas;
@@ -49,6 +63,8 @@ mod edificio_pruebas;
 mod edificio_sismica;
 #[cfg(test)]
 mod pruebas;
+#[cfg(test)]
+mod pruebas_cubierta;
 #[cfg(test)]
 mod pruebas_derivas;
 #[cfg(test)]
@@ -62,6 +78,8 @@ mod pruebas_revision;
 #[cfg(test)]
 mod pruebas_revision_combos;
 #[cfg(test)]
+mod pruebas_segunda_revision;
+#[cfg(test)]
 mod pruebas_techo;
 
 use std::path::Path;
@@ -71,9 +89,12 @@ use serde_json::Value;
 
 pub use combinaciones::{Combinaciones, ComboDelLibro, FactoresDelCaso};
 pub use comprobaciones::{Comprobacion, CUMPLE, NO_CUMPLE};
+pub use comprobar_escala::HAY_QUE_APLICAR;
 pub use cortante::{Cortante, FilaDeReparto, Reparto};
 pub use derivas::FilaDeDeriva;
 pub use derivas_resumen::{Contraste, Derivas};
+pub use diafragma::Diafragma;
+pub use diafragma_flecha::{Ecuacion13, Flecha};
 pub use direccion::EnDireccion;
 pub use entrada::{
     Adopcion, ArchivosDeDesplazamientos, Excepcion, Motivo, NivelDeclarado, Proyecto,
@@ -89,12 +110,16 @@ pub use pasos::{Adoptado, Cita, Falta, Paso};
 pub use periodo::{ModoParecido, Periodo, PeriodoDeDireccion, SinLoDeclarado};
 pub use peso::{CasoDePeso, Nivel, Peso};
 pub use planta::Planta;
+pub use publico::{
+    calcular_proyecto, filas_de_la_tabla_16, filas_de_la_tabla_19, sistemas_de_la_tabla_11, Opcion,
+};
+pub use sin_losa::Dimension;
 pub use techo::CotaDelTecho;
-pub use torsion::{Torsion, TorsionDeNivel};
+pub use torsion::{Torsion, TorsionDeNivel, TorsionDePiso};
 
-use crate::bloques::{Bloque, Papel, Papeles};
-use crate::etabs::{Archivos, Etabs, Sismica};
-use crate::{etabs, ErrorNucleo, Resultado};
+use crate::bloques::{Bloque, Papeles};
+use crate::etabs::{Etabs, Sismica};
+use crate::{ErrorNucleo, Resultado};
 use direccion::Entorno;
 use pasos::Registro;
 
@@ -179,49 +204,14 @@ impl Salida {
 pub fn calcular_archivo(ruta: &Path) -> Resultado<Salida> {
     let texto = std::fs::read_to_string(ruta).map_err(|e| ErrorNucleo::archivo(ruta, e))?;
     let proyecto = Proyecto::de_texto(&texto).map_err(|e| ErrorNucleo::formato(ruta, e))?;
-    let Some(libro) = proyecto
-        .etabs_xlsx
-        .as_deref()
-        .filter(|l| !l.trim().is_empty())
-    else {
-        return Err(ErrorNucleo::formato(
-            ruta,
-            "falta «etabs_xlsx», la ruta del libro de tablas exportado de ETABS",
-        ));
-    };
     let carpeta = ruta.parent().unwrap_or(Path::new(""));
-    let libro = carpeta.join(libro.trim());
-    let lectura = etabs::leer_libro(&libro)?;
-    let archivos = proyecto.desplazamientos.as_ref().map(|d| Archivos {
-        rutas: d.archivos.iter().map(|a| carpeta.join(a.trim())).collect(),
-        unidad: d.unidad.trim(),
-    });
-    let con_papel = casos_con_desplazamientos(&proyecto);
-    let interesa = |caso: &str| {
-        con_papel
-            .iter()
-            .any(|c| c.eq_ignore_ascii_case(caso.trim()))
-    };
-    let sismica = etabs::leer_sismica(&libro, archivos.as_ref(), &interesa)?;
-    let mut salida = calcular(&proyecto, &lectura.etabs, &sismica)?;
-    let del_libro = lectura.avisos.into_iter().chain(sismica.avisos.clone());
-    let del_libro = del_libro.map(|a| format!("Libro de ETABS: {a}"));
-    salida.avisos.extend(del_libro);
-    Ok(salida)
-}
-
-/// Los casos de los que hacen falta los desplazamientos de los nudos.
-fn casos_con_desplazamientos(p: &Proyecto) -> Vec<String> {
-    let papeles = [
-        Papel::EspectralX,
-        Papel::EspectralY,
-        Papel::EstaticoX,
-        Papel::EstaticoY,
-        Papel::TorsionAccidental,
-        Papel::Modal,
-    ];
-    let casos = papeles.into_iter().flat_map(|papel| p.casos.de(papel));
-    casos.map(str::to_owned).collect()
+    match calcular_proyecto(&proyecto, carpeta) {
+        Ok((salida, _)) => Ok(salida),
+        Err(ErrorNucleo::Entrada(e)) if e.starts_with("falta «etabs_xlsx»") => {
+            Err(ErrorNucleo::formato(ruta, e))
+        }
+        Err(otro) => Err(otro),
+    }
 }
 
 /// Calcula con un proyecto ya leído, los datos de su modelo y lo leído para el giro y las
@@ -229,6 +219,7 @@ fn casos_con_desplazamientos(p: &Proyecto) -> Vec<String> {
 pub fn calcular(p: &Proyecto, e: &Etabs, g: &Sismica) -> Resultado<Salida> {
     p.comprobar()?;
     let mut r = Registro::default();
+    unidad::contrastar(g, &mut r)?;
     let papeles = papeles_del_modelo(p, e, &mut r)?;
     let sitio = parametros::sitio(&p.sitio, &mut r)?;
     let (diseno, sistema) = parametros::diseno(p, &sitio, &mut r)?;
@@ -278,6 +269,7 @@ pub fn calcular(p: &Proyecto, e: &Etabs, g: &Sismica) -> Resultado<Salida> {
         direcciones[1].escala.as_ref(),
     ];
     let combinaciones = combinaciones::combinaciones(e, &papeles, &sitio, &diseno, escalas, &mut r);
+    comprobaciones.extend(comprobar_escala::escalado(&direcciones, &combinaciones));
     let verificaciones = comprobaciones::verificar(e, &papeles, periodo.as_ref(), &direcciones);
     comprobaciones.extend(comprobaciones::de_los_verificadores(
         &verificaciones,
@@ -291,6 +283,15 @@ pub fn calcular(p: &Proyecto, e: &Etabs, g: &Sismica) -> Resultado<Salida> {
         sitio: &sitio,
         diseno: &diseno,
         escalas,
+        niveles: &peso.niveles,
+        reparto: [
+            direcciones[0].reparto.as_ref(),
+            direcciones[1].reparto.as_ref(),
+        ],
+        factores_de_derivas: [0, 1].map(|i| {
+            let escala = direcciones[i].escala_de_derivas.as_ref();
+            escala.map_or(1.0, |x| x.factor)
+        }),
     };
     let (giro_y_derivas, de_la_segunda) = etapa2::calcular(&segunda, &mut r)?;
     comprobaciones.extend(de_la_segunda);

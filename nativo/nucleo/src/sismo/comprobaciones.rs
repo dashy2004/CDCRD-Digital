@@ -24,7 +24,7 @@ const RHO_CON_GIRO_EXTREMO: Cita = cita("2.10.4.1.2.3", "", 66);
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Comprobacion {
     pub que: String,
-    /// CUMPLE, NO CUMPLE o INCOMPLETO.
+    /// CUMPLE, NO CUMPLE o HAY QUE APLICAR (un factor que el libro no deja ver si se aplicó).
     pub veredicto: &'static str,
     pub detalle: String,
     pub cita: Cita,
@@ -85,6 +85,15 @@ pub(super) fn altura(
             format!(
                 "La Tabla 11 no limita la altura del sistema {} en la categoría {categoria}.",
                 sistema.id
+            ),
+        ),
+        // La Tabla 11 solo da límites para las categorías C a F: en A y B no hay límite que
+        // comprobar, y no es un dato que falte.
+        LimiteDeAltura::NoConsta if matches!(categoria, "A" | "B") => (
+            CUMPLE,
+            format!(
+                "NO APLICA: la Tabla 11 no limita la altura en la categoría de diseño sísmico \
+                 {categoria}; sus límites son para las categorías C a F."
             ),
         ),
         LimiteDeAltura::NoConsta => {

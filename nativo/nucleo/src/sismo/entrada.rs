@@ -5,6 +5,7 @@
 
 use serde::Deserialize;
 
+use super::entrada_irregular::{Declaradas, DiafragmaDeclarado, Resistencias};
 use crate::bloques::Casos;
 use crate::{ErrorNucleo, Resultado};
 
@@ -130,6 +131,15 @@ pub struct Proyecto {
     /// «mamposteria_en_voladizo», «muros_de_ductilidad_limitada» o «demas».
     #[serde(default)]
     pub tabla_19: Option<String>,
+    /// El diafragma de los pisos que el libro no deja clasificar, o su dimensión en planta.
+    #[serde(default)]
+    pub diafragmas: Vec<DiafragmaDeclarado>,
+    /// Irregularidades de las Tablas 12 y 14 que solo puede afirmar una persona, por su clave.
+    #[serde(default)]
+    pub irregularidades: Declaradas,
+    /// Resistencia a cargas laterales de cada piso, para el piso débil (V-5 y V-6).
+    #[serde(default)]
+    pub resistencia_de_piso: Option<Resistencias>,
 }
 
 impl Proyecto {

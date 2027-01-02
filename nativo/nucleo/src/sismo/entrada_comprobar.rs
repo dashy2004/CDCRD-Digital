@@ -50,6 +50,7 @@ impl Proyecto {
             }
         }
         self.comprobar_declaraciones()?;
+        self.comprobar_irregulares()?;
         if let Some(rho) = &self.redundancia {
             if !REDUNDANCIAS.contains(&rho.valor) {
                 return error(format!(

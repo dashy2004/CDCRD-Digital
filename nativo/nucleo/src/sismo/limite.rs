@@ -17,6 +17,8 @@ const CLAVES: [&str; 4] = [
     "demas",
 ];
 const DEMAS: usize = 3;
+/// Sistemas de la Tabla 11, por una parte de su nombre, con fila propia en la Tabla 19.
+const SIN_FILA_SUPUESTA: [&str; 2] = ["mamposteria", "ductilidad limitada"];
 /// Deriva a la que 2.10.11.2 limita las estructuras con solo dos líneas de resistencia.
 const CON_DOS_LINEAS: f64 = 0.010;
 
@@ -45,12 +47,43 @@ pub struct Limite {
     pub cita: Cita,
 }
 
+/// Las filas de la Tabla 19, con la clave con que el proyecto las elige.
+pub(super) fn filas() -> Resultado<Vec<super::publico::Opcion>> {
+    let tabla: Tabla = serde_json::from_str(TABLA_19).map_err(|e| {
+        ErrorNucleo::Entrada(format!("no se pudo leer la Tabla 19 de datos/machine: {e}"))
+    })?;
+    let filas = CLAVES.iter().zip(tabla.valores);
+    Ok(filas
+        .map(|(clave, f)| super::publico::Opcion {
+            clave: (*clave).to_owned(),
+            nombre: f.tipo,
+        })
+        .collect())
+}
+
 /// `Ok(None)` si falta un dato para fijarlo, que queda anotado.
 pub(super) fn limite(p: &Proyecto, ds: &Diseno, r: &mut Registro) -> Resultado<Option<Limite>> {
     let tabla: Tabla = serde_json::from_str(TABLA_19).map_err(|e| {
         ErrorNucleo::Entrada(format!("no se pudo leer la Tabla 19 de datos/machine: {e}"))
     })?;
     let fila = match p.tabla_19.as_deref().map(str::trim) {
+        // Con un sistema de muros de mampostería o de ductilidad limitada la fila puede no ser
+        // la de «las demás»: no se supone, se pide.
+        None if SIN_FILA_SUPUESTA
+            .iter()
+            .any(|x| ds.sistema_nombre.to_lowercase().contains(x)) =>
+        {
+            return Ok(r.falta(
+                "deriva admisible",
+                format!(
+                    "el sistema {} ({}) es de muros de mampostería o de ductilidad limitada, y \
+                     la Tabla 19 tiene filas propias para ellos: la fila no se supone",
+                    ds.sistema, ds.sistema_nombre
+                ),
+                "«tabla_19» en el proyecto: «mamposteria_en_voladizo», \
+                 «muros_de_ductilidad_limitada» o «demas»",
+            ))
+        }
         None => DEMAS,
         Some(clave) => CLAVES.iter().position(|c| *c == clave).ok_or_else(|| {
             ErrorNucleo::Entrada(format!(

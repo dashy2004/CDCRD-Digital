@@ -8,6 +8,7 @@ use super::columnas::{self, Columnas};
 use super::comprobaciones::{comprobacion, Comprobacion, CUMPLE, NO_CUMPLE};
 use super::derivas::Datos;
 use super::derivas_resumen::{derivas, Derivas, ADMISIBLE};
+use super::diafragma::{self, ClaseDeSistema, Diafragma, FLEXIBLE};
 use super::entrada::Proyecto;
 use super::escala::Escala;
 use super::espectral::{espectral, Espectral};
@@ -15,10 +16,10 @@ use super::giro::{self, FilaDeGiro, Giro, AX, CIT, CIT_EXTREMO};
 use super::giro_resumen::resumir;
 use super::limite::limite;
 use super::parametros::{Diseno, Sitio};
-use super::pasos::{cita, Cita, Registro};
+use super::pasos::{cita, n, Cita, Registro};
 use super::peso::normal;
 use super::planta::{Geometria, Planta};
-use super::torsion::{torsion, Torsion};
+use super::torsion::{self, torsion, unico, Torsion};
 use super::{Direccion, DIRECCIONES};
 use crate::bloques::{Papel, Papeles};
 use crate::etabs::{Etabs, Sismica};
@@ -38,6 +39,8 @@ const CON_TABLAS: &str = "tablas «Story Max Over Avg» de ETABS, que valen porq
 pub struct GiroYDerivas {
     /// Los niveles con losa y su planta, de abajo arriba.
     pub plantas: Vec<Planta>,
+    /// El diafragma de cada nivel sin losa que tiene barras o está declarado, en X y en Y.
+    pub diafragmas: Vec<Diafragma>,
     /// Con qué excentricidad se hizo el caso de torsión del modelo.
     pub torsion_accidental: Option<Torsion>,
     /// Uno por dirección en que se pudo calcular.
@@ -60,6 +63,11 @@ pub(super) struct Entrada<'a> {
     pub sitio: &'a Sitio,
     pub diseno: &'a Diseno,
     pub escalas: [Option<&'a Escala>; 2],
+    /// Los niveles que reciben fuerza y su reparto calculado en X y en Y.
+    pub niveles: &'a [super::peso::Nivel],
+    pub reparto: [Option<&'a super::cortante::Reparto>; 2],
+    /// Factor de escala de las derivas de 2.10.8.2.1.7 en X y en Y; 1 si no aplica.
+    pub factores_de_derivas: [f64; 2],
 }
 
 /// Las filas de giro que dan las tablas de ETABS para los casos estáticos de una dirección.
@@ -102,10 +110,14 @@ fn filas_de_las_tablas(en: &Entrada, d: Direccion, r: &mut Registro) -> Option<V
             cit: m.cociente,
             cit_con_bordes_medios: m.cociente,
             cit_con_la_torsion_del_modelo: m.cociente,
+            cit_con_la_fuerza_de_encima: m.cociente,
+            cit_sin_la_fuerza_de_encima: m.cociente,
             desplazamiento_maximo_mm: 0.0,
             desplazamiento_promedio_mm: 0.0,
             ax: (de_desplazamientos / 1.2).powi(2).clamp(1.0, 3.0),
             ax_con_la_torsion_del_modelo: (de_desplazamientos / 1.2).powi(2).clamp(1.0, 3.0),
+            ax_con_la_fuerza_de_encima: (de_desplazamientos / 1.2).powi(2).clamp(1.0, 3.0),
+            ax_sin_la_fuerza_de_encima: (de_desplazamientos / 1.2).powi(2).clamp(1.0, 3.0),
         });
     }
     (!filas.is_empty()).then_some(filas)
@@ -118,6 +130,12 @@ fn giro_de(
     d: Direccion,
     r: &mut Registro,
 ) -> Option<Giro> {
+    // Un nivel con losa cuyo diafragma se declara flexible no entra (2.10.8.1.13).
+    let omitir = |piso: &str| {
+        let declarada = en.p.diafragma_de(piso).and_then(|x| x.clase.as_deref());
+        declarada == Some("flexible")
+    };
+    let lectura = t.map_or(String::new(), lectura_que_rige);
     let categoria = en.diseno.categoria_de_diseno_sismico.as_deref();
     let aplica_ax = matches!(categoria, Some("C" | "D" | "E" | "F"));
     // Con los desplazamientos de los nudos se miden los extremos, aunque el diafragma sea
@@ -125,7 +143,7 @@ fn giro_de(
     let con_nudos = t.is_some_and(|t| en.g.movimientos.tiene(&t.estaticos[d.indice()]));
     if en.p.diafragma_rigido.is_none() || (geo.is_some() && con_nudos) {
         let filas = match (geo, t) {
-            (Some(geo), Some(t)) => giro::con_extremos(geo, t, d, r),
+            (Some(geo), Some(t)) => giro::con_extremos(geo, t, d, &omitir, r),
             _ => None,
         };
         if filas.is_none() && !en.g.max_sobre_promedio.is_empty() {
@@ -138,7 +156,7 @@ fn giro_de(
                  «diafragma_rigido» en el proyecto, con su motivo",
             );
         }
-        return resumir(d, CON_EXTREMOS, filas?, aplica_ax, r);
+        return resumir(d, CON_EXTREMOS, filas?, aplica_ax, lectura, r);
     }
     let filas = filas_de_las_tablas(en, d, r).or_else(|| {
         r.falta(
@@ -148,28 +166,84 @@ fn giro_de(
             "tabla «Story Max Over Avg Drifts» de ETABS, con los casos estáticos",
         )
     })?;
-    resumir(d, CON_TABLAS, filas, aplica_ax, r)
+    resumir(d, CON_TABLAS, filas, aplica_ax, lectura, r)
 }
 
-/// Lo que el giro de una dirección dice contra el Código.
+/// Cuál de las dos lecturas de la torsión de los niveles sin losa rige, y por qué.
+fn lectura_que_rige(t: &Torsion) -> String {
+    let sin_losa: Vec<&torsion::TorsionDePiso> = t
+        .por_piso
+        .iter()
+        .filter(|x| !x.con_losa && x.momento_knm.iter().any(|m| *m > 0.0))
+        .collect();
+    let nombres = |suyos: &[&torsion::TorsionDePiso]| {
+        let dichos: Vec<String> = suyos.iter().map(|x| format!("«{}»", x.piso)).collect();
+        dichos.join(" y ")
+    };
+    let fuera: Vec<&torsion::TorsionDePiso> =
+        sin_losa.iter().copied().filter(|x| !x.se_suma).collect();
+    if sin_losa.is_empty() {
+        "no hay niveles sin losa con fuerza propia: las dos lecturas coinciden".to_owned()
+    } else if fuera.is_empty() {
+        format!(
+            "con la torsión accidental de {}, cada uno con su dimensión: su diafragma no está \
+             clasificado como flexible y rige la lectura más desfavorable",
+            nombres(&sin_losa)
+        )
+    } else {
+        format!(
+            "sin la torsión accidental de {}: su diafragma es flexible y ahí la torsión no es \
+             aplicable (2.10.8.1.9 y 2.10.8.1.13)",
+            nombres(&fuera)
+        )
+    }
+}
+
+/// Lo que el giro de una dirección dice contra el Código. El veredicto es de lo permitido, no
+/// de la irregularidad: el texto empieza por lo que pasa.
 fn comprobar_giro(g: &Giro, categoria: Option<&str>) -> Comprobacion {
     let que = format!("Irregularidad torsional en {}", g.direccion);
-    let dicho = format!(
-        "CIT = {:.4} en el nivel «{}»: {}. Ax mayor = {:.4}; se aplica {:.4}.",
-        g.cit, g.nivel, g.clasificacion, g.ax_mayor, g.ax_que_se_aplica
+    if g.filas.is_empty() {
+        let detalle = "NO APLICA: todos los diafragmas se declaran flexibles (2.10.8.1.13).";
+        return comprobacion(&que, CUMPLE, detalle.to_owned(), CIT);
+    }
+    let medido = format!(
+        "CIT = {:.4} en el nivel «{}» ({}). Ax mayor = {:.4}; se aplica {:.4}.",
+        g.cit, g.nivel, g.lectura_que_rige, g.ax_mayor, g.ax_que_se_aplica
     );
+    let en_la_categoria = categoria.map_or(String::new(), |c| format!(" en la categoría {c}"));
     if g.cit > CIT_TOPE {
-        let detalle = format!("{dicho} El CIT no puede pasar de 1.60 en ningún caso.");
+        let detalle = format!(
+            "HAY irregularidad torsional extrema y NO SE PERMITE: el CIT no puede pasar de 1.60 \
+             en ningún caso. {medido}"
+        );
         return comprobacion(&que, NO_CUMPLE, detalle, TOPE_DEL_CIT);
     }
     if g.cit > CIT_EXTREMO && matches!(categoria, Some("D" | "E" | "F")) {
         let detalle = format!(
-            "{dicho} La irregularidad torsional extrema no se permite en las categorías de diseño \
-             sísmico D, E y F, salvo en viviendas unifamiliares de hasta dos niveles."
+            "HAY irregularidad torsional extrema y NO SE PERMITE{en_la_categoria}, salvo en \
+             viviendas unifamiliares de hasta dos niveles. {medido}"
         );
         return comprobacion(&que, NO_CUMPLE, detalle, EXTREMA_PROHIBIDA);
     }
-    comprobacion(&que, CUMPLE, dicho, if g.h1 { AX } else { CIT })
+    let detalle = if g.cit > CIT_EXTREMO {
+        format!(
+            "HAY irregularidad torsional extrema, permitida{en_la_categoria}; exige amplificar la \
+             torsión accidental con Ax (2.10.8.1.14), medir la deriva en los bordes \
+             (2.10.8.1.19) y un 25 % más en las conexiones del diafragma y los colectores \
+             (2.10.4.1.1). {medido}"
+        )
+    } else if g.h1 {
+        format!(
+            "HAY irregularidad torsional moderada, permitida{en_la_categoria}; exige amplificar \
+             la torsión accidental con Ax (2.10.8.1.14), medir la deriva en los bordes \
+             (2.10.8.1.19) y un 25 % más en las conexiones del diafragma y los colectores \
+             (2.10.4.1.1). {medido}"
+        )
+    } else {
+        format!("NO HAY irregularidad torsional por el CIT, que no pasa de 1.20. {medido}")
+    };
+    comprobacion(&que, CUMPLE, detalle, if g.h1 { AX } else { CIT })
 }
 
 pub(super) fn calcular(
@@ -177,11 +251,46 @@ pub(super) fn calcular(
     r: &mut Registro,
 ) -> Resultado<(GiroYDerivas, Vec<Comprobacion>)> {
     let geo = Geometria::de(en.e, en.g, r);
-    let torsion = geo
-        .as_ref()
-        .and_then(|geo| torsion(en.g, en.papeles, &geo.plantas, r));
+    let sistema = ClaseDeSistema::de(&en.diseno.sistema, &en.diseno.sistema_nombre);
+    let estaticos = [Papel::EstaticoX, Papel::EstaticoY].map(|papel| unico(en.papeles, papel));
+    let diafragmas = geo.as_ref().map_or(Vec::new(), |geo| {
+        let entrada = diafragma::Entrada {
+            p: en.p,
+            e: en.e,
+            g: en.g,
+            geo,
+            sistema: (&en.diseno.sistema, sistema),
+            estaticos,
+        };
+        entrada.de_cubiertas(r)
+    });
+    let es_flexible = |piso: &str| diafragma::es_flexible(&diafragmas, piso);
+    let torsion = geo.as_ref().and_then(|geo| {
+        let entrada = torsion::Entrada {
+            p: en.p,
+            e: en.e,
+            g: en.g,
+            papeles: en.papeles,
+            plantas: &geo.plantas,
+            es_flexible: &es_flexible,
+            niveles: en.niveles,
+            reparto: en.reparto,
+        };
+        torsion(&entrada, r)
+    });
+    for d in diafragmas
+        .iter()
+        .filter(|d| d.direccion == "X" && d.clase != FLEXIBLE)
+    {
+        r.avisar(format!(
+            "El nivel sin losa «{}» no se clasifica como flexible y su torsión accidental se \
+             suma: {}",
+            d.nivel, d.por_que
+        ));
+    }
     let mut salida = GiroYDerivas {
         plantas: geo.as_ref().map_or(Vec::new(), |x| x.plantas.clone()),
+        diafragmas: diafragmas.clone(),
         ..GiroYDerivas::default()
     };
     let mut comprobaciones = Vec::new();
@@ -213,6 +322,8 @@ pub(super) fn calcular(
             ax: giro.map(|x| x.ax_que_se_aplica),
             ax_con_la_torsion_del_modelo: giro.map(|x| x.ax_con_la_torsion_del_modelo),
             limite: limite.fraccion,
+            factor_de_escala: en.factores_de_derivas[d.indice()],
+            pisos: &en.e.stories,
         };
         let resultado = derivas(&datos, columnas, limite, giro.map(|x| x.h1), r);
         if let Some(mayor) = resultado
@@ -224,15 +335,16 @@ pub(super) fn calcular(
                 &format!("Deriva de diseño en {}", d.letra()),
                 resultado.veredicto,
                 format!(
-                    "{:.5} en x = {}, y = {}, de {} m a {} m ({}, h = {} m): el {:.1} % del \
-                     límite, {}·h.",
+                    "{:.5} en x = {}, y = {}, de {} m a {} m ({}, h = {} m, en {}): el {:.1} % \
+                     del límite, {}·h.",
                     mayor.la_que_rige(),
-                    mayor.x,
-                    mayor.y,
-                    mayor.z_abajo_m,
-                    mayor.z_arriba_m,
+                    n(mayor.x),
+                    n(mayor.y),
+                    n(mayor.z_abajo_m),
+                    n(mayor.z_arriba_m),
                     mayor.piso,
-                    mayor.altura_m,
+                    n(mayor.altura_m),
+                    mayor.donde,
                     100.0 * mayor.la_que_rige() / resultado.limite.fraccion,
                     resultado.limite.fraccion
                 ),

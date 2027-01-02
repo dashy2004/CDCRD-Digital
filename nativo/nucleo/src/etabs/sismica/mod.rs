@@ -13,6 +13,7 @@ mod archivos;
 mod hoja;
 mod movimientos;
 mod partes;
+mod partes_muros;
 
 #[cfg(test)]
 mod pruebas;
@@ -38,9 +39,11 @@ pub(crate) const MAX_DESPLAZAMIENTOS: &str = "Story Max Over Avg Displacements";
 pub(crate) const DIAFRAGMAS: &str = "Diaphragm Definitions";
 pub(crate) const MASAS_DE_NUDO: &str = "Assembled Joint Masses";
 pub(crate) const DESPLAZAMIENTOS: &str = "Joint Displacements";
+pub(crate) const RIOSTRAS: &str = "Brace Object Connectivity";
+pub(crate) const MACHONES: &str = "Pier Section Properties";
 
 /// Las tablas de este módulo, para decidir qué hojas del libro se cargan.
-const TABLAS: [&str; 14] = [
+const TABLAS: [&str; 16] = [
     PUNTOS,
     COLUMNAS,
     VIGAS,
@@ -55,6 +58,8 @@ const TABLAS: [&str; 14] = [
     DIAFRAGMAS,
     MASAS_DE_NUDO,
     DESPLAZAMIENTOS,
+    RIOSTRAS,
+    MACHONES,
 ];
 
 /// Un nudo del modelo.
@@ -83,6 +88,28 @@ pub struct Barra {
 pub struct Losa {
     pub piso: String,
     pub puntos: Vec<String>,
+}
+
+/// Un machón de muro en un piso, de «Pier Section Properties». Los pares son abajo y arriba.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Machon {
+    pub piso: String,
+    pub nombre: String,
+    /// Ángulo del eje del muro con X, en grados: 0 es un muro en X y 90, uno en Y.
+    pub angulo: f64,
+    /// Largo del muro en planta, en m.
+    pub ancho: [f64; 2],
+    pub espesor: [f64; 2],
+    /// Centro de la sección: x, y, z.
+    pub centro: [[f64; 3]; 2],
+}
+
+/// Un objeto de área con su sección y su tipo («Slab», «Deck», «Wall»…).
+#[derive(Debug, Clone, PartialEq)]
+pub struct AreaAsignada {
+    pub piso: String,
+    pub seccion: String,
+    pub tipo: String,
 }
 
 /// Cómo corrió un caso espectral.
@@ -131,6 +158,8 @@ pub struct MaxSobrePromedio {
     /// «X» o «Y».
     pub direccion: String,
     pub cociente: f64,
+    /// El máximo de la tabla, en m; `None` si es de derivas o la tabla no lo trae.
+    pub maximo: Option<f64>,
     /// Si es de derivas; si no, de desplazamientos.
     pub de_derivas: bool,
 }
@@ -141,6 +170,12 @@ pub struct Sismica {
     pub puntos: HashMap<String, Punto>,
     pub columnas: Vec<Barra>,
     pub vigas: Vec<Barra>,
+    /// Riostras, de «Brace Object Connectivity»; vacío si el libro no la trae.
+    pub riostras: Vec<Barra>,
+    /// `None` si el libro no trae «Pier Section Properties».
+    pub machones: Option<Vec<Machon>>,
+    /// Los objetos de área con su sección; vacío si no está la tabla de asignaciones.
+    pub areas: Vec<AreaAsignada>,
     /// `None` si el libro no trae «Floor Object Connectivity».
     pub losas: Option<Vec<Losa>>,
     /// Pisos con algún objeto de área que es losa; `None` si no está la tabla de asignaciones.
@@ -154,6 +189,8 @@ pub struct Sismica {
     /// Masa de cada nudo en X, en tonf·s²/m; `None` si no está «Assembled Joint Masses».
     pub masas_de_nudo: Option<Vec<(String, f64)>>,
     pub movimientos: Movimientos,
+    /// La unidad declarada de los desplazamientos, si vienen de archivos y no del libro.
+    pub unidad_declarada: Option<String>,
     /// Tablas de este módulo que el libro no trae o trae vacías.
     pub ausentes: Vec<&'static str>,
     /// Lo que conviene saber de la lectura y no impide usarla.
@@ -195,6 +232,7 @@ pub fn leer_sismica(
         let mut s = partes::leer(&libro)?;
         match archivos {
             Some(a) => {
+                s.unidad_declarada = Some(a.unidad.trim().to_owned());
                 for archivo in &a.rutas {
                     archivos::leer(archivo, a.unidad, interesa, &mut s.movimientos)?;
                 }

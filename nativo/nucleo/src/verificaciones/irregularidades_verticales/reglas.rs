@@ -55,6 +55,8 @@ pub(super) struct Reglas {
     pub amplificacion_conexiones: f64,
     pub amplificacion_colectores: f64,
     pub excepcion_columna_cds: Vec<String>,
+    /// De cada tipo: su clave, las categorías en que aplica y aquellas en que se prohíbe.
+    pub categorias: Vec<(String, Vec<String>, Vec<String>)>,
 }
 
 pub(super) static REGLAS: LazyLock<Result<Reglas, String>> = LazyLock::new(cargar);
@@ -107,5 +109,16 @@ fn cargar() -> Result<Reglas, String> {
         amplificacion_conexiones: amplificacion(v3.amplificacion_conexiones_diafragma)?,
         amplificacion_colectores: amplificacion(v3.amplificacion_colectores_y_conexiones)?,
         excepcion_columna_cds: v4.excepcion_columna_cds.clone(),
+        categorias: archivo
+            .valores
+            .iter()
+            .map(|r| {
+                (
+                    r.id.clone(),
+                    r.cds_aplicable.clone(),
+                    r.prohibida_cds.clone(),
+                )
+            })
+            .collect(),
     })
 }

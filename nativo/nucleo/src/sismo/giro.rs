@@ -9,10 +9,14 @@
 //!   su promedio con la menor, que está en el borde opuesto.
 //! - Ax = (δmáx / 1.2·δprom)², entre 1 y 3, con los **desplazamientos**.
 //!
+//! Los valores van **con su signo**, en el sentido de la esquina que más se mueve: si el borde
+//! opuesto retrocede, su deriva resta en el promedio y el giro no se esconde. Si el promedio no
+//! queda del mismo lado que el máximo, no hay cociente que valga: la irregularidad es extrema,
+//! el CIT se escribe como `CIT_SIN_PROMEDIO` y Ax vale 3.
+//!
 //! Al lado va la lectura con el promedio de todos los nudos de cada borde, que es la del
 //! diafragma rígido que 2.10.8.1.13 permite suponer; para clasificar manda la mayor de las dos.
-//! Las tablas «Max Over Avg» de ETABS promedian todos los puntos del diafragma, no los dos
-//! extremos: solo valen con diafragma rígido.
+//! Un nudo de borde sin desplazamiento en alguno de los casos es una falta: no se quita.
 
 use serde::Serialize;
 
@@ -27,10 +31,14 @@ pub(super) const AX: Cita = cita("2.10.8.1.14", "ecuación 31", 78);
 /// Desde aquí hay irregularidad torsional (Tabla 12) y desde aquí es extrema (Tabla 13).
 pub(super) const CIT_IRREGULAR: f64 = 1.20;
 pub(super) const CIT_EXTREMO: f64 = 1.40;
+/// Lo que se escribe como CIT cuando el promedio de los extremos no queda del lado del máximo.
+pub const CIT_SIN_PROMEDIO: f64 = 999.0;
 const AX_MAXIMO: f64 = 3.0;
 const A_MM: f64 = 1000.0;
+const TABLA: &str = "tabla «Joint Displacements» de ETABS, con los casos estáticos y el de \
+                     torsión y todos los nudos";
 
-/// Una esquina de un borde extremo, con lo que se mueve.
+/// Una esquina de un borde extremo, con lo que se mueve, con su signo.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Esquina {
     pub x: f64,
@@ -56,10 +64,15 @@ pub struct FilaDeGiro {
     pub cit_con_bordes_medios: f64,
     /// Con el caso de torsión tal como está en el modelo, sin llevarlo al 5 %.
     pub cit_con_la_torsion_del_modelo: f64,
+    /// Con la torsión de los niveles sin losa de encima sumada, y sin sumarla.
+    pub cit_con_la_fuerza_de_encima: f64,
+    pub cit_sin_la_fuerza_de_encima: f64,
     pub desplazamiento_maximo_mm: f64,
     pub desplazamiento_promedio_mm: f64,
     pub ax: f64,
     pub ax_con_la_torsion_del_modelo: f64,
+    pub ax_con_la_fuerza_de_encima: f64,
+    pub ax_sin_la_fuerza_de_encima: f64,
 }
 
 /// El giro en una dirección de análisis.
@@ -82,6 +95,12 @@ pub struct Giro {
     /// dimensión perpendicular: sirve para ver cuánto pesa esa corrección.
     pub cit_con_la_torsion_del_modelo: f64,
     pub ax_con_la_torsion_del_modelo: f64,
+    /// Las dos lecturas del CIT mayor: con la torsión de los niveles sin losa de encima (una
+    /// cubierta) y sin ella.
+    pub cit_con_la_fuerza_de_encima: f64,
+    pub cit_sin_la_fuerza_de_encima: f64,
+    /// Cuál de las dos rige y por qué.
+    pub lectura_que_rige: String,
     pub notas: Vec<String>,
     pub pasos: Vec<Paso>,
 }
@@ -100,6 +119,14 @@ impl Campo<'_> {
         let t = self.m.de(self.torsion, nudo)?[self.eje];
         Some(e + signo * factor * t)
     }
+
+    /// El caso en que el nudo no trae desplazamiento, si falta en alguno.
+    fn caso_sin(&self, nudo: &str) -> Option<&str> {
+        let casos = [self.estatico, self.torsion];
+        casos
+            .into_iter()
+            .find(|caso| self.m.de(caso, nudo).is_none())
+    }
 }
 
 /// Un nudo de borde: dónde está y desde qué nudo de abajo se mide su deriva.
@@ -111,67 +138,163 @@ struct DeBorde<'a> {
     planta_de_abajo: Option<usize>,
 }
 
-/// Los nudos de los dos bordes extremos de la planta para esa dirección.
-fn bordes<'a>(geo: &'a Geometria, i: usize, d: Direccion, c: &Campo) -> [Vec<DeBorde<'a>>; 2] {
+/// Los nudos de los dos bordes extremos de la planta para esa dirección. El error dice qué
+/// nudo de borde no trae desplazamiento y en qué caso.
+fn bordes<'a>(
+    geo: &'a Geometria,
+    i: usize,
+    d: Direccion,
+    c: &Campo,
+) -> Result<[Vec<DeBorde<'a>>; 2], String> {
     let planta = &geo.plantas[i];
     // El sismo en Y separa la planta a lo largo de X: sus extremos son x mínima y x máxima.
     let eje_del_borde = 1 - d.indice();
-    let coordenada = |nudo: &str| geo.punto(nudo).map(|p| [p.x, p.y][eje_del_borde]);
-    let con_datos: Vec<&String> = planta
-        .de_la_planta
+    let [menor, mayor] = [planta.x, planta.y][eje_del_borde];
+    let mut lados = [Vec::new(), Vec::new()];
+    for (lado, extremo) in [menor, mayor].into_iter().enumerate() {
+        for nudo in &planta.de_la_planta {
+            let Some(p) = geo.punto(nudo) else { continue };
+            if ([p.x, p.y][eje_del_borde] - extremo).abs() > EN_EL_BORDE {
+                continue;
+            }
+            let debajo = geo.debajo(nudo, i);
+            let con_falta = [Some(nudo.as_str()), debajo.map(|(abajo, _)| abajo)]
+                .into_iter()
+                .flatten()
+                .find_map(|x| Some((x, c.caso_sin(x)?)));
+            if let Some((sin_dato, caso)) = con_falta {
+                return Err(format!(
+                    "el nudo «{sin_dato}», del borde {} = {extremo} m de «{}» (x = {}, y = {}) o \
+                     debajo de él, no trae desplazamiento en el caso «{caso}»: sin él no se \
+                     conoce el giro de ese borde, y no se quita de la cuenta",
+                    ["x", "y"][eje_del_borde],
+                    planta.piso,
+                    p.x,
+                    p.y
+                ));
+            }
+            lados[lado].push(DeBorde {
+                nudo: nudo.as_str(),
+                x: p.x,
+                y: p.y,
+                abajo: debajo.map(|(abajo, _)| abajo),
+                planta_de_abajo: debajo.map(|(_, planta)| planta),
+            });
+        }
+    }
+    Ok(lados)
+}
+
+/// El máximo y el mínimo de unos valores con signo, en el sentido del de mayor magnitud.
+fn extremos(valores: &[f64]) -> (f64, f64) {
+    let mayor = valores
         .iter()
-        .filter(|nudo| c.en(nudo, 0.0, 0.0).is_some())
-        .collect();
-    let valores = con_datos.iter().filter_map(|nudo| coordenada(nudo));
-    let [menor, mayor] = valores.fold([f64::INFINITY, f64::NEG_INFINITY], |m, v| {
-        [m[0].min(v), m[1].max(v)]
-    });
-    [menor, mayor].map(|extremo| {
-        let en_el_borde = con_datos
-            .iter()
-            .filter(|nudo| coordenada(nudo).is_some_and(|v| (v - extremo).abs() <= EN_EL_BORDE));
-        en_el_borde
-            .filter_map(|nudo| {
-                let p = geo.punto(nudo)?;
-                let debajo = geo.debajo(nudo, i);
-                Some(DeBorde {
-                    nudo: nudo.as_str(),
-                    x: p.x,
-                    y: p.y,
-                    abajo: debajo.map(|(abajo, _)| abajo),
-                    planta_de_abajo: debajo.map(|(_, planta)| planta),
-                })
-            })
-            .collect()
+        .copied()
+        .fold(0.0_f64, |m, v| if v.abs() > m.abs() { v } else { m });
+    let sentido = if mayor < 0.0 { -1.0 } else { 1.0 };
+    let menor = valores
+        .iter()
+        .map(|v| v * sentido)
+        .fold(f64::INFINITY, f64::min);
+    (mayor.abs(), menor)
+}
+
+/// Máximo entre el promedio de los dos extremos; `CIT_SIN_PROMEDIO` si el promedio no queda
+/// del lado del máximo.
+fn cociente(maximo: f64, otro: f64) -> f64 {
+    let promedio = (maximo + otro) / 2.0;
+    if promedio <= f64::EPSILON * maximo {
+        CIT_SIN_PROMEDIO
+    } else {
+        maximo / promedio
+    }
+}
+
+fn ax_de(maximo: f64, minimo: f64) -> f64 {
+    let promedio = (maximo + minimo) / 2.0;
+    if promedio <= f64::EPSILON * maximo {
+        return AX_MAXIMO;
+    }
+    (maximo / (1.2 * promedio)).powi(2).clamp(1.0, AX_MAXIMO)
+}
+
+/// El giro de un nivel con un factor del caso de torsión.
+struct Lectura {
+    esquinas: Vec<Esquina>,
+    deriva: (f64, f64),
+    movido: (f64, f64),
+    cit: f64,
+    cit_medios: f64,
+    ax: f64,
+}
+
+struct Nivel<'a> {
+    bordes: [Vec<&'a DeBorde<'a>>; 2],
+    /// Las esquinas: la primera y la última de cada borde.
+    de_los_extremos: Vec<&'a DeBorde<'a>>,
+}
+
+fn lectura(n: &Nivel, c: &Campo, signo: f64, factor: f64) -> Option<Lectura> {
+    let deriva = |b: &DeBorde| {
+        let arriba = c.en(b.nudo, signo, factor)?;
+        let abajo = match b.abajo {
+            Some(nudo) => c.en(nudo, signo, factor)?,
+            None => 0.0,
+        };
+        Some(arriba - abajo)
+    };
+    let mut medias = [0.0; 2];
+    for (k, borde) in n.bordes.iter().enumerate() {
+        let suma: f64 = borde.iter().filter_map(|b| deriva(b)).sum();
+        medias[k] = suma / borde.len() as f64;
+    }
+    let (mut derivas, mut movidos, mut esquinas) = (Vec::new(), Vec::new(), Vec::new());
+    for b in &n.de_los_extremos {
+        let (propia, movido) = (deriva(b)?, c.en(b.nudo, signo, factor)?);
+        derivas.push(propia);
+        movidos.push(movido);
+        esquinas.push(Esquina {
+            x: b.x,
+            y: b.y,
+            deriva_mm: propia * A_MM,
+            desplazamiento_mm: movido * A_MM,
+        });
+    }
+    let (d, u, m) = (extremos(&derivas), extremos(&movidos), extremos(&medias));
+    (d.0 > 0.0 && u.0 > 0.0).then(|| Lectura {
+        esquinas,
+        deriva: d,
+        movido: u,
+        cit: cociente(d.0, d.1),
+        cit_medios: cociente(m.0, m.1),
+        ax: ax_de(u.0, u.1),
     })
 }
 
-fn cociente(maximo: f64, otro: f64) -> f64 {
-    maximo / ((maximo + otro) / 2.0)
+/// Los factores del caso de torsión de un nivel: el que rige, y con y sin la torsión de los
+/// niveles sin losa de encima.
+#[derive(Clone, Copy)]
+pub(super) struct Factores {
+    pub rige: f64,
+    pub con_lo_de_encima: f64,
+    pub sin_lo_de_encima: f64,
 }
 
-fn fila(
+fn filas_de(
     geo: &Geometria,
     (i, d): (usize, Direccion),
     c: &Campo,
-    (signo, factor): (f64, f64),
-) -> Option<FilaDeGiro> {
+    f: Factores,
+) -> Result<Vec<FilaDeGiro>, String> {
     let planta: &Planta = &geo.plantas[i];
-    let bordes = bordes(geo, i, d, c);
+    let bordes = bordes(geo, i, d, c)?;
     let a_lo_largo = d.indice();
     // Todos los nudos se miden desde la misma planta de abajo, la de la primera esquina.
-    let referencia = bordes[0].first()?.planta_de_abajo;
-    let deriva = |b: &DeBorde, f: f64| {
-        let arriba = c.en(b.nudo, signo, f)?;
-        let abajo = match b.abajo {
-            Some(nudo) => c.en(nudo, signo, f)?,
-            None => 0.0,
-        };
-        Some((arriba - abajo).abs())
+    let referencia = bordes[0].first().and_then(|b| b.planta_de_abajo);
+    let mut nivel = Nivel {
+        bordes: [Vec::new(), Vec::new()],
+        de_los_extremos: Vec::new(),
     };
-    let mut esquinas = Vec::with_capacity(4);
-    let mut medias = [0.0; 2];
-    let mut de_los_extremos: Vec<&DeBorde> = Vec::with_capacity(4);
     for (k, borde) in bordes.iter().enumerate() {
         let validos: Vec<&DeBorde> = borde
             .iter()
@@ -180,71 +303,65 @@ fn fila(
         let posicion = |b: &&DeBorde| [b.x, b.y][a_lo_largo];
         let primera = validos
             .iter()
-            .min_by(|a, b| posicion(a).total_cmp(&posicion(b)))?;
+            .min_by(|a, b| posicion(a).total_cmp(&posicion(b)));
         let ultima = validos
             .iter()
-            .max_by(|a, b| posicion(a).total_cmp(&posicion(b)))?;
-        de_los_extremos.push(primera);
+            .max_by(|a, b| posicion(a).total_cmp(&posicion(b)));
+        let (Some(primera), Some(ultima)) = (primera, ultima) else {
+            return Err(format!(
+                "en «{}» uno de los dos bordes extremos no tiene nudos con la misma losa debajo",
+                planta.piso
+            ));
+        };
+        nivel.de_los_extremos.push(primera);
         if primera.nudo != ultima.nudo {
-            de_los_extremos.push(ultima);
+            nivel.de_los_extremos.push(ultima);
         }
-        let suma: f64 = validos.iter().filter_map(|b| deriva(b, factor)).sum();
-        medias[k] = suma / validos.len() as f64;
+        nivel.bordes[k] = validos;
     }
-    let (mut derivas, mut del_modelo, mut desplazamientos) = (Vec::new(), Vec::new(), Vec::new());
-    let mut movidos_del_modelo = Vec::new();
-    for b in de_los_extremos {
-        let (propia, movido) = (deriva(b, factor)?, c.en(b.nudo, signo, factor)?.abs());
-        derivas.push(propia);
-        del_modelo.push(deriva(b, 1.0)?);
-        desplazamientos.push(movido);
-        movidos_del_modelo.push(c.en(b.nudo, signo, 1.0)?.abs());
-        esquinas.push(Esquina {
-            x: b.x,
-            y: b.y,
-            deriva_mm: propia * A_MM,
-            desplazamiento_mm: movido * A_MM,
+    let mut filas = Vec::new();
+    for signo in [1.0, -1.0] {
+        let de = |factor: f64| {
+            lectura(&nivel, c, signo, factor).ok_or_else(|| {
+                format!(
+                    "en «{}» el caso estático no mueve las esquinas de sus dos bordes extremos",
+                    planta.piso
+                )
+            })
+        };
+        let (rige, del_modelo) = (de(f.rige)?, de(1.0)?);
+        let (con, sin) = (de(f.con_lo_de_encima)?, de(f.sin_lo_de_encima)?);
+        filas.push(FilaDeGiro {
+            nivel: planta.piso.clone(),
+            desde: referencia.map_or("base".to_owned(), |k| geo.plantas[k].piso.clone()),
+            signo: if signo > 0.0 { "+" } else { "−" },
+            factor_de_torsion: f.rige,
+            deriva_maxima_mm: rige.deriva.0 * A_MM,
+            deriva_promedio_mm: (rige.deriva.0 + rige.deriva.1) / 2.0 * A_MM,
+            cit: rige.cit,
+            cit_con_bordes_medios: rige.cit_medios,
+            cit_con_la_torsion_del_modelo: del_modelo.cit,
+            cit_con_la_fuerza_de_encima: con.cit.max(con.cit_medios),
+            cit_sin_la_fuerza_de_encima: sin.cit.max(sin.cit_medios),
+            desplazamiento_maximo_mm: rige.movido.0 * A_MM,
+            desplazamiento_promedio_mm: (rige.movido.0 + rige.movido.1) / 2.0 * A_MM,
+            ax: rige.ax,
+            ax_con_la_torsion_del_modelo: del_modelo.ax,
+            ax_con_la_fuerza_de_encima: con.ax,
+            ax_sin_la_fuerza_de_encima: sin.ax,
+            esquinas: rige.esquinas,
         });
     }
-    let extremos = |v: &[f64]| {
-        let mayor = v.iter().copied().fold(0.0, f64::max);
-        (mayor, v.iter().copied().fold(mayor, f64::min))
-    };
-    let ((d_max, d_min), (m_max, m_min)) = (extremos(&derivas), extremos(&del_modelo));
-    let (u_max, u_min) = extremos(&desplazamientos);
-    if d_max <= 0.0 || u_max <= 0.0 {
-        return None;
-    }
-    let u_prom = (u_max + u_min) / 2.0;
-    let ax_de = |maximo: f64, minimo: f64| {
-        (maximo / (1.2 * (maximo + minimo) / 2.0))
-            .powi(2)
-            .clamp(1.0, AX_MAXIMO)
-    };
-    let (n_max, n_min) = extremos(&movidos_del_modelo);
-    Some(FilaDeGiro {
-        nivel: planta.piso.clone(),
-        desde: referencia.map_or("base".to_owned(), |k| geo.plantas[k].piso.clone()),
-        signo: if signo > 0.0 { "+" } else { "−" },
-        factor_de_torsion: factor,
-        esquinas,
-        deriva_maxima_mm: d_max * A_MM,
-        deriva_promedio_mm: (d_max + d_min) / 2.0 * A_MM,
-        cit: cociente(d_max, d_min),
-        cit_con_bordes_medios: cociente(medias[0].max(medias[1]), medias[0].min(medias[1])),
-        cit_con_la_torsion_del_modelo: cociente(m_max, m_min),
-        desplazamiento_maximo_mm: u_max * A_MM,
-        desplazamiento_promedio_mm: u_prom * A_MM,
-        ax: ax_de(u_max, u_min),
-        ax_con_la_torsion_del_modelo: ax_de(n_max, n_min),
-    })
+    Ok(filas)
 }
 
-/// El giro de una dirección con los desplazamientos de los extremos de cada losa.
+/// El giro de una dirección con los desplazamientos de los extremos de cada losa. `omitir`
+/// dice qué niveles no entran porque su diafragma se declara flexible (2.10.8.1.13).
 pub(super) fn con_extremos(
     geo: &Geometria,
     t: &Torsion,
     d: Direccion,
+    omitir: &dyn Fn(&str) -> bool,
     r: &mut Registro,
 ) -> Option<Vec<FilaDeGiro>> {
     let campo = Campo {
@@ -265,22 +382,13 @@ pub(super) fn con_extremos(
     }
     let mut filas = Vec::new();
     for (i, planta) in geo.plantas.iter().enumerate() {
-        let factor = t.del_nivel(&planta.piso, d)?;
-        for signo in [1.0, -1.0] {
-            match fila(geo, (i, d), &campo, (signo, factor)) {
-                Some(f) => filas.push(f),
-                None => {
-                    return r.falta(
-                        &dato,
-                        format!(
-                            "en el nivel «{}» no hay desplazamiento en las esquinas de sus dos \
-                             bordes extremos, o el caso no las mueve",
-                            planta.piso
-                        ),
-                        "tabla «Joint Displacements» de ETABS, con todos los nudos",
-                    )
-                }
-            }
+        if omitir(&planta.piso) {
+            continue;
+        }
+        let factores = t.del_nivel(&planta.piso, d)?;
+        match filas_de(geo, (i, d), &campo, factores) {
+            Ok(suyas) => filas.extend(suyas),
+            Err(falta) => return r.falta(&dato, falta, TABLA),
         }
     }
     Some(filas)

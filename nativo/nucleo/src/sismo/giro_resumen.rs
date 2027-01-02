@@ -1,7 +1,7 @@
 //! El giro de una dirección, resumido: el mayor CIT, su clase según las Tablas 12 y 13, el Ax
 //! que se aplica y el aviso cuando el resultado queda pegado a un límite.
 
-use super::giro::{FilaDeGiro, Giro, AX, CIT, CIT_EXTREMO, CIT_IRREGULAR};
+use super::giro::{FilaDeGiro, Giro, AX, CIT, CIT_EXTREMO, CIT_IRREGULAR, CIT_SIN_PROMEDIO};
 use super::pasos::{cita, n, paso, Cita, Registro};
 use super::Direccion;
 
@@ -16,13 +16,36 @@ pub(super) fn resumir(
     de_donde_sale: &'static str,
     filas: Vec<FilaDeGiro>,
     aplica_ax: bool,
+    lectura_que_rige: String,
     r: &mut Registro,
 ) -> Option<Giro> {
     let peor = |f: &FilaDeGiro| f.cit.max(f.cit_con_bordes_medios);
-    let mayor = filas
+    let Some(mayor) = filas
         .iter()
-        .max_by(|a, b| peor(a).total_cmp(&peor(b)))?
-        .clone();
+        .max_by(|a, b| peor(a).total_cmp(&peor(b)))
+        .cloned()
+    else {
+        // Ningún nivel entra: todos sus diafragmas son flexibles.
+        return Some(Giro {
+            direccion: d.letra(),
+            de_donde_sale,
+            filas,
+            cit: 1.0,
+            nivel: String::new(),
+            clasificacion: "no aplica: todos los diafragmas son flexibles (2.10.8.1.13)",
+            h1: false,
+            extrema: false,
+            ax_mayor: 1.0,
+            ax_que_se_aplica: 1.0,
+            cit_con_la_torsion_del_modelo: 1.0,
+            ax_con_la_torsion_del_modelo: 1.0,
+            cit_con_la_fuerza_de_encima: 1.0,
+            cit_sin_la_fuerza_de_encima: 1.0,
+            lectura_que_rige,
+            notas: Vec::new(),
+            pasos: Vec::new(),
+        });
+    };
     let cit = peor(&mayor);
     let (h1, extrema) = (cit > CIT_IRREGULAR, cit > CIT_EXTREMO);
     let clasificacion = match (h1, extrema) {
@@ -35,6 +58,19 @@ pub(super) fn resumir(
     let cit_del_modelo = del_modelo(|f| f.cit_con_la_torsion_del_modelo);
     let ax_del_modelo = del_modelo(|f| f.ax_con_la_torsion_del_modelo);
     let mut notas = Vec::new();
+    if cit >= CIT_SIN_PROMEDIO {
+        let nota = format!(
+            "En {}, nivel «{}», torsión {}: uno de los dos bordes extremos retrocede tanto que el \
+             promedio de las derivas de los extremos no queda del lado de la mayor. No hay \
+             cociente que valga: la irregularidad torsional es extrema, el CIT se escribe como \
+             {CIT_SIN_PROMEDIO} y pasa del tope de 1.60 de 2.10.4.1.2.1.",
+            d.letra(),
+            mayor.nivel,
+            mayor.signo
+        );
+        r.avisar(nota.clone());
+        notas.push(nota);
+    }
     for limite in [CIT_IRREGULAR, CIT_EXTREMO] {
         let lecturas = [mayor.cit, mayor.cit_con_bordes_medios];
         let cruza = lecturas.iter().any(|x| (*x > limite) != (cit > limite));
@@ -109,6 +145,9 @@ pub(super) fn resumir(
         extrema,
         ax_mayor,
         ax_que_se_aplica: if h1 && aplica_ax { ax_mayor } else { 1.0 },
+        cit_con_la_fuerza_de_encima: del_modelo(|f| f.cit_con_la_fuerza_de_encima),
+        cit_sin_la_fuerza_de_encima: del_modelo(|f| f.cit_sin_la_fuerza_de_encima),
+        lectura_que_rige,
         cit_con_la_torsion_del_modelo: cit_del_modelo,
         ax_con_la_torsion_del_modelo: if cit_del_modelo > CIT_IRREGULAR && aplica_ax {
             ax_del_modelo

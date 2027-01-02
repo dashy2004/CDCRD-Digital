@@ -36,6 +36,9 @@ mod cortante_dinamico;
 mod deriva;
 mod irregularidad_torsional;
 mod irregularidades_verticales;
+pub(crate) use irregularidades_verticales::{
+    umbrales as umbrales_verticales, Umbrales as UmbralesVerticales,
+};
 mod masa_modal;
 mod muro_especial;
 mod numeros;

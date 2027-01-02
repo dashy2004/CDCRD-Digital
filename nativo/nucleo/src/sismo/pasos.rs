@@ -125,6 +125,11 @@ impl Registro {
     }
 }
 
+/// Una fuerza o un momento como se lee en un texto: con un decimal.
+pub(super) fn n1(x: f64) -> String {
+    format!("{x:.1}")
+}
+
 /// Un número con las cifras que se leen en una memoria, sin ceros de relleno.
 pub(super) fn n(x: f64) -> String {
     let texto = format!("{x:.4}");
