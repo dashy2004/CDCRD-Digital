@@ -47,7 +47,8 @@ El R-001 da Cb = U·Sa/Rd ≥ 0.03 (Art. 35, p. 24); lo equivalente del CDCRD no
 
 1. **Los rótulos de las curvas no avanzan parejo.** En Ss saltan de 0.70 a 0.90 y de 1.10 a
    1.30 con cuatro curvas finas en medio, igual que en los tramos de 0.10; en S1, de 0.30 a
-   0.50. La herramienta sigue los rótulos y avisa cuando el punto cae en uno de esos tramos.
+   0.50. La herramienta sigue los rótulos y avisa cuando el punto cae en uno de esos tramos,
+   salvo entre 1.10 y 1.15 g de Ss, donde las dos curvas están rotuladas.
 2. **El límite de zonas dibujado va por la curva de 1.00 g**, no por la de 0.95 g que fija el
    texto. Entre las dos curvas la Figura 3 dice Zona II y el umbral dice Zona I.
 3. **El campo cercano tiene dos lecturas.** El texto habla de 5 km desde las fallas de la
